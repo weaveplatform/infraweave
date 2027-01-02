@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 func TestUnitDiagnosticSourceByteRanges(t *testing.T) {

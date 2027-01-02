@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")

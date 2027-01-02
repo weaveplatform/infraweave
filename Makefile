@@ -200,7 +200,7 @@ reference-fetch:
 
 ## vendors-fixtures: record the vendors' release indexes as the index readers' test fixtures (reaches the internet)
 vendors-fixtures:
-	$(GO) run ./tools/vendorsfixtures internal/vendors/internal/index/testdata
+	$(GO) run ./tools/vendorsfixtures internal/vendors/adapters/index/testdata
 
 ## iac-fixtures: record Terraform's and OpenTofu's plans as the plan parser's test fixtures (runs Docker; reaches the releases' download sites on a cold cache)
 iac-fixtures:
@@ -235,7 +235,7 @@ GO_RUN_TOOLS := $(OAPI_CODEGEN) $(ACTIONLINT)
 SPECS := $(filter-out registry,$(patsubst api/src/%/info.yaml,%,$(wildcard api/src/*/info.yaml)))
 
 DATA_VIEW := docs/implementation/tiers.md
-CATALOGUE := internal/features/catalogue.gen.go
+CATALOGUE := internal/features/core/catalogue/catalogue.gen.go
 ACTIONS := internal/access/api/actions.gen.go
 AUDIT_ACTIONS := internal/platform/audit/actions.gen.go
 

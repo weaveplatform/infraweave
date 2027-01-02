@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/openapibundle"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitBundleAll(t *testing.T) {

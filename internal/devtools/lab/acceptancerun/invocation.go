@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Module is the module whose packages the runs cover.
@@ -169,7 +169,7 @@ type Invocation struct {
 	// services.
 	Deployed bool
 	// Reads is the directory the features' test binary records the
-	// repository files it opens into, test/repofiles' EnvVar, which the
+	// repository files it opens into, internal/platform/testkit/repofiles' EnvVar, which the
 	// run starts empty; empty for a run of kind packages, whose recording
 	// directory is its caller's.
 	Reads string

@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	"github.com/weaveplatform/infraweave/internal/vcs/azuredevopsfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketcloudfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketdcfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/githubfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/gitlabfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/azuredevops/azuredevopsfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketcloud/bitbucketcloudfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketdc/bitbucketdcfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github/githubfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/gitlab/gitlabfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 )

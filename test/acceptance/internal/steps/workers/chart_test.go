@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // loadChartOnly makes the test binary load the chart and stop, so a child

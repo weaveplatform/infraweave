@@ -11,7 +11,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/githubfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github/githubfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

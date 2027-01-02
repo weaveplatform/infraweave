@@ -24,13 +24,13 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // relyingPartySteps run a stack's runs against the relying parties of the

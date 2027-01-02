@@ -30,9 +30,9 @@
 //
 // # Dependencies
 //
-// It builds on harness.World and test/deps. The fakes are vcs/githubfake,
-// vcs/gitlabfake, vcs/bitbucketcloudfake, vcs/bitbucketdcfake and
-// vcs/azuredevopsfake, and vcs/labrepo reads the lab's variables. The
+// It builds on harness.World and test/deps. The fakes are vcs/adapters/github/githubfake,
+// vcs/adapters/gitlab/gitlabfake, vcs/adapters/bitbucketcloud/bitbucketcloudfake, vcs/adapters/bitbucketdc/bitbucketdcfake and
+// vcs/adapters/azuredevops/azuredevopsfake, and vcs/adapters/labrepo reads the lab's variables. The
 // GitHub lab's App hook leases and the sources' webhook secret come from
 // test/lab/githubapp, and the sources' Git pushes from test/lab/vcslive.
 package vcs

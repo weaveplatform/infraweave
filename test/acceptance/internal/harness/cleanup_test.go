@@ -12,7 +12,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 func TestUnitScenarioCleanupFollowsAreaHooks(t *testing.T) {

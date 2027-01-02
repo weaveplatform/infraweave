@@ -23,9 +23,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/executor/docker"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // launcherSteps run real launchers of a @docker scenario's pools: each an

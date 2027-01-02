@@ -37,7 +37,7 @@
 //
 // # Input and output
 //
-// LoadRecorded reads a rules file through test/repofiles. The contract
+// LoadRecorded reads a rules file through internal/platform/testkit/repofiles. The contract
 // sets the token endpoint variables empty for its refresh clause and
 // otherwise drives the provider; nothing here touches a cloud or the
 // network.
@@ -47,5 +47,5 @@
 // internal/devtools/lab/managedcloudplatform/provider for the interface,
 // internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the runner, test/lab/deployment for
-// the worker installations RunFederation asks about, and test/repofiles.
+// the worker installations RunFederation asks about, and internal/platform/testkit/repofiles.
 package providertest

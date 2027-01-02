@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 )
 
 // ErrNoPassword reports standard input that holds no password.
@@ -26,7 +26,7 @@ func HashPassword(in io.Reader, out io.Writer) error {
 	if pw == "" {
 		return ErrNoPassword
 	}
-	h, err := accessassembly.HashPassword(pw)
+	h, err := accessdomain.HashPassword(pw)
 	if err != nil {
 		return err //nolint:wrapcheck // names itself
 	}

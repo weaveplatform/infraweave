@@ -25,9 +25,9 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // relyingPartySteps stand up the generic relying parties a run's OIDC

@@ -95,59 +95,57 @@ linters:
             # hash through the access domain's verifier
             - "!**/internal/devtools/lab/password/verify_test.go"
           deny:
-            - pkg: github.com/weaveplatform/infraweave/internal/features/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/features$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/access/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/access$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/workers/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/workers$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/vendors/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/vendors$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/stacks/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/stacks$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/configuration/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/configuration$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/policies/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/policies$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/runs/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/runs$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/state/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/state$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/cloud/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/cloud$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/registry/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/registry$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/vcs/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/vcs$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/schedules/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/schedules$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/events/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/events$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/templates/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/templates$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/resources/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/resources$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/intelligence/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/intelligence$
               desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/flows/assembly
-              desc: only internal/app constructs a domain
-            - pkg: github.com/weaveplatform/infraweave/internal/expressions/assembly
+            - pkg: github.com/weaveplatform/infraweave/internal/flows$
               desc: only internal/app constructs a domain
         core-not-adapters:
           files:
-            - "**/internal/*/internal/core/**"
+            - "**/internal/*/core/**"
           deny:
-            - pkg: github.com/weaveplatform/infraweave/internal/runs/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/runs/adapters
               desc: a hexagon's core reaches adapters through its ports
-            - pkg: github.com/weaveplatform/infraweave/internal/vcs/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/vcs/adapters
               desc: a hexagon's core reaches adapters through its ports
-            - pkg: github.com/weaveplatform/infraweave/internal/workers/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/workers/adapters
               desc: a hexagon's core reaches adapters through its ports
-            - pkg: github.com/weaveplatform/infraweave/internal/access/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/access/adapters
               desc: a hexagon's core reaches adapters through its ports
-            - pkg: github.com/weaveplatform/infraweave/internal/registry/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/registry/adapters
               desc: a hexagon's core reaches adapters through its ports
-            - pkg: github.com/weaveplatform/infraweave/internal/events/internal/adapters
+            - pkg: github.com/weaveplatform/infraweave/internal/events/adapters
               desc: a hexagon's core reaches adapters through its ports
             - pkg: github.com/weaveplatform/infraweave/internal/intelligence/internal/adapters
               desc: a hexagon's core reaches adapters through its ports
@@ -195,7 +193,7 @@ linters:
               desc: shared packages sit below the domains
             - pkg: github.com/weaveplatform/infraweave/internal/flows
               desc: shared packages sit below the domains
-            - pkg: github.com/weaveplatform/infraweave/internal/expressions
+            - pkg: github.com/weaveplatform/infraweave/internal/gateway
               desc: shared packages sit below the domains
             - pkg: github.com/weaveplatform/infraweave/internal/agent
               desc: shared packages sit below the domains
@@ -247,10 +245,10 @@ linters:
               desc: the agent's cloud tests import the agent and the cloud fakes alone
           allow:
             - github.com/weaveplatform/infraweave/internal/agent/
-            - github.com/weaveplatform/infraweave/internal/cloud/awsfake$
-            - github.com/weaveplatform/infraweave/internal/cloud/entrafake$
-            - github.com/weaveplatform/infraweave/internal/cloud/gcpfake$
-            - github.com/weaveplatform/infraweave/internal/cloud/identityfake$
+            - github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake$
+            - github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake$
+            - github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake$
+            - github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake$
         # The declared graph of which domain may import which, written only
         # here (repo-layout.md, "Declared graph"): one rule per domain, which
         # allows the shared packages, the domain's own tree and the api/ of
@@ -496,15 +494,15 @@ linters:
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/
-        graph-expressions:
+        graph-gateway:
           list-mode: lax
           files:
-            - "**/internal/expressions/**"
+            - "**/internal/gateway/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal
-              desc: expressions imports no domain; internal/app hands it what it reads of them
+              desc: gateway imports no domain; internal/app hands it what it reads of them
           allow:
-            - github.com/weaveplatform/infraweave/internal/expressions/
+            - github.com/weaveplatform/infraweave/internal/gateway/
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/
@@ -562,13 +560,13 @@ linters:
             - "**/internal/devtools/lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test
-              desc: infraweave-lab imports only test/buildinputs, test/deps, test/lab, test/repofiles and the fakes of Slack and Teams from test/
+              desc: infraweave-lab imports only test/buildinputs, test/deps, test/lab, internal/platform/testkit/repofiles and the fakes of Slack and Teams from test/
           allow:
             - github.com/weaveplatform/infraweave/internal/app$
             - github.com/weaveplatform/infraweave/test/buildinputs$
             - github.com/weaveplatform/infraweave/test/deps$
             - github.com/weaveplatform/infraweave/test/lab/
-            - github.com/weaveplatform/infraweave/test/repofiles$
+            - github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles$
             - github.com/weaveplatform/infraweave/test/slackapi$
             - github.com/weaveplatform/infraweave/test/teamsapi$
         lab-data:
@@ -607,16 +605,16 @@ linters:
               desc: test/lab/vcslive imports internal/platform/private alone
           allow:
             - github.com/weaveplatform/infraweave/internal/platform/private$
-        # any package's tests may import test/repofiles
+        # any package's tests may import internal/platform/testkit/repofiles
         # ref: docs/testing/go-unit-tests.md
         test-repofiles:
           files:
-            - "**/test/repofiles/**"
+            - "**/internal/platform/testkit/repofiles/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/internal
-              desc: test/repofiles serves the tests of every package and imports none
+              desc: internal/platform/testkit/repofiles serves the tests of every package and imports none
             - pkg: github.com/weaveplatform/infraweave/test/acceptance
-              desc: test/repofiles serves the tests of every package and imports none
+              desc: internal/platform/testkit/repofiles serves the tests of every package and imports none
         public-packages:
           files:
             - "**/pkg/**"
@@ -673,7 +671,7 @@ linters:
           msg: tests wait on a channel or an injected clock
         # ref: docs/testing/go-unit-tests.md
         - pattern: ^os\.(ReadFile|Open|DirFS)$
-          msg: read repository files through test/repofiles
+          msg: read repository files through internal/platform/testkit/repofiles
         # ref: docs/testing/go-unit-tests.md
         - pattern: ^(os|testing\.(T|B|F|TB))\.Chdir$
           msg: a test that changes directory never replays from Go's test cache; pass the directory instead

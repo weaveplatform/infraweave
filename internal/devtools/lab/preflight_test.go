@@ -13,8 +13,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // preflight prints review.json, writes it to --directory, and exits

@@ -27,8 +27,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // run is a vcs run of the tests: the platform, its fakes and the options

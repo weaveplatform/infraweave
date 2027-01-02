@@ -31,7 +31,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/agent/executor"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const (

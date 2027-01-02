@@ -68,7 +68,7 @@ The sections below apply them; a section cites a decision by its label.
 | D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. A release pull request changes only `CHANGELOG.md` and `.release-please-manifest.json`, neither a test input, so it runs the plan, the docs check and the gate: publishing stamps the release's version into the worker chart when it packages it, so release-please leaves the chart alone. |
 | D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
 | D8 | A missing prerequisite fails a platform capability profile, with two exceptions: a version control provider that its capability profile file declares optional, of which `bitbucket-data-center` is the only one, and a chat service whose licence is missing or has ended. Such a run is reported as skipped, never as passed, and posts no commit status. |
-| D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
+| D9 | Tests read repository files only through `internal/platform/testkit/repofiles`, which records each read for the read map. |
 | D10 | Selection has no report-only period. Every confirmed miss is a selector bug. |
 | D11 | The unit tests run on Linux, macOS and Windows. |
 | D13 | Product gherkin feature scenarios are selected by parallel job partition: a changed feature file selects the parallel job partitions that place it; a change the features' test binary or a shipped binary under `cmd/` links or the features' test binary read selects every one. A selected parallel job partition runs whole, and one with nothing selected does not start. |
@@ -851,7 +851,7 @@ rules. A test whose inputs did not change is not run again.
   selected every feature at feature grain too
   ([the selection measurement](../../implementation/selection-measurement.md)).
 - **Other files (D6, D9).** Tests read repository files only through
-  `test/repofiles`, which records each read; forbidigo rejects
+  `internal/platform/testkit/repofiles`, which records each read; forbidigo rejects
   `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
   tests read a changed file runs again through the cache. A file the
   acceptance test binary read, step code's reads included, selects every

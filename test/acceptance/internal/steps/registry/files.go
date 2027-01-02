@@ -16,7 +16,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
-	"github.com/weaveplatform/infraweave/internal/registry/filetoken"
+	"github.com/weaveplatform/infraweave/internal/registry/adapters/protocol/filetoken"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

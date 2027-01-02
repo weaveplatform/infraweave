@@ -30,6 +30,6 @@
 // It imports the standard library and internal/kernel. The stacks domain
 // imports it and implements PoolGuard; the runs domain imports it and
 // implements Scheduler, Reports, Liveness and Signals; the workers
-// domain's assembly implements Pools, PoolIdentities
+// domain's root implements Pools, PoolIdentities
 // and Samples; the cloud domain reads PoolIdentities.
 package api

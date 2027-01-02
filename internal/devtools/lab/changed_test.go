@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // passedOnce answers changed's queries for a nightly whose run 20 passed

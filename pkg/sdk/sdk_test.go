@@ -18,9 +18,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/pkg/client/operator"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // inMemory serves requests with a chi router in the calling goroutine. A

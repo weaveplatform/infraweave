@@ -91,7 +91,7 @@
 // It imports jsonschema/v6 to validate the registers, yaml.v3 to read the
 // reference specs' tags, and internal/devtools/specref for the list of
 // products and where each one's spec lives; its tests import
-// internal/devtools/pythonallowlist and test/repofiles. make docs-check
+// internal/devtools/pythonallowlist and internal/platform/testkit/repofiles. make docs-check
 // runs its TestUnitRepository tests over the repository root; no command
 // imports it.
 package docscheck

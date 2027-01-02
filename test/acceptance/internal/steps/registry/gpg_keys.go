@@ -17,13 +17,13 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // gpgFixtures are the public keys GnuPG made for the registry's key
 // tests, each beside the listing gpg --show-keys printed for it.
-const gpgFixtures = "internal/registry/internal/core/gpg/testdata/"
+const gpgFixtures = "internal/registry/core/gpg/testdata/"
 
 // gpgKeySteps keep armour a scenario cannot write inline, as a JSON
 // string's content under a name its bodies resolve, and read the GPG key

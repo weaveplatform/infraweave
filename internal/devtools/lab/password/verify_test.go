@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 )
 
 func TestUnitPBKDF2HashVerifiesThroughTheBreakGlassVerifier(t *testing.T) {
@@ -14,7 +14,7 @@ func TestUnitPBKDF2HashVerifiesThroughTheBreakGlassVerifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := strings.TrimSuffix(out.String(), "\n")
-	if !accessassembly.VerifyPassword(hash, " correct horse ") || accessassembly.VerifyPassword(hash, "correct horse") {
+	if !accessdomain.VerifyPassword(hash, " correct horse ") || accessdomain.VerifyPassword(hash, "correct horse") {
 		t.Errorf("the access domain does not verify %q as the password it hashes", hash)
 	}
 }

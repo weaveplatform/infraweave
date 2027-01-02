@@ -12,26 +12,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
-	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
+	configurationdomain "github.com/weaveplatform/infraweave/internal/configuration"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
-	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
-	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	vendorsassembly "github.com/weaveplatform/infraweave/internal/vendors/assembly"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
+	schedulesdomain "github.com/weaveplatform/infraweave/internal/schedules"
+	stacksdomain "github.com/weaveplatform/infraweave/internal/stacks"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	vendorsdomain "github.com/weaveplatform/infraweave/internal/vendors"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // Streams are the migration streams: the platform's first, since every
@@ -42,31 +42,31 @@ import (
 func Streams() []migrate.Stream {
 	return []migrate.Stream{
 		schema.Stream(),
-		featuresassembly.Stream(),
-		accessassembly.Stream(),
-		workersassembly.Stream(),
-		vendorsassembly.Stream(),
-		stacksassembly.Stream(),
-		configurationassembly.Stream(),
-		policiesassembly.Stream(),
-		cloudassembly.Stream(),
-		runsassembly.Stream(),
-		stateassembly.Stream(),
-		registryassembly.Stream(),
-		vcsassembly.Stream(),
-		schedulesassembly.Stream(),
-		eventsassembly.Stream(),
+		featuresdomain.Stream(),
+		accessdomain.Stream(),
+		workersdomain.Stream(),
+		vendorsdomain.Stream(),
+		stacksdomain.Stream(),
+		configurationdomain.Stream(),
+		policiesdomain.Stream(),
+		clouddomain.Stream(),
+		runsdomain.Stream(),
+		statedomain.Stream(),
+		registrydomain.Stream(),
+		vcsdomain.Stream(),
+		schedulesdomain.Stream(),
+		eventsdomain.Stream(),
 	}
 }
 
 // SealedColumns are the sealed columns of every stream Streams registers,
 // which secrets.reseal walks after a data key rotation.
 func SealedColumns() []crypt.Column {
-	return slices.Concat(crypt.Registry(), accessassembly.SealedColumns(),
-		configurationassembly.SealedColumns(), vcsassembly.SealedColumns(),
-		workersassembly.SealedColumns(), runsassembly.SealedColumns(), policiesassembly.SealedColumns(),
-		cloudassembly.SealedColumns(), registryassembly.SealedColumns(), schedulesassembly.SealedColumns(),
-		eventsassembly.SealedColumns())
+	return slices.Concat(crypt.Registry(), accessdomain.SealedColumns(),
+		configurationdomain.SealedColumns(), vcsdomain.SealedColumns(),
+		workersdomain.SealedColumns(), runsdomain.SealedColumns(), policiesdomain.SealedColumns(),
+		clouddomain.SealedColumns(), registrydomain.SealedColumns(), schedulesdomain.SealedColumns(),
+		eventsdomain.SealedColumns())
 }
 
 // openDatabase opens PostgreSQL and brings its schema to this binary's:

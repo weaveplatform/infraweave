@@ -26,8 +26,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // TestMain clears the job's token endpoint, so no fake provider's Refresh

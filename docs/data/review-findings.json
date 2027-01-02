@@ -11516,7 +11516,7 @@
           "present": [
             "Where the provider's checks run",
             "P24 builds the provider in its own repository over `pkg/sdk`",
-            "8. The OAuth authorization server of decision 0006 in `internal/access/internal/core/oauth`"
+            "8. The OAuth authorization server of decision 0006 in `internal/access/core/oauth`"
           ],
           "absent": [
             "Where the provider lives"

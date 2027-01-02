@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // TestUnitParseStress checks each stress EnvStress names, a value out of

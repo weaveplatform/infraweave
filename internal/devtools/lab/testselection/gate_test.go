@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // gateTree is a tree of workflows and local actions: the gate workflow

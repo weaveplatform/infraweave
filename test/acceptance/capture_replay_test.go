@@ -16,10 +16,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // capturesRoot is absolute so that it names one directory for readers

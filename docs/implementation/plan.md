@@ -37,7 +37,7 @@ are the records that can move.
   every such interface.
 - **Seeded tiers, billing off by default.** Every feature is an entry of one
   catalogue, [docs/data/features.json](../data/features.json), from which
-  `make generate` writes `internal/features/catalogue.gen.go`: a capability,
+  `make generate` writes `internal/features/core/catalogue/catalogue.gen.go`: a capability,
   an option or a limit. Four tiers (Free, Starter, Business and Enterprise) are
   seeded from report 26, and the operator can add its own. Billing is off
   by default, so every organization behaves as Enterprise: `tier` answers the
@@ -986,7 +986,7 @@ members and the members each account admits.
    which only operator principals reach. `internal/kernel`
    `organization.go`, `account.go` and `principal.go`, whose principal names
    its organization, its account and, for a person, its member.
-2. `internal/access/internal/core/token`: JWTs with go-jose, the
+2. `internal/access/core/token`: JWTs with go-jose, the
    `api-token` ES256 key, `next`, `active`, `retiring` and `retired`
    states and the daily `authn.keys.rotate` task.
    `internal/platform/crypt/signer` signs with a local key or a KMS
@@ -995,7 +995,7 @@ members and the members each account admits.
    The issuer defaults to `server.public_url`, which `serve` and `all`
    require ([0020](../research/decisions/0020-reference-deployments-and-packaging.md)).
    Tests: `TestUnitTokenClaims`, `TestUnitKeyRotation` in virtual time.
-3. `internal/access/internal/core/apikey`: `iwk_` secrets hashed with
+3. `internal/access/core/apikey`: `iwk_` secrets hashed with
    SHA-256, `POST /auth/token` exchange (`apiKeyUser`), reset, disable,
    delete, `last_used_at`; OIDC API keys verified against the issuer's JWKS
    with the allowlist. `pkg/sdk` gains the exchange and exchanges again
@@ -1011,7 +1011,7 @@ members and the members each account admits.
    `role_bindings` table for and reads, and P4b's API key bindings
    write. Feature: `auth/api_keys.feature` (`@postgres`,
    `@oidc`). Records DV-013 and DV-014.
-4. `internal/access/internal/core/session` and the chi
+4. `internal/access/core/session` and the chi
    `authn.Middleware`: session rows, the `__Host-infraweave_session` cookie
    with the `Origin` rule, the 60-second cache cleared by
    `infraweave_invalidate`, forced revocation, `authn.sessions.expire`;
@@ -1084,7 +1084,7 @@ use.
 
 **Tasks**
 1. Members, managed users and groups in
-   `internal/access/internal/core/{member,user,group}`. A managed user is a
+   `internal/access/core/{member,user,group}`. A managed user is a
    member of the organization as one account sees it: inviting adds the
    person to the organization if it is not yet a member and admits it to
    the account, and a role in one account grants nothing in another.
@@ -1184,7 +1184,7 @@ use.
    `tiers/features.feature`, `tiers/billing.feature`. Records DV-079
    and DV-080.
 8. The OAuth authorization server of decision 0006 in
-   `internal/access/internal/core/oauth`, for MCP clients of `/mcp` and
+   `internal/access/core/oauth`, for MCP clients of `/mcp` and
    `/flows/mcp`: RFC 8414 metadata, RFC 7591 dynamic client registration,
    and the authorization and token endpoints; PKCE with `S256` only; the
    consent step as an API operation that the console's consent page calls
@@ -1327,7 +1327,7 @@ Spaces and the evaluator decide every route from here on: deny by default,
 `404` for what the caller cannot read, `403` for what it can read but not do.
 
 **Tasks**
-1. `internal/access/internal/core/space`: `spaces`, the closure table,
+1. `internal/access/core/space`: `spaces`, the closure table,
    each account's top space, seeded with the account and addressed by its
    immutable slug, and the `legacy` space beneath it; slug rules; moves
    refused when a stack would lose a reachable entity. Nothing sits above an
@@ -1349,7 +1349,7 @@ Spaces and the evaluator decide every route from here on: deny by default,
    creating one write the `space-admin` binding on its top space as a row of
    `role_bindings`, in the same transaction. An API key's `admin` reads
    whether it holds `space-admin` on the account's top space (DV-013).
-3. `internal/access/internal/core/authz`: `Authorize` and `Reachable` over
+3. `internal/access/core/authz`: `Authorize` and `Reachable` over
    resident, propagated and inherited grants, the stack self-read, the
    in-run restriction; per-account snapshots rebuilt on `authz:<account>`.
    Tests: table tests from report 14's worked cases;
@@ -1394,10 +1394,10 @@ Custom roles and every binding kind, with the grant views that explain why a
 caller can do something.
 
 **Tasks**
-1. `internal/access/internal/core/role`: `roles`, `role`, `roleCreate`,
+1. `internal/access/core/role`: `roles`, `role`, `roleCreate`,
    `roleUpdate`, `roleDelete`; disabled and deprecated actions refused with
    `422`. Feature: `authz/roles.feature`.
-2. `internal/access/internal/core/binding`: user, group, API key and stack
+2. `internal/access/core/binding`: user, group, API key and stack
    bindings, single and batch: `userRoleBinding*` (5),
    `userGroupRoleBinding*` (5), `apiKeyRoleBinding*` (5),
    `stackRoleBinding*` (5), `apiKeyApiKeyRoleBindings`,
@@ -1593,8 +1593,8 @@ before any VCS integration exists.
 2. The `@vcs` fixture: a Gitea container with a repository seeded per
    scenario, served over HTTPS with a CA the `infraweave` subprocess trusts,
    and steps that push commits and read a branch head.
-3. `internal/vcs/internal/core/port`'s `Source` and the `rawgit` provider
-   (public HTTPS, no credential) in `internal/vcs/internal/adapters/rawgit`:
+3. `internal/vcs/core/port`'s `Source` and the `rawgit` provider
+   (public HTTPS, no credential) in `internal/vcs/adapters/rawgit`:
    `ResolveRef`, `ReadFile` and `AffectedFiles`; the `sourcetest` contract
    suite every provider passes.
 4. The tracked commit: `trackedCommit`, `trackedBranchHead` and
@@ -1635,17 +1635,17 @@ queued; nothing executes them until P8.
    `internal/kernel/run.go` holds the 21 `RunState`
    values (`PENDING` absent, `UNKNOWN` never assigned), `RunType`,
    `StackState` and `RunPriority`.
-2. `internal/runs/internal/core/machine`: the edges of the
+2. `internal/runs/core/machine`: the edges of the
    [run-transitions register](../data/run-transitions.json), report 08's
    T1 to T43 and decision 0008's T44 and T45, as data, with guards. Tests:
    `TestUnitTransitionTable` over every edge and every illegal pair;
    `TestUnitTransitionRegister` reads the register and fails on an edge the
    machine is missing or has beyond it.
-3. `internal/runs/internal/core/lifecycle`: `Transition` with
+3. `internal/runs/core/lifecycle`: `Transition` with
    `state_version` fencing, the stack state update, `outbox.Append` of
    `run_updated`, terminal lock release and the `run.schedule` follow-up;
    `Create` with deduplication on stack, commit and run type.
-4. `internal/runs/internal/core/schedule`: `run.schedule`
+4. `internal/runs/core/schedule`: `run.schedule`
    with unique key `stack:<id>`, the stack lock for blocking runs, the
    disabled-stack and dependency gates (approval and dependencies are
    no-ops until P13 and P16), the seven priority levels.
@@ -1716,13 +1716,13 @@ context in the assignment with P18b.
    Feature: `workers/pools.feature`.
 2. `api/src/worker/` bundled to `api/worker.openapi.yaml`, generated into
    `internal/platform/gen/worker` and `internal/agent/wire`;
-   `internal/workers/internal/adapters/protocol` serves `register`, `poll`,
+   `internal/workers/adapters/protocol` serves `register`, `poll`,
    `deregister`, `runs/{run}/spec`, `reports`, `upload-urls`, `log-chunks`,
    `artifacts` and `workspace`. Held polls woken by `infraweave_runs`; the
    claim with `FOR UPDATE SKIP LOCKED` in
-   `internal/runs/internal/core/schedule`, over the columns `runs` gains in
+   `internal/runs/core/schedule`, over the columns `runs` gains in
    its `CREATE`: `worker_id`, `worker_pool_id` and `priority_tier`, with
-   the claim's partial index. `internal/runs/internal/core/report` takes
+   the claim's partial index. `internal/runs/core/report` takes
    reports through the worker-report edges, with a report one state
    version behind answered again, and a `succeeded` report of `PLANNING`
    answering `501` until P8b task 4's plan decision; it signs uploads under
@@ -1734,7 +1734,7 @@ context in the assignment with P18b.
    replayed `jti`, skewed `iat`), `TestAccRunClaim` (50 concurrent pollers,
    one claim per run), `TestUnitReport`, `TestAccReportStore`,
    `TestAccRunReports`. Records DV-008, DV-024, DV-027.
-3. `internal/runs/internal/core/handover`: the run specification with the
+3. `internal/runs/core/handover`: the run specification with the
    environment resolved by P6's `configuration/api.Environment`, the run
    token, the in-run API token, and the secret part sealed to the pool key
    with decision 0013's pool envelope (ECDH P-256, HKDF-SHA256,
@@ -1837,7 +1837,7 @@ rollback, the signed URLs, Tofu Workspaces and retention are P11's.
 **Tasks**
 1. `internal/state` (flat domain) with `state_workspaces`, `state_locks` and
    `managed_state_versions`; `api/` with `Versions.Latest` and `Outputs`.
-2. `internal/state/internal/backend`: `GET`, `POST`, `LOCK` and `UNLOCK` on
+2. `internal/state/adapters/backend`: `GET`, `POST`, `LOCK` and `UNLOCK` on
    `/state/v1/stacks/{stack}` and the workspace form, registered with
    `chi.RegisterMethod`, on the API listener behind the shared controls of
    [0003](../research/decisions/0003-api-conventions.md) with the deviations
@@ -1986,7 +1986,7 @@ that depend on them.
 
 **Tasks**
 1. Run types: proposed, tracked, task, destroy and testing paths in
-   `internal/runs/internal/core/lifecycle`; `taskCreate` with
+   `internal/runs/core/lifecycle`; `taskCreate` with
    `skipInitialization`; `runTriggerBatch`; destroy on delete, where
    `stackDelete` with `destroyResources` creates a `DESTROY` run and the
    stack goes when it finishes; the runner's `PERFORMING` and
@@ -1996,7 +1996,7 @@ that depend on them.
 2. Actions: `runRetry`, `runStop`, `runKill` (signals through the poll),
    `runTargetedReplan` with `PREPARING_REPLAN` and T44, `runPromote`,
    `runDiscardAll`, `runComment`, `runLogsDelete`.
-3. `internal/runs/internal/core/timers`: `run.timers` every minute for the
+3. `internal/runs/core/timers`: `run.timers` every minute for the
    2, 7 and 30 day rules; the run timeout and no-log timeout enforced by the
    launcher; `runLogRetentionDays`.
 4. Outputs and diagnostics: `stack_outputs` sealed per output with
@@ -2110,18 +2110,18 @@ a source credential for its repository.
    `vcsIntegrationTest`, `searchVCSIntegrations`,
    `searchVCSIntegrationsSuggestions`,
    `attachableVCSIntegrationsForProviderInSpace`.
-2. `internal/vcs/internal/adapters/github`: `Source`, `Browse` and `Tester`
+2. `internal/vcs/adapters/github`: `Source`, `Browse` and `Tester`
    over account-owned GitHub App integrations, with the chi
    fake `githubfake`. Operations: `githubIntegration`,
    `githubIntegrationUpdate`, `githubEnterpriseIntegrationCreate`,
    `githubEnterpriseIntegration`, `githubEnterpriseIntegrationUpdate`,
    `githubEnterpriseIntegrationDelete`, `githubEnterpriseIntegrationTest`,
    `githubAppGenerateManifest`, `githubAppCreateFromManifest`.
-3. `internal/vcs/internal/adapters/gitlab`: the same capabilities over a
+3. `internal/vcs/adapters/gitlab`: the same capabilities over a
    GitLab access token, with `gitlabfake`. Operations:
    `gitlabIntegrationCreate`, `gitlabIntegration`, `gitlabIntegrationUpdate`,
    `gitlabIntegrationDelete`, `gitlabIntegrationTest`.
-4. `internal/vcs/internal/adapters/bitbucketcloud` and `bitbucketdc`: the
+4. `internal/vcs/adapters/bitbucketcloud` and `bitbucketdc`: the
    same capabilities over an app password or access token, and over a
    Bitbucket Data Center HTTP access token, with `bitbucketcloudfake` and
    `bitbucketdcfake`. Operations: `bitbucketCloudIntegrationCreateV2`,
@@ -2132,7 +2132,7 @@ a source credential for its repository.
    `bitbucketDatacenterIntegrationUpdate`,
    `bitbucketDatacenterIntegrationDelete`,
    `bitbucketDatacenterIntegrationTest`.
-5. `internal/vcs/internal/adapters/azuredevops`: the same capabilities over
+5. `internal/vcs/adapters/azuredevops`: the same capabilities over
    a personal access token, with `azuredevopsfake`. Operations:
    `azureDevOpsRepoIntegrationCreate`, `azureDevOpsRepoIntegration`,
    `azureDevOpsRepoIntegrationUpdate`, `azureDevOpsRepoIntegrationDelete`,
@@ -2327,7 +2327,7 @@ in as `test/fixtures/policy-inputs`
    0009 records. The `sanitized()` built-in hashes with
    `internal/iac/sanitize`, decision 0009's hash (DV-031), the package
    task 7's runner step uses, so the worker and the built-in never differ.
-4. Evaluation points in `internal/runs/internal/core/gates`, with the
+4. Evaluation points in `internal/runs/core/gates`, with the
    operations `runReview` and `runPolicyReceiptSample`:
    - approval on entering `QUEUED`, before `READY`, then `UNCONFIRMED` and
      `PENDING_REVIEW`, and on each `runReview`, for proposed and tracked runs;
@@ -2456,7 +2456,7 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
    `LOGIN_POLICIES`), which revokes every session but the caller's and
    keeps the other scheme's bindings and policies untouched, so switching
    back restores them.
-2. Login policies through `internal/access/internal/core/login`:
+2. Login policies through `internal/access/core/login`:
    authorization per account, after the organization has authenticated the
    member. The account's `LOGIN` policies, evaluated on its top space,
    admit or refuse the member and compute its roles when it enters the
@@ -2659,7 +2659,7 @@ and shows the subject template's default
    `installationAwsAccountId` (the reference's `spaceliftAwsAccountId`);
    the legacy
    `stackIntegrationAwsCreate` and `stackIntegrationAwsDelete` served and
-   deprecated. STS fake in `internal/cloud/internal/aws/awsfake`.
+   deprecated. STS fake in `internal/cloud/adapters/aws/awsfake`.
 3. Wiring ([domain wiring](#adding-a-domain)): `cloud`'s
    graph rule and shared-rule entries, its place after `state` in
    `domains.go` and the migration order, and its edges to `features`,
@@ -2773,7 +2773,7 @@ from the moment its upstream run is created
    `stackIntegrationDriftDetectionCreate`,
    `stackIntegrationDriftDetectionUpdate`,
    `stackIntegrationDriftDetectionDelete`.
-4. `internal/stacks/internal/dependency`: the dependency DAG with cycle
+4. `internal/stacks/core/dependency`: the dependency DAG with cycle
    rejection and references to outputs. Operations: `stackDependency`,
    `stackDependencyCreate`, `stackDependencyUpdate`,
    `stackDependencyDelete`, `stackDependenciesCreateInBatch`,
@@ -2791,7 +2791,7 @@ from the moment its upstream run is created
    `stateapi.Versions`, a back edge that `internal/app` sets after
    construction (`SetVersions`); its scenario joins
    `expressions/deploy.feature`. Records DV-107.
-5. `internal/runs/internal/core/dependencies`: a dependant's run is created
+5. `internal/runs/core/dependencies`: a dependant's run is created
    in the transaction that creates its upstream's run, on the dependant's
    tracked commit, with `triggered_by` `dependencies/<stack>` and `trigger`
    naming the upstream run and stack; it waits in `QUEUED` with a history
@@ -2887,7 +2887,7 @@ confirmation
    fields and version downloads only, needs `module-sharing` in both
    accounts' entitlement, and its revocation hides the module while runs in
    flight finish. Records DV-112.
-4. Protocol in `internal/registry/internal/adapters/protocol`:
+4. Protocol in `internal/registry/adapters/protocol`:
    `/.well-known/terraform.json`, `/registry/modules/v1/...` versions and
    download with signed `X-Terraform-Get`, lenient version segments, the
    documented answers for unauthenticated callers, as hand-written chi
@@ -2969,7 +2969,7 @@ section 8), so the version flow is proven through `pkg/sdk` and
 `terraform init`.
 
 **Tasks**
-1. Providers in `internal/registry/internal/core/provider`: `type` is the
+1. Providers in `internal/registry/core/provider`: `type` is the
    provider's ID, unique in the account and matching `^[a-z0-9]+$`, as the
    console requires (report 15 says letters only; report 32 shows digits
    too); a provider belongs to a space and starts private, and only
@@ -3001,7 +3001,7 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `gpgKeyRevoke` (refused for a revoked key); a key is never deleted, and
    the GPG key operations belong to the feature `gpg-keys`, at Free.
    Test: `TestUnitGPGKeyRejectsPrivateKey`.
-4. Provider protocol in `internal/registry/internal/adapters/protocol`:
+4. Provider protocol in `internal/registry/adapters/protocol`:
    `providers.v1` in the discovery document,
    `/registry/providers/v1/<namespace>/<type>/versions` and the download
    metadata with `signing_keys`, public providers answered without
@@ -3407,7 +3407,7 @@ repositories Spacelift hosts, an Enterprise feature
 ([32](../research/reference/32-spacelift-console-survey.md) section 11).
 
 **Tasks**
-1. `internal/vcs/internal/adapters/agentgateway`: `vcs_agent_pools`
+1. `internal/vcs/adapters/agentgateway`: `vcs_agent_pools`
    (name, description, a sealed pool credential shown once at creation and
    at reset), connections and the `UNLOGGED` `vcs_agent_requests`, the
    long-poll `POST /vcs-agent/v1/poll` and `/responses/{id}`, routing
@@ -3922,8 +3922,8 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
 ([32](../research/reference/32-spacelift-console-survey.md) section 6).
 
 **Tasks**
-1. `internal/access/internal/adapters/{oidc,saml}` and
-   `internal/access/internal/core/sso`: OIDC SSO with PKCE, SP-initiated
+1. `internal/access/adapters/{oidc,saml}` and
+   `internal/access/core/sso`: OIDC SSO with PKCE, SP-initiated
    SAML, the GitHub OAuth front end. Identity providers belong to the
    organization, which may hold more than one, in `identity_providers`
    with sealed secrets; the `Organization` tag manages every provider, and
@@ -3954,7 +3954,7 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
    through each provider, and merges them into one member ID; nothing is
    linked by e-mail address. Feature:
    `auth/identity_linking.feature`. Records DV-110.
-4. `internal/access/internal/core/scim`: SCIM v2 users and groups, which
+4. `internal/access/core/scim`: SCIM v2 users and groups, which
    provision the organization's members, with filters, `PATCH` and
    reconciliation; `scimSettings`,
    `createOauthClientForSCIM` (no input; it answers the client ID and the
@@ -3963,7 +3963,7 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
    sessions and personal keys. Built on `github.com/elimity-com/scim`,
    with SCIM tokens of actor kind `scim`. Feature: `auth/scim.feature`,
    with Entra ID's and Okta's request sequences.
-5. `internal/access/internal/core/mfa`: WebAuthn registration and login,
+5. `internal/access/core/mfa`: WebAuthn registration and login,
    `enforceMFA`, `accountToggleEnforcingMFA`, `securityKeys`,
    `securityKeyDelete`, `userSecurityKeyDeleteAll`. MFA enforcement and the
    session lifetime are the organization's and apply in every one of its

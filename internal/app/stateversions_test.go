@@ -25,9 +25,9 @@ import (
 	fsdriver "github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/objectstoretest"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // statePublic is the public URL of the state tests' servers, which the
@@ -44,7 +44,7 @@ const stateMax = 8 << 20
 // stored.
 type stateServer struct {
 	h     http.Handler
-	state *stateassembly.Domain
+	state *statedomain.Domain
 	store objectstore.Store
 	root  string
 }
@@ -78,7 +78,7 @@ func newStateServer(t *testing.T, w *claimWorld, driver string) stateServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := stateassembly.New(stateassembly.Deps{
+	st := statedomain.New(statedomain.Deps{
 		DB:        w.db.Primary(),
 		Stacks:    w.d.Stacks.Stacks(),
 		Access:    w.d.Runs.StateAccess(),
@@ -89,7 +89,7 @@ func newStateServer(t *testing.T, w *claimWorld, driver string) stateServer {
 		Keys:      w.keys,
 		PublicURL: statePublic,
 		URLTTL:    c.SignedURLTTL,
-		Settings:  stateassembly.Settings{MaxSize: stateMax},
+		Settings:  statedomain.Settings{MaxSize: stateMax},
 	})
 	d := w.d
 	d.State = st

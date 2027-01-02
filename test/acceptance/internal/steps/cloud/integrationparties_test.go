@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/cloudauth"
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )

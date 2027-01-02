@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const module = "github.com/weaveplatform/infraweave"
@@ -140,11 +140,11 @@ func TestUnitDepguardFixtures(t *testing.T) {
 		return r
 	}
 	stacks := fstest.MapFS{
-		"stacks/api/api.go":            {},
-		"stacks/assembly/assembly.go":  {},
-		"stacks/internal/core/core.go": {},
+		"stacks/api/api.go":   {},
+		"stacks/domain.go":    {},
+		"stacks/core/core.go": {},
 	}
-	runs := fstest.MapFS{"runs/internal/core/core.go": {}, "runs/internal/adapters/pg/pg.go": {}}
+	runs := fstest.MapFS{"runs/core/core.go": {}, "runs/adapters/postgres/postgres.go": {}}
 	for name, tc := range map[string]struct {
 		tree   fstest.MapFS
 		mutate func(map[string]depguardRule)
@@ -198,7 +198,7 @@ func TestUnitDepguardFixtures(t *testing.T) {
 				})
 				r["core-not-adapters"] = c
 			},
-			want: "runs: core-not-adapters does not deny " + module + "/internal/runs/internal/adapters",
+			want: "runs: core-not-adapters does not deny " + module + "/internal/runs/adapters",
 		},
 		"shared directories": {tree: fstest.MapFS{"platform/x/x.go": {}, "kernel/k.go": {}, "doc.go": {}}},
 	} {

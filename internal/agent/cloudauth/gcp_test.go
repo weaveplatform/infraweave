@@ -14,8 +14,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
 )
 
 // The launcher's own role on Google Cloud, which trusts the workers'

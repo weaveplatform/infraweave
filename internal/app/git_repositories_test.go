@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	"github.com/weaveplatform/infraweave/internal/vcs/githubfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github/githubfake"
 )
 
 // newGitRepositoriesWorld is a hold world whose vcs domain trusts a TLS

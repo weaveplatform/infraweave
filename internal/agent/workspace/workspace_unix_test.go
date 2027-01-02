@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // tree writes files, by slash path, under a new directory and answers it.

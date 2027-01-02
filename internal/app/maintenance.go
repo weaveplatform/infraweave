@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // DeadJobs are the queue's dead jobs as the operator reaches them;
@@ -40,7 +40,7 @@ type Platform struct {
 	// Dependencies are the systems the whole installation depends on.
 	Dependencies IntegrationHealth
 	// Pools are every worker pool's workers.
-	Pools func(context.Context) ([]workersassembly.PoolStatus, error)
+	Pools func(context.Context) ([]workersdomain.PoolStatus, error)
 }
 
 // deadJobsList names the dead-job list's cursors.

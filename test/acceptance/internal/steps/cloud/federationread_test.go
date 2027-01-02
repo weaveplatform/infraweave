@@ -25,13 +25,13 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // testIssuer serves an OIDC discovery document and JWKS on a chi router

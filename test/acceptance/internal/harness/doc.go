@@ -88,6 +88,6 @@
 // metrics as Prometheus does. It imports no
 // step package; each area registers itself through the function Features
 // is given. Suite.T is the test that runs the features; the harness and
-// the steps read files through test/repofiles under it, and LoadCaptures
+// the steps read files through internal/platform/testkit/repofiles under it, and LoadCaptures
 // and Leaks read the captures under their caller's test.
 package harness

@@ -15,7 +15,7 @@
     "directory": "/private/tmp/infraweave-717-plan-failure-evidence-44878879668"
   },
   "baseline": {
-    "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off go test -count=1 -run '^TestAccPublicRunReadKeepsOneCommittedSnapshot$' ./internal/runs/internal/adapters/pg",
+    "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off go test -count=1 -run '^TestAccPublicRunReadKeepsOneCommittedSnapshot$' ./internal/runs/adapters/postgres",
     "exit_code": 1,
     "seconds": 3.033,
     "failed_interleavings": 6,
@@ -23,7 +23,7 @@
     "logSHA256": "8776c8abbe527f7b2ffbff4e390a417e002e8e55c1eeee7385469030f2b1e852"
   },
   "certified_regression": {
-    "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -race -count=5 -shuffle=on -run '^TestAcc(PublicRunReadKeepsOneCommittedSnapshot|Read|ReadFailures|Search|Cancel)$' ./internal/runs/internal/adapters/pg",
+    "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -race -count=5 -shuffle=on -run '^TestAcc(PublicRunReadKeepsOneCommittedSnapshot|Read|ReadFailures|Search|Cancel)$' ./internal/runs/adapters/postgres",
     "exit_code": 0,
     "seconds": 7.418,
     "controlled_interleavings": 30,
@@ -32,7 +32,7 @@
     "logSHA256": "48e88c790b2a2dda9647a0f10d1c3b54b40eb084a7dbd255e9d7eaa54b70e077"
   },
   "lint": {
-    "command": "GOWORK=off golangci-lint run --config .golangci.yml --new=false --fix=false ./internal/runs/internal/core/read ./internal/runs/internal/adapters/pg ./internal/runs/assembly",
+    "command": "GOWORK=off golangci-lint run --config .golangci.yml --new=false --fix=false ./internal/runs/core/read ./internal/runs/adapters/postgres ./internal/runs",
     "exit_code": 0,
     "issues": 0,
     "log": "/private/tmp/infraweave-717-read-snapshot-lint.log"
@@ -74,7 +74,7 @@
     "repair": "Apply existing platform/sql.Unavailable only to the local snapshot result, preserving successfulnil, domain errors and the original outage cause. Sharedplatform/tx is unchanged.",
     "before": {
       "log": "/private/tmp/infraweave-717-snapshot-outage-before.log",
-      "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -count=1 -run '^TestAccPublicRunSnapshot(OutageKeepsRetryableHTTPContract|PreservesOtherErrors)$' ./internal/runs/internal/adapters/pg",
+      "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -count=1 -run '^TestAccPublicRunSnapshot(OutageKeepsRetryableHTTPContract|PreservesOtherErrors)$' ./internal/runs/adapters/postgres",
       "exit_code": 1,
       "seconds": 4.189,
       "outage_cases_failed": 6,
@@ -85,7 +85,7 @@
     },
     "after": {
       "log": "/private/tmp/infraweave-717-snapshot-outage-after.log",
-      "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -race -shuffle=on -count=5 -run '^TestAcc(PublicRunSnapshot(OutageKeepsRetryableHTTPContract|PreservesOtherErrors)|PublicRunReadKeepsOneCommittedSnapshot|Read|ReadFailures)$' ./internal/runs/internal/adapters/pg",
+      "command": "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1 GOWORK=off GOFIPS140=certified GODEBUG=fips140=only go test -race -shuffle=on -count=5 -run '^TestAcc(PublicRunSnapshot(OutageKeepsRetryableHTTPContract|PreservesOtherErrors)|PublicRunReadKeepsOneCommittedSnapshot|Read|ReadFailures)$' ./internal/runs/adapters/postgres",
       "exit_code": 0,
       "seconds": 12.538,
       "outage_cases_passed": 30,
@@ -104,7 +104,7 @@
       "log": "/private/tmp/infraweave-717-snapshot-outage-lint.log",
       "exit_code": 0,
       "issues": 0,
-      "command": "GOWORK=off golangci-lint run --config .golangci.yml --new=false --fix=false ./internal/runs/internal/core/read ./internal/runs/internal/adapters/pg"
+      "command": "GOWORK=off golangci-lint run --config .golangci.yml --new=false --fix=false ./internal/runs/core/read ./internal/runs/adapters/postgres"
     },
     "ci": "44880876138 left untouched; no rerun requested",
     "candidateCommit": "9772de022000ac90172d2e6b863b6beed56ebbef"

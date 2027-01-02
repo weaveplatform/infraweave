@@ -37,7 +37,7 @@ facts shape the design.
 
 ### The state machine is the authority
 
-- **One transition table.** `internal/runs/internal/core/machine` holds the edges of the
+- **One transition table.** `internal/runs/core/machine` holds the edges of the
   [run-transitions register](../../data/run-transitions.json) as data: report
   08's T1 to T43 but its inferred `INITIALIZING` to `DESTROYING`, since a
   destroy run plans first (see "The destroy trigger")
@@ -49,7 +49,7 @@ facts shape the design.
   refused. `UNKNOWN` is served in the enum and never assigned; `PENDING` is
   absent from the served enum (decision 0021).
 - **One entry point.** Every state change goes through
-  `lifecycle.Transition(ctx, tx, req)` in `internal/runs/internal/core/lifecycle`,
+  `lifecycle.Transition(ctx, tx, req)` in `internal/runs/core/lifecycle`,
   with the run ID, the expected `state_version`, the
   target state, the driver, the actor and a note. In the caller's transaction it:
   1. locks the run row (`SELECT ... FOR UPDATE`, in 0005's lock order) and checks
@@ -2007,19 +2007,19 @@ its exec capability are P14.
 
 ## Verification
 
-- `TestUnitTransitionTable` (`internal/runs/internal/core/machine`): every edge of
+- `TestUnitTransitionTable` (`internal/runs/core/machine`): every edge of
   the table is allowed for its run types and driver, and every other pair is
   refused.
 - `TestUnitTransitionRegister`: reads the
   [run-transitions register](../../data/run-transitions.json), which holds report
   08's transition table and T44, and fails when an edge there is missing from the
   machine or the machine has one beyond it.
-- `TestAccRunClaim` (`internal/runs/internal/core/schedule`, PostgreSQL through
+- `TestAccRunClaim` (`internal/runs/core/schedule`, PostgreSQL through
   testcontainers): seven-tier
   order with oldest first, one claim per run under 50 concurrent pollers, drift
   limit, and the `public-worker-slots` limit pooled per organization with an
   account limit below it.
-- `TestUnitWorkerPoolSample` (`internal/workers/internal/core/sample`, in
+- `TestUnitWorkerPoolSample` (`internal/workers/core/sample`, in
   virtual time): one row per pool per minute, a repeated minute writes
   nothing, rows older than `worker.samples.retention` are deleted, and
   `SamplesBetween` returns the window; `TestAccWorkerPoolSamples`: two
@@ -2027,7 +2027,7 @@ its exec capability are P14.
 - `internal/workers` protocol adapter tests: registration refused for a foreign chain, a reset
   serial, a replayed `jti` and a skewed `iat`; poll hold, wake-up and timeout;
   signals; session renewal; `409` on a stale report.
-- `TestUnitReport` and `TestUnitReportEdges` (`internal/runs/internal/core/report`):
+- `TestUnitReport` and `TestUnitReportEdges` (`internal/runs/core/report`):
   every worker-report edge by event, a repeated report answered again, a
   stale one refused, and `PLANNING`'s `succeeded` taking each row of the
   decision with no plan policy attached, refused `400` without its `delta`.
@@ -2053,7 +2053,7 @@ its exec capability are P14.
   its location asked for again, and one refused for ten minutes failing
   the preparation.
 - `TestUnitLogsPage`, `TestUnitLogsCompact` and `TestUnitLogsDownload`
-  (`internal/runs/internal/core/logs`): a lost chunk, a middle gap and a
+  (`internal/runs/core/logs`): a lost chunk, a middle gap and a
   trailing gap below the reported count each read and compacted as the
   missing line once the run has left the state, a page in the state ending
   at a gap, and a state whose every chunk was lost pending within its
@@ -2077,7 +2077,7 @@ its exec capability are P14.
   run untouched; a poll at 59 minutes clears the mark and the run finishes;
   `FAILED` with `worker lost` at 60 minutes; a late poll answers `401`; a
   resumed registration after the session token expired keeps the run.
-- `TestUnitRunTimers` (`internal/runs/internal/core/timers`, on a fake
+- `TestUnitRunTimers` (`internal/runs/core/timers`, on a fake
   clock): each rule ends its runs at its boundary and not a minute before,
   with its note and its rule; the 30-day rule goes before a shorter one; a
   tracked run queued behind the lock and a run on a worker stay; a pass ends

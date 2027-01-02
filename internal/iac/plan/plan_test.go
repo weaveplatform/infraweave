@@ -13,7 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/iactest"
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // planned is a planned change of address's resource of type t.

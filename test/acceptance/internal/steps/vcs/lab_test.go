@@ -11,9 +11,9 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
-	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitLivePolicyProgramsCompileWithActualOPA(t *testing.T) {

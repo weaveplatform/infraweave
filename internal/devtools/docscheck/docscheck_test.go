@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/specref"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // TestUnitRepositoryDocs is the check make docs-check runs over this

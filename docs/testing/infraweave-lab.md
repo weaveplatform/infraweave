@@ -1947,7 +1947,7 @@ with to the empty repository at its one argument, a clone URL: commits
 `base`, `tagged` (with the annotated tag `v1`), `head` on `main`, and
 `dev` on `head`. Every date and the identity are fixed and no git
 configuration is read, so each push writes the commits
-`internal/vcs/labrepo` names. `main` is pushed first and alone, so a host
+`internal/vcs/adapters/labrepo` names. `main` is pushed first and alone, so a host
 that takes an empty repository's first branch as its default takes it.
 The `hosted-vcs-providers` roots run it from each repository's
 `local-exec` provisioner, with the executable the run passes as their
@@ -1998,7 +1998,7 @@ infraweave-lab maps --help
 `maps reads -o reads.json --commit <commit> [--base <directory>]
 <recording directory>` merges the JSON lines each test binary appended to
 the directory `INFRAWEAVE_TEST_READS` named into the read map
-`reads.json`, through `test/repofiles`' merge: each package directory with
+`reads.json`, through `internal/platform/testkit/repofiles`' merge: each package directory with
 the files its tests read outside it and the directories they walked, by
 source, the recording job that read them, and as their union. The
 recording directory holds one subdirectory per recording job's `reads-`
@@ -2538,7 +2538,7 @@ the decision and always runs. The decision needs the full history
 | `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it, as does a job whose name holds it as one of its " · "-separated parts, such as postgres=next. | none; required. | always. |
 | `--key` | `changed.key` | Output name the decision is appended to --output under. | a GitHub Actions output name. | run. | when one step writes several decisions. |
 | `--output` | `changed.output` | File the decision is appended to as `<key>=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
-| `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages and that no capability profile file declares. |
+| `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../postgres; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages and that no capability profile file declares. |
 | `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the test selection from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features and that no capability profile file declares. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
 | `--scheduled-run` | `changed.scheduled-run` | Scheduled run whose packages, paths and parallel job partitions the capability profile files declare; a change to a declaring file counts too. | postgres-next, stress, vendors-upstream. | none. | for a run declared by postgresNext, stress or vendorsUpstream; beside it --packages, --paths, --parallel-job-partitions, --hosting-environment, --capability-profile and --status-context are refused. |
@@ -3411,7 +3411,7 @@ read map, and no scheduled run reruns unchanged code to look for misses.
 **`TestE2E` fails, never skips.** Decision 0016, rows D8 and D27.
 
 **Repository reads are recorded.** Decision 0016, row D9; this file's
-completeness tests read it through `test/repofiles`.
+completeness tests read it through `internal/platform/testkit/repofiles`.
 
 **Imports point one way.** Decision 0016, rows D-U and D-X: the manifest
 is `test/lab/deployment` and the GitHub App client `test/lab/githubapp`.

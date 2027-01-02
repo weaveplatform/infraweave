@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -27,11 +27,11 @@ func fixture(t *testing.T) []byte {
 	return reads
 }
 
-// What test/repofiles merges from one recording job's directory is one
+// What internal/platform/testkit/repofiles merges from one recording job's directory is one
 // source of each package it names, and the read map of those sources
 // decodes with their union.
 func TestUnitParseDecodesARepofilesRecordingAsASource(t *testing.T) {
-	raw, err := repofiles.Read(t, "test/repofiles/testdata/reads.json")
+	raw, err := repofiles.Read(t, "internal/platform/testkit/repofiles/testdata/reads.json")
 	if err != nil {
 		t.Fatal(err)
 	}

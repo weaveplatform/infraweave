@@ -152,7 +152,7 @@ func Address(endpoint, p, workspace string) (string, error) {
 // checks and preserves the same prefix for both APIs.
 func APIAddress(endpoint string) (string, error) {
 	// This path must match app.BaseURL in internal/app/router.go; the
-	// agent cannot import the server's assembly.
+	// agent cannot import the server's wiring.
 	return Address(endpoint, "/api/v1", "")
 }
 

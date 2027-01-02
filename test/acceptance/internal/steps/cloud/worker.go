@@ -6,7 +6,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

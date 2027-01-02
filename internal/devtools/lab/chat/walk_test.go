@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/chat/front"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type object = map[string]any

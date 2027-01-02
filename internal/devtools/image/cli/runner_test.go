@@ -15,7 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // runnerRoot is a copy of the repository's deploy/images, bake file and

@@ -382,7 +382,7 @@ them; read a record's package name through this table.
 | `internal/secrets/mask` | `internal/platform/mask` |
 | `internal/policy`, `internal/policy/input`, `internal/policy/combine.go` | `internal/platform/rego` for the engine; `internal/policies` for types, inputs, combination and sampling; `internal/runs` for transition receipts/flags |
 | `internal/run`, `internal/workerapi` | `internal/runs`; `internal/workers` (the `/worker/v1` adapter) |
-| `internal/vcs/<provider>`, `internal/vcs/agent` | `internal/vcs/internal/adapters/<provider>`; `internal/agent/vcsagent`, with route tables in `internal/kernel/vcsroutes` |
+| `internal/vcs/<provider>`, `internal/vcs/agent` | `internal/vcs/adapters/<provider>`; `internal/agent/vcsagent`, with route tables in `internal/kernel/vcsroutes` |
 | `internal/authn`, `internal/authz` | `internal/access` |
 | `internal/authz/actions.yaml`, `internal/authz/actions.gen.go` | `internal/access/api`, because callers name an action when they call the authorizer |
 | `internal/statebackend`, `internal/registry` | `internal/state`, `internal/registry` |
@@ -407,7 +407,7 @@ rule, and the domain that owns its rule otherwise.
 | Rules with no I/O | a package of their own inside the owning domain | The run transition table, priority levels, policy combination and version numbering are tested as tables |
 | HTTP handlers | `internal/<domain>/internal/.../http` | A strict-server partial for the domain's operations; hand-written chi routes for protocols that are not the REST API |
 | SQL | `internal/<domain>/internal/.../pg` | The domain's store and its `migrations/` stream; foreign keys stay within the domain or point at the platform's tables, and another domain's ID is a plain column protected by a hold and a guard ([0004](../research/decisions/0004-repository-architecture.md)) |
-| Provider shapes | one package per provider inside the owning domain | Each VCS provider's webhook and API shapes stay in `vcs/internal/adapters/<provider>` behind one normalised event |
+| Provider shapes | one package per provider inside the owning domain | Each VCS provider's webhook and API shapes stay in `vcs/adapters/<provider>` behind one normalised event |
 | Infrastructure | `internal/platform/...` | Anything with no business rule: SQL, unit of work, outbox and event envelope, queue, cron, object storage, encryption and sealed formats, the expression engine, HTTP kit, OPA runtime, generated servers, observability |
 | Value types across domain APIs | `internal/kernel/...` | Parsing only, no I/O |
 | IaC vendor knowledge | `internal/iac/<vendor>` | Pure; the server validates and parses with it, the agent runs commands with it |
@@ -494,15 +494,15 @@ option 5's
 | Store | `TestAcc<Name>` | `internal/<domain>/internal/.../pg/*_test.go` through `internal/platform/sql/sqltest` | ubuntu |
 | Domain | `TestAcc<Name>` | `internal/<domain>/assembly/assembly_test.go`: the domain on `sqltest` with fake `api` dependencies | ubuntu |
 | Contract tests | `TestAcc` (local disk `TestUnit`) | `internal/platform/queue/queuetest`, `internal/platform/objectstore/objectstoretest`, `internal/iac/iactest`, `internal/agent/agenttest` | ubuntu; local disk everywhere |
-| Machine | `TestUnit<Name>` | `internal/runs/internal/core/machine`: every transition row and every illegal pair | all three |
-| Policy corpus | `TestUnitPolicyLibrary` | `internal/policies/internal/combine` and `internal/platform/rego` over the example library | all three |
+| Machine | `TestUnit<Name>` | `internal/runs/core/machine`: every transition row and every illegal pair | all three |
+| Policy corpus | `TestUnitPolicyLibrary` | `internal/policies/core/combine` and `internal/platform/rego` over the example library | all three |
 | Acceptance | `TestAccFeatures` | `test/acceptance/features/<area>/<topic>.feature`, godog `Strict: true` | ubuntu |
 | Captures | `TestAccCaptures`, `TestUnitCaptureRedaction` | `test/fixtures/captures/<behavior>/` | ubuntu; redaction everywhere |
 | Provider | `TestAccProvider` | `test/terraform/<resource>/` | ubuntu |
 | CLI | `TestAccFeatures` | `test/acceptance/features/cli/<area>.feature`, one per row of report 06 section 8 | ubuntu |
 | Live object store | `TestE2E<Driver>Cloud` (`TestE2ES3Cloud`, `TestE2EGCSCloud`, `TestE2EAzureBlobCloud`) | beside the driver in `internal/platform/objectstore/{s3,gcs,azureblob}` | ubuntu, against a real cloud's bucket: `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers` in `cloud-hosting-environments.yml`, weekly when its inputs changed |
 | Live keys and signers | `TestE2E<Driver>Live` | beside the driver in `internal/platform/crypt/kek/{gcpkms,azurekv}` and `internal/platform/crypt/signer/{awskms,azurekv,gcpkms}` | ubuntu, against a real cloud's key service, run by a maintainer; no CI workflow runs them |
-| Version control provider source contract | `TestE2E<Provider>SourceContract` | `source_contract_test.go` beside each adapter in `internal/vcs/internal/adapters/<provider>` | ubuntu, as the first step of `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>`, which `vcs-provider-integration.yml` runs |
+| Version control provider source contract | `TestE2E<Provider>SourceContract` | `source_contract_test.go` beside each adapter in `internal/vcs/adapters/<provider>` | ubuntu, as the first step of `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>`, which `vcs-provider-integration.yml` runs |
 | Deployed acceptance | `TestE2EFeatures` | `test/acceptance`, over the feature files of `test/acceptance/features` | ubuntu, in every capability profile whose provisioned test infrastructure is not `local-testcontainers`; it fails when the deployment manifest is missing |
 | Console unit | Vitest | beside the code in `web/console/` | ubuntu |
 | Console journeys | Playwright | `web/console/e2e/`, against a real `infraweave all` | ubuntu |
@@ -553,18 +553,18 @@ only refuses more.
 | `core-not-adapters` (rule 5) | `**/internal/*/internal/core/**` | deny | `$m/internal/<domain>/internal/adapters` for each of the 8 hexagon domains |
 | `shared-below-domains` (rule 6) | `**/internal/platform/**`, `**/internal/kernel/**`, `**/internal/iac/**` | deny | the 19 domain roots, `$m/internal/agent`, `$m/internal/app` |
 | `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/serve,seal,expr,mask}$` |
-| `agent-cloud-fakes` (rule 7a) | `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal` and `$m/pkg`; allow `$m/internal/agent/` and `$m/internal/cloud/awsfake$`: `cloudauth`'s tests assume roles at the AWS STS fake, which links into the test binary alone |
+| `agent-cloud-fakes` (rule 7a) | `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal` and `$m/pkg`; allow `$m/internal/agent/` and `$m/internal/cloud/adapters/aws/awsfake$`: `cloudauth`'s tests assume roles at the AWS STS fake, which links into the test binary alone |
 | `devtools` (rule 8) | everything except `**/tools/**`, `**/internal/devtools/**`, and the tests of `api/`, which check the committed documents with `specref`; no package under `test/` imports `internal/devtools` | deny | `$m/internal/devtools` |
 | `public-packages` (rule 9) | `**/pkg/**` | deny | `$m/internal` |
 | `ctl` (rule 10) | `**/internal/ctl/**`, `**/cmd/infraweavectl/**` | lax: deny, then allow | deny `$m/internal` and `$m/pkg/client`; allow `$m/internal/ctl$`, `$m/internal/platform/buildinfo$` and `$m/internal/platform/private$` |
 | `iac-pure` (rule 11) | `**/internal/iac/**` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/internal/iac$` and `/`, and `$m/internal/kernel$` and `/` |
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a gherkin feature scenario only through `harness.World`, and the root of `test/acceptance` alone registers the areas |
 | `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` and `$m/test/lab`: `test/deps` only starts dependencies |
-| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the capability profile files through `test/lab/capabilityprofile`, hands the acceptance tests their deployment through `test/lab/deployment`, drives the GitHub App through `test/lab/githubapp`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
+| `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/`, `$m/internal/platform/testkit/repofiles$` and `$m/internal/app$`: infraweave-lab reads the capability profile files through `test/lab/capabilityprofile`, hands the acceptance tests their deployment through `test/lab/deployment`, drives the GitHub App through `test/lab/githubapp`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
 | `lab-data` (rule 15) | `**/test/lab/**`, except `**/test/lab/githubapp/**` and `**/test/lab/vcslive/**` | deny | `$m/test/acceptance` and `$m/internal`: the capability profile definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
 | `lab-githubapp` | `**/test/lab/githubapp/**` | lax: deny, then allow | deny `$m/test/acceptance` and `$m/internal`; allow `$m/internal/platform/private$`: the App client keeps its owner-only files through the platform's private package |
 | `lab-vcslive` | `**/test/lab/vcslive/**` | lax: deny, then allow | deny `$m/test/acceptance` and `$m/internal`; allow `$m/internal/platform/private$`: the live provider helpers keep their hook files through the same package |
-| `test-repofiles` | `**/test/repofiles/**` | deny | `$m/internal` and `$m/test/acceptance`: any package's tests may import it, so it imports none of them |
+| `test-repofiles` | `**/internal/platform/testkit/repofiles/**` | deny | `$m/internal` and `$m/test/acceptance`: any package's tests may import it, so it imports none of them |
 | `test-specs` | `**/test/specref/**`, `**/test/openapibundle/**` | deny | `$m/internal` and `$m/test/acceptance`: the generator and the bundler serve the acceptance suite and the developer tooling alike |
 
 Rule 2 is the declared graph below: one rule per domain, which allows
@@ -660,7 +660,7 @@ Generated files are committed and drift-checked; nobody edits them by hand.
 | `api/reference/spacelift-flows/` snapshots and `sources.lock.yaml` | upstream at the pinned versions | `make reference-fetch` (network) | `openapi-spec-update.yml` |
 | `docs/data/flows-sdk-inventory.json` | the pinned `@slflows/sdk` `index.d.ts`, identifiers only | `make reference-inventory` | `make verify-reference` |
 | [`docs/data/graphql-inventory.json`](../data/graphql-inventory.json), [`docs/research/reference/29-data-model-inventory.md`](../research/reference/29-data-model-inventory.md) | the introspection snapshot | `make reference-inventory` | `make verify-reference` |
-| `internal/features/catalogue.gen.go` | [`docs/data/features.json`](../data/features.json), with the `tier-feature:` records of [`capabilities.json`](../data/capabilities.json) | `make generate` | `make verify-generate` ([0021](../research/decisions/0021-capability-scope-and-supersession.md#the-feature-catalogue-pd-05)) |
+| `internal/features/core/catalogue/catalogue.gen.go` | [`docs/data/features.json`](../data/features.json), with the `tier-feature:` records of [`capabilities.json`](../data/capabilities.json) | `make generate` | `make verify-generate` ([0021](../research/decisions/0021-capability-scope-and-supersession.md#the-feature-catalogue-pd-05)) |
 | [`docs/implementation/tiers.md`](tiers.md) | `docs/data/features.json` and `capabilities.json` | `make generate` (dataview) | `make verify-generate`; `TestUnitCommittedView` |
 | `internal/access/api/actions.gen.go` | the `Action` enum of the introspection snapshot | `specref` | `make verify-reference` ([0007](../research/decisions/0007-authorization-spaces-and-roles.md)) |
 | `api/reference/provider-parity.yaml` | hand-maintained mapping (P24) | none | `specref provider-parity` |

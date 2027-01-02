@@ -400,7 +400,7 @@ The numbers behind the cost ratings:
 | Packages a stack update crosses | 8 | 6 | 10 | 8 | 7 |
 | Files to add a vendor | about 10 new, 6 edited | about 10 new, 4 edited | about 10 new, 4 edited | about 6 new, 5 edited | about 12 new, 5 edited |
 | Files to add a domain | about 18 new, 10 edited, plus workflow rules | about 20 new, 6 edited | about 28 new, 7 edited | about 36 new, 7 edited, plus 19 lint places | about 20 new, 6 edited |
-| Largest hand-written package | `workflow/runflow`, about 10k lines | `core/run`, about 10k lines | `adapter/postgres`, about 30k lines | `orchestration/domain/queue`, about 4k lines | `runs/internal/core/lifecycle`, about 5k lines |
+| Largest hand-written package | `workflow/runflow`, about 10k lines | `core/run`, about 10k lines | `adapter/postgres`, about 30k lines | `orchestration/domain/queue`, about 4k lines | `runs/core/lifecycle`, about 5k lines |
 
 Every count includes the features gate a stack update passes: it is a
 package of its own in layered, clean, DDD and option 5, and a file in
@@ -537,7 +537,7 @@ inside option 5 without changing its rules:
 - **Pure rules as pure packages (from option 3).** The run state machine
   and its transition table, the seven priority levels, policy combination
   per type, space reachability and version numbering live in packages with
-  no I/O inside their domains (`runs/internal/core/lifecycle` and its
+  no I/O inside their domains (`runs/core/lifecycle` and its
   peers) and are tested as tables. The expression language and the sealed
   formats follow the same rule in `internal/platform`.
 - **An anticorruption package per VCS provider (from option 4).** Each

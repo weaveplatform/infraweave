@@ -55,7 +55,7 @@
 // The standard library, the Docker CLI (docker exec, to read GitLab's
 // container), the caller's database reader (psql in the scenario's
 // PostgreSQL container), go-git, chi, the platform's
-// private-file helper and test/repofiles, through which it reads CA files
+// private-file helper and internal/platform/testkit/repofiles, through which it reads CA files
 // and a clone's main.tf under the caller's test. Calls have caller-owned
 // deadlines. Cleanup uses an independent bounded context, and a failed
 // restore remains a failure rather than a skipped run.

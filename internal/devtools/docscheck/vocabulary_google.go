@@ -27,7 +27,7 @@ var googleRoots = []string{
 // the banned forms to refuse them and infraweave-lab quotes Google's own
 // strings.
 var googleUnscanned = []string{
-	"internal/policies/internal/catalogue/upstream",
+	"internal/policies/core/catalogue/upstream",
 	"test/fixtures/captures",
 	"test/acceptance/out",
 	"internal/devtools",
@@ -52,17 +52,20 @@ var googleKeeps = []googleKeep{
 	{re: regexp.MustCompile(`Google (?:Cloud|service account|ID token|registry)|Google's|Google-managed`)},
 	// The CEL variable and attribute prefix of a workload identity
 	// provider's mapping are Google's own names.
-	{re: regexp.MustCompile("\"google\\.?\"|`google\\.?`"), only: []string{"internal/cloud/gcpfake/gcpfake.go", "internal/cloud/gcpfake/gcpfake_test.go"}},
+	{
+		re:   regexp.MustCompile("\"google\\.?\"|`google\\.?`"),
+		only: []string{"internal/cloud/adapters/gcp/gcpfake/gcpfake.go", "internal/cloud/adapters/gcp/gcpfake/gcpfake_test.go"},
+	},
 	// The Terraform provider google, as a module repository's name and the
 	// provider a module's identity takes from it, is HashiCorp's own name.
 	{re: regexp.MustCompile(`terraform-google-[a-z-]+|Provider: "google"`), only: []string{
-		"internal/registry/internal/core/module/identity_test.go",
+		"internal/registry/core/module/identity_test.go",
 		"test/acceptance/features/registry/modules.feature",
 	}},
 	// The refusal of the name the served API no longer has.
 	{re: regexp.MustCompile(`GOOGLE_SERVICE_ACCOUNT`), only: []string{
 		"test/acceptance/features/workers/pool_identity.feature",
-		"internal/workers/internal/adapters/pg/pool_identity_test.go",
+		"internal/workers/adapters/postgres/pool_identity_test.go",
 	}},
 }
 

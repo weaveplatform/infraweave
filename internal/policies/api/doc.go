@@ -13,6 +13,6 @@
 //
 // # Dependencies
 //
-// The standard library and internal/kernel. The policies assembly registers
+// The standard library and internal/kernel. the policies domain's root registers
 // event kinds and supplies the implementation ports to app.
 package api

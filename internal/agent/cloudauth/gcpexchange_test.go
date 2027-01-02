@@ -16,8 +16,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
-	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
 )
 
 // The customer's workload identity pool and the account its providers'

@@ -53,7 +53,7 @@ resource "aws_lb" "platform" {
   drop_invalid_header_fields = true
   # A worker's poll is held for up to 120 seconds with no byte sent, so
   # the balancer's idle timeout exceeds it.
-  # ref: internal/workers/internal/core/worker/worker.go MaxWait
+  # ref: internal/workers/core/worker/worker.go MaxWait
   idle_timeout = 150
 }
 

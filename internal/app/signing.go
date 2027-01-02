@@ -6,7 +6,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer/awskms"
@@ -21,19 +21,19 @@ import (
 // purpose's algorithm with fails the start, naming its reference, rather
 // than the first token. The vault keys reach the Vault of
 // secrets.kek.vault. It returns what closes them.
-func openSigners(ctx context.Context, a accessassembly.Settings, v kek.VaultConfig) ([]signer.KMS, func(), error) {
+func openSigners(ctx context.Context, a accessdomain.Settings, v kek.VaultConfig) ([]signer.KMS, func(), error) {
 	var closers []io.Closer
 	closeAll := func() {
 		for _, c := range closers {
 			_ = c.Close()
 		}
 	}
-	if a.Signing.Backend != accessassembly.BackendKMS {
+	if a.Signing.Backend != accessdomain.BackendKMS {
 		return nil, closeAll, nil
 	}
 	keys := make([]signer.KMS, 0, len(a.Signing.KMSKeys)+len(a.Federation.KMSKeys))
 	for _, purpose := range []struct {
-		keys []accessassembly.KMSKey
+		keys []accessdomain.KMSKey
 		alg  jose.SignatureAlgorithm
 	}{
 		{a.Signing.KMSKeys, signer.ES256},
@@ -55,7 +55,7 @@ func openSigners(ctx context.Context, a accessassembly.Settings, v kek.VaultConf
 }
 
 // openSigner opens k for alg through its provider's backend.
-func openSigner(ctx context.Context, k accessassembly.KMSKey, alg jose.SignatureAlgorithm, v kek.VaultConfig) (signer.KMS, error) {
+func openSigner(ctx context.Context, k accessdomain.KMSKey, alg jose.SignatureAlgorithm, v kek.VaultConfig) (signer.KMS, error) {
 	//nolint:wrapcheck // each backend names the reference
 	switch k.Provider {
 	case kek.AWSKMS:

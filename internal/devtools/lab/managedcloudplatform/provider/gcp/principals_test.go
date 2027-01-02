@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/gcp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/providertest"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // sweepCutoff is the cutoff of a sweep at noon with a twelve-hour age
@@ -160,7 +160,7 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 // stack's integration account iw- and its ULID in lower case.
 func TestUnitTheIntegrationAccountIDIsTheProducts(t *testing.T) {
 	t.Parallel()
-	raw, err := repofiles.Read(t, "internal/cloud/internal/core/gcp.go")
+	raw, err := repofiles.Read(t, "internal/cloud/core/gcp.go")
 	if err != nil {
 		t.Fatal(err)
 	}

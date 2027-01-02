@@ -22,7 +22,7 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
 )
 
 // The launcher's own identity: an IAM role of the workers' account, whose

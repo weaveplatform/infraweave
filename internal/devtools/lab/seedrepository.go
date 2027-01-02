@@ -20,7 +20,7 @@ func newSeedRepository(t tools) *cobra.Command {
 			"starts with to the empty repository at URL: commits base, tagged (with the\n" +
 			"annotated tag v1), head on main, and dev on head. Every date and the identity\n" +
 			"are fixed and no git configuration is read, so each push writes the commits\n" +
-			"internal/vcs/labrepo names. main is pushed first and alone, then dev and v1.\n\n" +
+			"internal/vcs/adapters/labrepo names. main is pushed first and alone, then dev and v1.\n\n" +
 			"It is what the hosted-vcs-providers roots run for each repository they create.\n" +
 			"With SEED_TOKEN set, git authenticates as SEED_USER (git when unset) with that\n" +
 			"token through a credential helper that reads both from the environment;\n" +

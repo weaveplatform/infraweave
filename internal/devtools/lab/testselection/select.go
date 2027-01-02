@@ -83,7 +83,7 @@ var (
 	// the image lock, the Ansible dependency lock) and renders (each runner
 	// Dockerfile).
 	generatedFiles = []string{
-		"docs/implementation/tiers.md", "internal/features/catalogue.gen.go",
+		"docs/implementation/tiers.md", "internal/features/core/catalogue/catalogue.gen.go",
 		"internal/access/api/actions.yaml", "internal/access/api/actions.gen.go",
 		"internal/platform/audit/actions.gen.go",
 		"deploy/helm/infraweave-workers/crds/workerpools.yaml", "deploy/helm/infraweave-workers/values.yaml",

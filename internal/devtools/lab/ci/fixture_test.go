@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // testdata is the fixtures' directory from the repository's root.

@@ -45,7 +45,7 @@ a current route nor passing HTTP evidence.
 
 [Worker reports](../../api/worker.openapi.yaml) already expose
 `POST /runs/{run}/reports` (`workerRunReport`). The
-[runs assembly](../../internal/runs/assembly/assembly.go) supplies the scheduler,
+[runs assembly](../../internal/runs/domain.go) supplies the scheduler,
 reports, lifecycle jobs and public producer ports. #651 extends this actual
 report path. [App](../../internal/app/domains.go) owns domain construction and
 back-edge binding. Cross-domain acceptance composition belongs there; a bounded

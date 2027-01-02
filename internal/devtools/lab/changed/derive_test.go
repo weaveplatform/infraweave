@@ -15,8 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // mod is the fixture module's import path.

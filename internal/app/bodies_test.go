@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
 )
 
 // TestUnitBoundedBodies checks server.max_body_bytes on an operation of
@@ -72,7 +72,7 @@ func TestUnitBoundedBodies(t *testing.T) {
 	// own bound, over the default limit of one here, stands in for
 	// server.max_body_bytes.
 	docs := BaseURL + "/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/upload-docs"
-	docsBound := int((*registryassembly.Domain)(nil).MaxDocsBody())
+	docsBound := int((*registrydomain.Domain)(nil).MaxDocsBody())
 	if rec := post(http.MethodPost, docs, 65, false, ""); rec.Code == http.StatusRequestEntityTooLarge {
 		t.Errorf("a documentation upload over server.max_body_bytes answered %s", rec.Body)
 	}

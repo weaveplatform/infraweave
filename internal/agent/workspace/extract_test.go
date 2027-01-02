@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const run = "01HZX4Y9Q2W8E5R7T3V6K1M0PA"

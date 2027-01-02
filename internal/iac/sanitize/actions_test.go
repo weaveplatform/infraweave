@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 func actionFixture(t *testing.T) []byte {

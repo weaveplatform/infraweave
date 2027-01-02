@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
 	"github.com/weaveplatform/infraweave/internal/iac/workflow"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // fakeTerragrunt is a terragrunt that appends its arguments, the tool it

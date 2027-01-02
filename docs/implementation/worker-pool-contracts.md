@@ -24,13 +24,13 @@ Source inspected at `41ab59b5b417ff3d0f9767642b2db0620706640e`:
 
 | Existing behavior | Settled extension |
 |---|---|
-| [Catalogue](../../internal/features/catalogue.gen.go) seeds `worker-pools` Free, `private-worker-pools` Business; private workers 0/0/3 and public slots 1/2/2 for Free/Starter/Business. | Preserve these seeds. All clouds use the same entitlement. Business's three workers are aggregate across accounts/pools/clusters; a four-worker lab uses an explicit organization grant of four. Enterprise's absent limit and billing-off remain unbounded. Historical reference Starter+ prose does not change the catalogue. |
-| [Run creation](../../internal/runs/internal/core/lifecycle/lifecycle.go) copies the stack pool; [claim SQL](../../internal/runs/internal/adapters/pg/claim.go) selects account and stored pool. | Keep immutable per-run assignment through plan/apply/replan. A stack change affects future runs. Capacity loss leaves work queued or fails its existing execution; it never selects another pool/cloud. |
+| [Catalogue](../../internal/features/core/catalogue/catalogue.gen.go) seeds `worker-pools` Free, `private-worker-pools` Business; private workers 0/0/3 and public slots 1/2/2 for Free/Starter/Business. | Preserve these seeds. All clouds use the same entitlement. Business's three workers are aggregate across accounts/pools/clusters; a four-worker lab uses an explicit organization grant of four. Enterprise's absent limit and billing-off remain unbounded. Historical reference Starter+ prose does not change the catalogue. |
+| [Run creation](../../internal/runs/core/lifecycle/lifecycle.go) copies the stack pool; [claim SQL](../../internal/runs/adapters/postgres/claim.go) selects account and stored pool. | Keep immutable per-run assignment through plan/apply/replan. A stack change affects future runs. Capacity loss leaves work queued or fails its existing execution; it never selects another pool/cloud. |
 | ADR 0008 and [public schema](../../api/src/api/paths-workers.yaml) describe account parallelism; P14 says organization ceiling. | Account projection reports its effective quota; organization and lower account ceilings both fence claim. Physical configured public workers are a separate installation capacity. |
-| [WorkerPool schema](../../api/src/api/paths-stacks.yaml) declares `managedByK8sController`, but [pool persistence](../../internal/workers/internal/adapters/pg/migrations/00001_workers.sql) has no owner and [view](../../internal/workers/internal/adapters/http/http.go) leaves it false. | Persist an immutable management identity, enforce ownership and expose the existing boolean from it. |
+| [WorkerPool schema](../../api/src/api/paths-stacks.yaml) declares `managedByK8sController`, but [pool persistence](../../internal/workers/adapters/postgres/migrations/00001_workers.sql) has no owner and [view](../../internal/workers/adapters/http/http.go) leaves it false. | Persist an immutable management identity, enforce ownership and expose the existing boolean from it. |
 | [Executor Job/Mount](../../internal/agent/executor/executor.go), [launcher preparation](../../internal/agent/launcher/launcher.go) and Docker HandBack use launcher-local directories/binds. | Retain Docker behavior; add portable streamed preparation assets and Pod-local volumes. Kubernetes never treats a controller path as a node path. |
 | [Images](../../deploy/images/runner-terraform/Dockerfile) contain verified pinned CLI binaries; explicit versions still download/verify and override read-only. | Retain both behaviors, including `skipVendorBinaryDownload`. Correct 0020's tool-free prose; Terraform infrastructure provisioning does not build replacement tool environments. |
-| `available_at` is already [stored](../../internal/workers/internal/adapters/pg/workers.go), set idle and cleared busy. | Reuse it and prove Kubernetes projections; no new availability clock or cross-cloud autoscaler. |
+| `available_at` is already [stored](../../internal/workers/adapters/postgres/workers.go), set idle and cleared busy. | Reuse it and prove Kubernetes projections; no new availability clock or cross-cloud autoscaler. |
 | Public default-image and egress reads have no served fields/routes; other P14 projections are declared. | Add the precise reads below. A declared stub is not an implemented or accepted operation. |
 
 Workers owns pool identity, credentials, registration, worker state and samples.
@@ -357,12 +357,12 @@ bytes, truncation or mismatch fail preparation before main runner starts.
 
 | Payload | Authoritative baseline and chosen transfer behavior |
 |---|---|
-| Local tar.gz source | Server [trigger](../../internal/runs/internal/core/trigger/local.go) declares 1..2 GiB with SHA-256; agent [download/extract](../../internal/agent/source/archive.go) bounds download at 2 GiB and extracted file content at 8 GiB. Preserve these source checks. |
+| Local tar.gz source | Server [trigger](../../internal/runs/core/trigger/local.go) declares 1..2 GiB with SHA-256; agent [download/extract](../../internal/agent/source/archive.go) bounds download at 2 GiB and extracted file content at 8 GiB. Preserve these source checks. |
 | Saved workspace | [Workspace format](../../internal/agent/workspace/workspace.go): 2 GiB total sealed object, <=1-KiB envelope, <=64-MiB zstd window; [restore](../../internal/agent/source/source.go) authenticates and extracts <=8 GiB. Pool private key remains controller-side. |
 | Prepared workspace transport | New admission: zstd tar <=2 GiB compressed, <=8 GiB total decoded tar including headers. This explicitly bounds stream overhead as well as files; it is not an existing Git limit or observed reference behavior. Repack source/restored content into it using safe extraction rules. A near-bound existing archive whose headers exceed this transport ceiling fails explicitly. Git checkout uses the same new transport limit; no unbounded Git-byte guarantee is claimed. |
 | Tool acquisition | [Fetcher](../../internal/agent/tools/tools.go): signed sums <=1 MiB, signature <=64 KiB, ZIP <=256 MiB, executable <=512 MiB. Transfer only the verified extracted executable; max two => <=1 GiB aggregate, plus manifest. Keep signature verification in the acquiring agent and receiver hash verification. |
 | Main handoff | Existing [handoff](../../internal/agent/handoff/handoff.go) strict JSON <=64 MiB; no binary/source bytes in JSON. Send separately to main stdin after init success, never a bootstrap file. |
-| Output objects | [Report limits](../../internal/runs/internal/core/report/report.go) remain log chunk 1 MiB, artifact 512 MiB, sealed workspace 2 GiB, observability 64 MiB **as uploaded**. Input bootstrap frames do not replace uploads or change their bounds. |
+| Output objects | [Report limits](../../internal/runs/core/report/report.go) remain log chunk 1 MiB, artifact 512 MiB, sealed workspace 2 GiB, observability 64 MiB **as uploaded**. Input bootstrap frames do not replace uploads or change their bounds. |
 
 Streams use bounded buffers, not whole-payload RAM allocation. Receiver rejects
 escaping path/link targets, device/FIFO/socket entries and invalid project roots,
@@ -515,7 +515,7 @@ stack slug and metadata needed from server specification are explicit worker
 schema additions. The input contains no complete opened run secrets, environment
 or files. C68's vendor input remains unobserved; this is infraweave's own schema.
 
-The server JWT is the current bare [runner credential](../../internal/access/internal/core/authn/worker.go):
+The server JWT is the current bare [runner credential](../../internal/access/core/authn/worker.go):
 issuer from server, `aud=infraweave-runner`, `iw_kind=runner`, subject run ULID,
 issued/not-before/expiry times and jti. It contains **no signed pool/account/space
 claim**. The launcher verifies it natively before the specification is fetched:

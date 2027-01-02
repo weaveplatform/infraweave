@@ -17,7 +17,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	"github.com/weaveplatform/infraweave/internal/vcs/azuredevopsfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/azuredevops/azuredevopsfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

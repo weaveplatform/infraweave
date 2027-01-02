@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/exec"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // oidcToken is a federation token's stand-in, long enough that masking

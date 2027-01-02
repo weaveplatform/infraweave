@@ -17,8 +17,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketcloudfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketdcfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketcloud/bitbucketcloudfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketdc/bitbucketdcfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 )

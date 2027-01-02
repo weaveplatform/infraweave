@@ -24,8 +24,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	"github.com/weaveplatform/infraweave/internal/vcs/githubfake"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github/githubfake"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
@@ -377,7 +377,7 @@ func TestAccGitHubCheckActionCreationRollback(t *testing.T) {
 			creator := &rollbackActionCreator{Creator: base.Runs.Creator(), cause: errors.New("completion unavailable")}
 			// Reconstruct only VCS at the app's public composition seam. Every forward
 			// port and the wrapped Creator still uses its genuine domain implementation.
-			domain, err := vcsassembly.New(vcsassembly.Deps{
+			domain, err := vcsdomain.New(vcsdomain.Deps{
 				DB: w.q, Keys: w.keys, Spaces: base.Access.Spaces(), Authz: base.Access.Authorizer(), Stacks: base.Stacks.Stacks(),
 				Histories: base.Runs, PlanningLogs: base.Runs.PlanningLogs(), CommitRuns: base.Runs.CommitRuns(), CheckFacts: base.Runs.CheckFacts(),
 				Settings: w.cfg.VCS, Public: w.cfg.Server.PublicURL, Log: discard(), Objects: w.blobs.Objects,

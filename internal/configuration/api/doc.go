@@ -16,6 +16,6 @@
 //
 // # Dependencies
 //
-// It imports internal/kernel. The configuration domain's assembly
+// It imports internal/kernel. The configuration domain's root
 // registers the event's kind with the outbox.
 package api

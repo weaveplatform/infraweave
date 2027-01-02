@@ -13,11 +13,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/adapters/pg"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/core/policyinput"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
+	"github.com/weaveplatform/infraweave/internal/runs/adapters/postgres"
+	"github.com/weaveplatform/infraweave/internal/runs/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/core/machine"
+	"github.com/weaveplatform/infraweave/internal/runs/core/policyinput"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runtimeconfig"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -34,7 +34,7 @@ type EvidenceDeps struct {
 
 // Input exercises the production run snapshot and policy-owned builder.
 func Input(ctx context.Context, d EvidenceDeps, builder policyapi.RunInputBuilder, facts policyapi.RunInputFacts, id kernel.ULID) (json.RawMessage, error) {
-	store := pg.New(d.DB, d.Keys)
+	store := postgres.New(d.DB, d.Keys)
 	snapshot, err := policyinput.Read(ctx, store, facts.Account, id)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the production snapshot names the read
@@ -51,7 +51,7 @@ func Input(ctx context.Context, d EvidenceDeps, builder policyapi.RunInputBuilde
 // whose actual approval was checked by the composition test. It is test support,
 // not a public approval endpoint or a substitute for workflow gate integration.
 func Ready(ctx context.Context, d EvidenceDeps, account kernel.AccountID, id kernel.ULID, version int64, receipts []policyapi.Receipt) error {
-	store := pg.New(d.DB, d.Keys)
+	store := postgres.New(d.DB, d.Keys)
 	lc := lifecycle.New(lifecycle.Deps{Store: store, Evidence: store, Stacks: d.Stacks, Events: d.Events, Jobs: d.Jobs, Now: func() time.Time { return d.At }})
 	_, err := lc.Transition(ctx, lifecycle.Request{
 		Account: account, Run: id, Version: version,
@@ -66,7 +66,7 @@ func Ready(ctx context.Context, d EvidenceDeps, account kernel.AccountID, id ker
 // storage fixture through the real owner store and keyring. It does not claim
 // a public worker handover or policy-aware report executed.
 func RecordRuntimeEnvironment(ctx context.Context, d EvidenceDeps, account kernel.AccountID, id kernel.ULID, values map[string]string) error {
-	store := pg.New(d.DB, d.Keys)
+	store := postgres.New(d.DB, d.Keys)
 	run, err := store.Lock(ctx, account, id)
 	if err != nil {
 		return err //nolint:wrapcheck // the production owner names the read

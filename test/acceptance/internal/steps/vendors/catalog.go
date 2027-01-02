@@ -19,13 +19,13 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/iac/version"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // fixtures is where make vendors-fixtures records the vendors' indexes.
-const fixtures = "internal/vendors/internal/index/testdata/"
+const fixtures = "internal/vendors/adapters/index/testdata/"
 
 // catalogSteps drive the Version Catalog over a chi server that serves
 // the recorded indexes as the vendors serve them: HashiCorp's a page at a

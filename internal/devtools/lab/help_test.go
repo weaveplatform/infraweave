@@ -13,8 +13,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // designDocument describes every command of the tree, one heading each.

@@ -34,7 +34,7 @@ parallel job partitions and 6 capability profiles to select from.
 | 42ac0b7a | 2026-12-04 | feat(lab): run the VCS providers through the Go vcs platform (#1123) | 2 | 0 / 237 (0.0%) | 0 / 8 | 0 (0.0%) | 0 / 6 | yes | everything (path: changed .github/workflows/quality-gate.yml) |
 | 3e733b04 | 2026-12-04 | chore(images): update verified runner digest pins (#1121) | 1 | 237 / 237 (100.0%) | 8 / 8 | 237 (100.0%) | 4 / 6 | yes | 237 features |
 | b3cc041f | 2026-12-03 | chore(images): update verified runner digest pins (#1100) | 1 | 237 / 237 (100.0%) | 8 / 8 | 237 (100.0%) | 4 / 6 | yes | 237 features |
-| 82315658 | 2026-12-03 | test: read repository files in test-support code through test/repofiles (#1086) | 8 | 0 / 237 (0.0%) | 0 / 8 | 0 (0.0%) | 0 / 6 | yes | everything (path: changed .golangci.yml) |
+| 82315658 | 2026-12-03 | test: read repository files in test-support code through internal/platform/testkit/repofiles (#1086) | 8 | 0 / 237 (0.0%) | 0 / 8 | 0 (0.0%) | 0 / 6 | yes | everything (path: changed .golangci.yml) |
 | 908e9f08 | 2026-12-03 | fix(test): make the azure, objectstore/fs and entrafake timing tests deterministic (#1094) | 2 | 21 / 237 (8.9%) | 3 / 8 | 159 (67.1%) | 2 / 6 | yes | 21 features |
 | ddc1fb0a | 2026-12-03 | refactor(lab): serve tunnel, GitHub App, TLS and password commands from infraweave-lab (#1082) | 4 | 133 / 237 (56.1%) | 8 / 8 | 237 (100.0%) | 3 / 6 | yes | everything (path: changed .golangci.yml) |
 | 5ae5ec66 | 2026-12-02 | test(schedules): prove scheduling, drift detection and stack dependency delivery (#1063) | 4 | 237 / 237 (100.0%) | 8 / 8 | 237 (100.0%) | 5 / 6 | no | 237 features |

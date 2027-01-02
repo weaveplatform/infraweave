@@ -570,7 +570,7 @@ internal/configuration/internal/configuration/   attach, detach, auto-attach on 
 
 A `PATCH /stacks/{id}` passes through `platform/httpkit/middleware`
 (idempotency key, rate limit), the access domain's authn middleware, then
-`stacks/internal/http/strict.go`, which converts the generated request type
+`stacks/adapters/http/strict.go`, which converts the generated request type
 and calls the service. The service checks `stack:update` (the action name is
 decision 0007's) on the stack's space through `accessapi.Decider`, validates
 the vendor block through `internal/iac`, and writes in one transaction
@@ -625,7 +625,7 @@ the precedence order of [report 13](../reference/13-configuration.md#5-contexts)
 ### Run execution path
 
 ```text
-internal/runs/internal/core/
+internal/runs/core/
 ├── machine/
 │   ├── machine.go         State, Event, Transition table: report 08's 43 rows and decision 0008's T44
 │   ├── guards.go          canConfirm, canDiscard, canRetry, canStop and the other guard fields
@@ -759,17 +759,17 @@ map to callers:
 
 | Policy type | Caller | State point |
 | --- | --- | --- |
-| `GIT_PUSH` | `vcs/internal/core/route` | per stack and registry module for each event, before any run exists |
-| `APPROVAL` | `runs/internal/core/gates` | on entering `QUEUED`, `UNCONFIRMED`, `PENDING_REVIEW`, and on each review |
-| `PLAN` | `runs/internal/core/gates` | when the worker reports a successful plan; on each targeted replan |
-| `TRIGGER` | `runs/internal/core/gates` | when a tracked run or task reaches one of five terminal states; `registry` on module release |
-| `NOTIFICATION` | `events/internal/core/catalogue` | on every outbox event it routes |
-| `LOGIN` | `access/internal/core/login` | each login and API key exchange |
+| `GIT_PUSH` | `vcs/core/route` | per stack and registry module for each event, before any run exists |
+| `APPROVAL` | `runs/core/gates` | on entering `QUEUED`, `UNCONFIRMED`, `PENDING_REVIEW`, and on each review |
+| `PLAN` | `runs/core/gates` | when the worker reports a successful plan; on each targeted replan |
+| `TRIGGER` | `runs/core/gates` | when a tracked run or task reaches one of five terminal states; `registry` on module release |
+| `NOTIFICATION` | `events/core/catalogue` | on every outbox event it routes |
+| `LOGIN` | `access/core/login` | each login and API key exchange |
 | `INITIALIZATION` | `runs` (deprecated server side), `agent/initpolicy` (worker side) | before `INITIALIZING` |
 | `INTENT` | `intelligence/internal/core/intent` | each Intent operation |
 
 ```go
-// internal/runs/internal/core/gates/plan.go
+// internal/runs/core/gates/plan.go
 //
 // Plan evaluates the plan policies attached to the run's stack. The
 // decision is applied by Transition, which writes the receipts in the same
@@ -856,8 +856,8 @@ to the generated client, `internal/iac` and seven named platform packages. The p
 pool's encryption of run state to the pool key
 ([report 10, sections 1.1](../reference/10-workers-and-execution.md#11-public-and-private-pools-compared)
 and [2.3](../reference/10-workers-and-execution.md#23-credentials))
-splits the same way: `workers/internal/core/credential` signs the CSR,
-`runs/internal/core/handover` seals the spec's secret part to the pool's
+splits the same way: `workers/core/credential` signs the CSR,
+`runs/core/handover` seals the spec's secret part to the pool's
 P-256 public key, and `agent/launcher` holds the private key and opens it.
 Both sides call `platform/seal`, which holds only the sealed formats of
 decision 0013 (the pool envelope and object segments, each led by a version
@@ -910,7 +910,7 @@ dedupe key of stack, commit SHA and run type
 (`runs` asks `Sources` for the archive URL at handover), so the graph stays
 acyclic at the package level.
 
-VCS agent pools (P19) split the same way as workers. `vcs/internal/adapters/agentgateway`
+VCS agent pools (P19) split the same way as workers. `vcs/adapters/agentgateway`
 serves the `/vcs-agent/v1` long-poll inside `serve`, and the `vcs-agent`
 subcommand runs `internal/agent/vcsagent`, which imports no domain. The
 provider route tables that the agent's allowlist compiles in (decision 0012)
@@ -1001,13 +1001,13 @@ internal/access/
 
 How a request gets identity and permission:
 
-1. `app/router.go` installs `access/assembly.Middleware()` before every
+1. `app/router.go` installs `access.Middleware()` before every
    strict and hand-written route. It authenticates the bearer token or
    session and puts a `kernel.Principal` in the context. The principal
    names one organization and one account: a member authenticates at the
    organization, and the account's `LOGIN` policies admitted it when it
    entered the account, so nothing a handler does reaches another account.
-2. A handler such as `stacks/internal/http/strict.go` reads the principal
+2. A handler such as `stacks/adapters/http/strict.go` reads the principal
    with `kernel.PrincipalFrom(ctx)` and calls its own service.
 3. The service asks `accessapi.Authorizer.For(ctx, principal)` once per
    operation and checks `Can(action, space)`; list operations filter by
@@ -1282,8 +1282,8 @@ domain that owns it:
 | Flows input, output and Transform configuration, steps form, named expressions | `flows/internal/core/delivery`, `core/named` | `scheduler`, per event |
 | Flows static and app installation configuration | `flows/internal/core/block`, `core/app` | `serve` at save; `scheduler` when a signal changes |
 | Blueprint and template bodies | `templates` | `serve` for a synchronous create; `scheduler` for a queued deployment change |
-| Output references and environment interpolation | `runs/internal/core/handover`, over `configurationapi.Environment` and `stateapi.Versions` | `serve`, at the run's handover |
-| Notification text | `events/internal/core/delivery` | `scheduler`, in the delivery job |
+| Output references and environment interpolation | `runs/core/handover`, over `configurationapi.Environment` and `stateapi.Versions` | `serve`, at the run's handover |
+| Notification text | `events/core/delivery` | `scheduler`, in the delivery job |
 | Workflow command templates | rendered by `agent/exec`; the editor surface is contributed by `vendors`, from each `iac` vendor's workflow keys | `runner`, at initialization, with only the fixed run parameters in scope |
 
 Each owner contributes its surfaces through `assembly.Surfaces()`: a name
@@ -1352,7 +1352,7 @@ bundle, so no domain has a route for the console alone.
 The console decides no permission and no state transition. Each domain's
 handler fills `allowedActions` from code it already runs to enforce them:
 `accessapi.Decider.Allowed` for the caller's grants, intersected with the
-owning domain's own rule, such as `runs/internal/core/machine` guards for a
+owning domain's own rule, such as `runs/core/machine` guards for a
 run or the human lock for a stack, whose run state `stacks` reads through
 `runsapi.StackStatus` in the same request. Because the same functions
 refuse the action when it is called, the list and the enforcement cannot
@@ -1453,8 +1453,8 @@ packages, `internal/kernel`, `internal/iac` and `pkg/flows/app/v1`.
 | Spec | Fragments | Generated server | Implemented by | Client |
 | --- | --- | --- | --- | --- |
 | api | `api/src/api/`: Deploy, and Flows (Flows) | `internal/platform/gen/api` | each domain's `internal/.../http` partial, `flows/internal/adapters/http` among them, composed in `app/router.go` | `pkg/client/api`, the console's orval client |
-| worker | `api/src/worker/` (P8) | `internal/platform/gen/worker` | `workers/internal/adapters/protocol` | `internal/agent/wire` |
-| operator | `api/src/operator/` (P3b) | `internal/platform/gen/operator` | `features/internal/http` and `access/internal/adapters/http` | `pkg/client/operator` |
+| worker | `api/src/worker/` (P8) | `internal/platform/gen/worker` | `workers/adapters/protocol` | `internal/agent/wire` |
+| operator | `api/src/operator/` (P3b) | `internal/platform/gen/operator` | `features/adapters/http` and `access/adapters/http` | `pkg/client/operator` |
 | `App` and `Host` gRPC | `api/proto/flows/app/v1/` (Flows) | `pkg/flows/app/v1` (buf generate) | apps (`App`); `agent/flowsagent/host` (`Host`) | `agent/flowsagent/apps` |
 | none (hand-written) | | | VCS webhooks (`vcs`), http state backend and `tfe` (`state`), discovery (`app`), modules.v1 and providers.v1 (`registry`), `login.v1` (`access`), the Flows agent gateway, HTTP endpoints and MCP (`flows`) | |
 
@@ -1510,8 +1510,8 @@ drift.
 | Store tests | `internal/<domain>/internal/.../pg/*_test.go` against PostgreSQL through `platform/sql/sqltest` (testcontainers) |
 | Contract suites | `platform/queue/queuetest`; `platform/objectstore/objectstoretest` against RustFS, fake-gcs-server, Azurite and local disk; `iac/iactest`; `agent/agenttest` |
 | Domain tests | `internal/<domain>/assembly/assembly_test.go`: the domain built on sqltest with fake `api` dependencies |
-| Machine tests | `runs/internal/core/machine`: every transition row and every illegal pair |
-| Policy corpus | `policies/internal/combine` and `platform/rego` over the 67 example-library templates ([report 09, section 10.2](../reference/09-policies.md#102-counts)) |
+| Machine tests | `runs/core/machine`: every transition row and every illegal pair |
+| Policy corpus | `policies/core/combine` and `platform/rego` over the 67 example-library templates ([report 09, section 10.2](../reference/09-policies.md#102-counts)) |
 | Expression tables | `platform/expr`: the function library, rendering rules, shell quoting, cost limits, the same `now` and seed giving the same result |
 | Catalogue coverage | `features/internal/catalogue`: every operation of every served document and every gated field names a catalogue entry |
 | App contract | `pkg/flows/appsdk/apptest` runs a fixture app; `TestUnitAppContractCompatible` runs `buf breaking` against the last release |
@@ -1565,15 +1565,15 @@ linters:
         constructors:                       # rule 4: one entry per domain
           files: ["$all", "!**/internal/app/**", "!**/cmd/**"]
           deny:
-            - pkg: $m/internal/access/assembly
-            - pkg: $m/internal/stacks/assembly
-            - pkg: $m/internal/runs/assembly
+            - pkg: $m/internal/access
+            - pkg: $m/internal/stacks
+            - pkg: $m/internal/runs
             # ... 19 entries, one per domain
         core-not-adapters:                  # rule 5: one entry per hexagon domain
           files: ["**/internal/*/internal/core/**"]
           deny:
-            - pkg: $m/internal/runs/internal/adapters
-            - pkg: $m/internal/vcs/internal/adapters
+            - pkg: $m/internal/runs/adapters
+            - pkg: $m/internal/vcs/adapters
             # ... 8 entries
         shared-below-domains:               # rule 6
           files: ["**/internal/platform/**", "**/internal/kernel/**", "**/internal/iac/**"]
@@ -1683,49 +1683,49 @@ Coverage:
 
 ### A GitHub push becomes a proposed run, a plan policy and a PR comment
 
-1. `vcs/internal/adapters/http/webhook.go` (serve): receives the GitHub
+1. `vcs/adapters/http/webhook.go` (serve): receives the GitHub
    delivery for integration `{id}`; `adapters/github/signature.go` verifies
    `X-Hub-Signature-256`.
-2. `vcs/internal/core/intake`: inserts the `vcs_deliveries` row and
+2. `vcs/core/intake`: inserts the `vcs_deliveries` row and
    enqueues `vcs.process_delivery` through `platform/queue` in one `platform/tx`
    transaction; the handler answers `202`.
-3. `vcs/internal/core/normalize` (scheduler, `vcs.process_delivery` consumer): turns
+3. `vcs/core/normalize` (scheduler, `vcs.process_delivery` consumer): turns
    the `pull_request` payload into the neutral pull request input and
    upserts the `pull_requests` record.
-4. `vcs/internal/core/route`: `stacksapi.Stacks.ByRepository` finds the
+4. `vcs/core/route`: `stacksapi.Stacks.ByRepository` finds the
    stacks on that repository; for each, `policiesapi.Evaluator.Push`
    (implemented by `policies/internal/policies` over `platform/rego`)
    returns `propose`.
-5. `runsapi.Runs.Create` (`runs/internal/core/lifecycle/create.go`):
+5. `runsapi.Runs.Create` (`runs/core/lifecycle/create.go`):
    dedupe on stack, SHA and `PROPOSED`; the run is inserted in `QUEUED`,
    `run.schedule` enqueued, `RunCreated` appended to the outbox.
-6. `vcs/internal/core/feedback` (outbox consumer): posts a queued check
+6. `vcs/core/feedback` (outbox consumer): posts a queued check
    through `adapters/github/checks.go`.
-7. `runs/internal/core/queuegate` (`run.schedule` consumer): proposed runs take
+7. `runs/core/queuegate` (`run.schedule` consumer): proposed runs take
    no stack lock; no approval policy is attached; `READY`.
-8. A public-pool worker's long-poll in `workers/internal/adapters/protocol/jobs.go`
-   calls `runsapi.Scheduler.Claim`; `runs/internal/core/schedule/claim.go`
+8. A public-pool worker's long-poll in `workers/adapters/protocol/jobs.go`
+   calls `runsapi.Scheduler.Claim`; `runs/core/schedule/claim.go`
    assigns the run and moves it to `PREPARING`; `handover/payload.go` builds
    the job with `vcsapi.Sources.ArchiveURL` and a run token from
    `accessapi.Tokens`.
 9. `agent/launcher` starts the runner container through
    `agent/executor/docker`; `agent/exec` runs `INITIALIZING` and
    `PLANNING` with `agent/vendors/opentofu`, reporting each phase to
-   `workers/internal/adapters/protocol/reports.go`, which calls
+   `workers/adapters/protocol/reports.go`, which calls
    `runsapi.Reports.Phase`.
 10. The worker uploads the plan JSON to its presigned URL and reports it;
-    `runs/internal/core/gates/plan.go` parses changes with
+    `runs/core/gates/plan.go` parses changes with
     `internal/iac/opentofu`, builds the plan input and calls
     `policiesapi.Evaluator.Plan`: one `warn`.
-11. `runs/internal/core/lifecycle/transition.go`: with a warn on a proposed
+11. `runs/core/lifecycle/transition.go`: with a warn on a proposed
     run and no approval policy, the run goes to `FINISHED`; receipts, the
     transition and `RunStateChanged` commit together.
-12. `events/internal/core/catalogue` (outbox consumer) builds the
+12. `events/core/catalogue` (outbox consumer) builds the
     notification input; `policiesapi.Evaluator.Notification` returns a
     `pull_request` route; `vcsapi.Feedback.Comment` posts or edits the
     comment by its deduplication key
     ([08, PR comments](../reference/08-run-lifecycle.md#pr-comments-and-commit-checks)).
-13. `vcs/internal/core/feedback` sets the check to success with the change
+13. `vcs/core/feedback` sets the check to success with the change
     count; no audit entry is recorded, because no
     resource changed.
 
@@ -1733,9 +1733,9 @@ Coverage:
 
 1. A push to the tracked branch follows steps 1 to 4 above; the push policy
    returns `track`, and `runs` creates a `TRACKED` run.
-2. `runs/internal/core/queuegate/lock.go`: the run takes the stack's run lock
+2. `runs/core/queuegate/lock.go`: the run takes the stack's run lock
    in `stack_run_locks`; `stack_run_state` becomes `QUEUED` for the stack.
-3. `runs/internal/core/gates/approval.go`: no approval needed in `QUEUED`;
+3. `runs/core/gates/approval.go`: no approval needed in `QUEUED`;
    `READY`. The run is on a private pool, so its tier comes from
    `schedule/order.go`.
 4. `agent/launcher` on the customer host, registered with the pool's
@@ -1746,22 +1746,22 @@ Coverage:
    presigned URL.
 6. `gates/approval.go` evaluates approval policies on entering
    `UNCONFIRMED`: two approvals required, none yet.
-7. A reviewer calls `POST /runs/{id}/review` (`runs/internal/adapters/http`):
+7. A reviewer calls `POST /runs/{id}/review` (`runs/adapters/http`):
    `act.go` records the review, re-evaluates approval, both approvals
-   arrive, and the run can be confirmed. `vcs/internal/core/feedback`
+   arrive, and the run can be confirmed. `vcs/core/feedback`
    updates the GitHub deployment to pending.
 8. `POST /runs/{id}/confirm`: `Transition` to `CONFIRMED`, which is
    claimable, and `NOTIFY` wakes a held poll for the pool. `Claim` moves it
    to `PREPARING_APPLY`;
    `handover` sends the saved workspace URL.
 9. `agent/exec` runs `APPLYING`; the OpenTofu `http` backend writes state to
-   `state/internal/http`, which checks the run token and
+   `state/adapters/http`, which checks the run token and
    `runsapi.StateAccess` and stores a new version in the states bucket.
 10. The worker reports outputs and `FINISHED`; `Transition` releases the
     stack lock, sets `stack_run_state` to `FINISHED` and appends
     `RunFinished`.
 11. `gates/trigger.go` evaluates trigger policies and creates tracked runs on
-    the stacks they name; `runs/internal/core/dependencies` queues the
+    the stacks they name; `runs/core/dependencies` queues the
     dependants
     ([18, section 4](../reference/18-scheduling-drift-dependencies.md#4-stack-dependencies)).
 12. Outbox consumers: `events` delivers stack webhooks and ships the audit entry,
@@ -1781,14 +1781,14 @@ Coverage:
 2. The run follows steps 7 to 10 of the first walkthrough on the stack's
    private pool: `agent/exec` plans with `agent/vendors/opentofu`, and the
    plan has changes.
-3. `runs/internal/core/lifecycle/transition.go` moves the run to `FINISHED`
+3. `runs/core/lifecycle/transition.go` moves the run to `FINISHED`
    and, in the same transaction, appends `RunStateChanged` (kind
    `run_updated`) and `DriftDetected` (kind `drift_detected`) through
    `platform/outbox`. Each `events` row carries the shared envelope and a
    document of the kind's schema; `pg_notify` wakes the run state streams.
 4. The `events.fanout` job (scheduler, `platform/events`) enqueues one job
    per subscribed consumer: `events`' notification catalogue,
-   `vcs/internal/core/feedback`, and `flows/internal/adapters/trigger`.
+   `vcs/core/feedback`, and `flows/internal/adapters/trigger`.
 5. `flows/internal/adapters/trigger` (scheduler) finds the enabled Deploy
    trigger block of kind `drift_detected` whose filter matches the stack,
    and in its job's transaction inserts the root `flow_events` row, linked
@@ -1842,7 +1842,7 @@ internals, and `events` never imports `flows`.
 5. `internal/agent/vendors/pulumi/commands.go`: login, stack select,
    preview, up, destroy, outputs; `commands_test.go`.
 6. `internal/agent/vendors/registry.go`: register the command set.
-7. `stacks/internal/http/convert.go`: map the generated variant.
+7. `stacks/adapters/http/convert.go`: map the generated variant.
 8. `docs/data/features.json`: the `vendor-pulumi` option on `StackVendor`, in every
    seeded tier; `make generate` rewrites
    `internal/features/internal/catalogue/catalogue.gen.go`.
@@ -1933,8 +1933,8 @@ Estimates, from the domains of report 26 and the trees above.
 | depguard rules and entries | 7 rules, about 20 entries | 26 rules (7 fixed, 19 graph), about 270 entries |
 | Files touched to add a vendor | n/a | about 12 new, 5 edited (the catalogue gains the vendor's option) |
 | Files touched to add a domain | n/a | about 20 new, 6 edited |
-| Packages a stack update crosses | 4 (`platform/httpkit/middleware`, `stacks/internal/http`, `stacks/internal/stacks`, `stacks/internal/pg`) | 7 (adds the `access` and `features` middleware and `accessapi`) |
-| Largest package | `internal/platform/gen/api` (generated, 24k lines) | `runs/internal/core/lifecycle` among hand-written ones, about 5k lines |
+| Packages a stack update crosses | 4 (`platform/httpkit/middleware`, `stacks/adapters/http`, `stacks/internal/stacks`, `stacks/adapters/postgres`) | 7 (adds the `access` and `features` middleware and `accessapi`) |
+| Largest package | `internal/platform/gen/api` (generated, 24k lines) | `runs/core/lifecycle` among hand-written ones, about 5k lines |
 | Thin packages at risk under the 90% floor | `app/config` | about 40: `api/` and `assembly/` packages, migration embeds, `httpkit/console`, the Kubernetes executors |
 
 ## Placement choices and friction
@@ -2024,7 +2024,7 @@ Where this layout rubs against the system:
   support until it is registered.
 - **Constructor packages all named `assembly`** need import aliases in
   `internal/app`, and the nested `internal/` makes import paths long
-  (`internal/runs/internal/core/lifecycle`).
+  (`internal/runs/core/lifecycle`).
 - **Boundaries for intelligence and flows are drawn before their phases.**
   The tree commits to their existence, their own tables and their `api/`
   seams, and for Flows to its job kinds and the `App` contract, because the

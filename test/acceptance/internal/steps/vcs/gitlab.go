@@ -8,7 +8,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/gitlabfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/gitlab/gitlabfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

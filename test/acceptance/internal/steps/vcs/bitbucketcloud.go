@@ -8,7 +8,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketcloudfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketcloud/bitbucketcloudfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

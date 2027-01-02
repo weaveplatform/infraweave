@@ -39,7 +39,7 @@ remain labelled; this change makes no new claim of upstream observation.
   prove literal `403` responses for both operations and a `503` read with the
   scenario's actual PostgreSQL stopped. The setter also has a non-admin `403`
   and malformed-request failures.
-- [PostgreSQL component acceptance](../../internal/access/internal/adapters/pg/authorization_scheme_test.go)
+- [PostgreSQL component acceptance](../../internal/access/adapters/postgres/authorization_scheme_test.go)
   holds the real account lock until both callers are blocked, then verifies one
   survives. A second controlled interleaving proves a session committed while
   the switch waited for its share lock is still revoked: the switch uses fresh
@@ -51,7 +51,7 @@ remain labelled; this change makes no new claim of upstream observation.
   Review metadata retains the same exact session identity for its fresh
   authorization check, so the switching caller can review under either scheme
   while another session cannot inherit that grant.
-- [Evaluator checks](../../internal/access/internal/core/authz/authorization_scheme_test.go)
+- [Evaluator checks](../../internal/access/core/authz/authorization_scheme_test.go)
   distinguish active IAM grants, exact retained-session grants, account/actor
   isolation and stack bindings under both schemes. Live IAM binding tests remain
   intact for ordinary managed sessions.

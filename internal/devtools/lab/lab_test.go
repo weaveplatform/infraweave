@@ -13,8 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func run(t *testing.T, args ...string) (string, string, int) {
@@ -170,7 +170,7 @@ func TestUnitScheduledRunMatrixCommands(t *testing.T) {
 		t.Errorf("stress = %q (%d, %s); want five jobs, the first %s", out, code, errOut, want)
 	}
 	out, errOut, code = run(t, "matrix", "vendors-upstream")
-	if want := `{"include":[{"capabilityProfile":"go-acceptance-packages","package":"./internal/vendors/internal/index",` +
+	if want := `{"include":[{"capabilityProfile":"go-acceptance-packages","package":"./internal/vendors/adapters/index",` +
 		`"test":"TestAccVendorsUpstream"}]}` + "\n"; code != 0 || out != want {
 		t.Errorf("vendors-upstream = %q (%d, %s); want %q", out, code, errOut, want)
 	}

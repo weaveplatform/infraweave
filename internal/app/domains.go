@@ -6,17 +6,18 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/metric"
 
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
-	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
-	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
+	configurationdomain "github.com/weaveplatform/infraweave/internal/configuration"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
+	"github.com/weaveplatform/infraweave/internal/gateway/expressions"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
@@ -32,15 +33,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
-	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
-	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	vendorsassembly "github.com/weaveplatform/infraweave/internal/vendors/assembly"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
+	schedulesdomain "github.com/weaveplatform/infraweave/internal/schedules"
+	stacksdomain "github.com/weaveplatform/infraweave/internal/stacks"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	vendorsdomain "github.com/weaveplatform/infraweave/internal/vendors"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // Domains are the business domains, constructed in the declared graph's
@@ -48,23 +49,23 @@ import (
 // domain whose api/ it imports. A back edge, a call to a domain built
 // later, is bound here after construction.
 type Domains struct {
-	Features      *featuresassembly.Domain
-	Access        *accessassembly.Domain
-	Workers       *workersassembly.Domain
-	Vendors       *vendorsassembly.Domain
-	Stacks        *stacksassembly.Domain
-	Configuration *configurationassembly.Domain
-	Policies      *policiesassembly.Domain
-	Runs          *runsassembly.Domain
-	State         *stateassembly.Domain
-	Cloud         *cloudassembly.Domain
-	Registry      *registryassembly.Domain
-	VCS           *vcsassembly.Domain
-	Schedules     *schedulesassembly.Domain
-	Events        *eventsassembly.Domain
+	Features      *featuresdomain.Domain
+	Access        *accessdomain.Domain
+	Workers       *workersdomain.Domain
+	Vendors       *vendorsdomain.Domain
+	Stacks        *stacksdomain.Domain
+	Configuration *configurationdomain.Domain
+	Policies      *policiesdomain.Domain
+	Runs          *runsdomain.Domain
+	State         *statedomain.Domain
+	Cloud         *clouddomain.Domain
+	Registry      *registrydomain.Domain
+	VCS           *vcsdomain.Domain
+	Schedules     *schedulesdomain.Domain
+	Events        *eventsdomain.Domain
 	// Health keeps whether each integration works.
 	Health      *health.Store
-	Expressions *expressionsassembly.Domain
+	Expressions expressions.Server
 	// Auth authenticates the API's requests; nil refuses every credential.
 	Auth accessapi.Authenticator
 	// OperatorAuth authenticates the operator API's requests, admitting
@@ -88,12 +89,12 @@ type Domains struct {
 // workers upload, state's versions, retained VCS bodies and module
 // versions' archives; blobs.Objects is one.
 type Objects interface {
-	runsassembly.Objects
-	stateassembly.Objects
-	vcsassembly.Objects
-	policiesassembly.Objects
-	registryassembly.Objects
-	eventsassembly.Objects
+	runsdomain.Objects
+	statedomain.Objects
+	vcsdomain.Objects
+	policiesdomain.Objects
+	registrydomain.Objects
+	eventsdomain.Objects
 }
 
 // newDomains constructs every domain on db, sealing under keys and signing
@@ -122,11 +123,11 @@ func newDomains(
 	if err := audit.SetMeter(meters.Meter("infraweave/audit")); err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the instrument
 	}
-	features := featuresassembly.New(featuresassembly.Deps{
+	features := featuresdomain.New(featuresdomain.Deps{
 		DB:       db.Primary(),
 		Settings: c.Features,
 	})
-	access, err := accessassembly.New(accessassembly.Deps{
+	access, err := accessdomain.New(accessdomain.Deps{
 		DB:               db.Primary(),
 		Features:         features.Entitlements(),
 		Events:           events,
@@ -143,7 +144,7 @@ func newDomains(
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the setting
 	}
-	workers := workersassembly.New(workersassembly.Deps{
+	workers := workersdomain.New(workersdomain.Deps{
 		PublicPool:       c.Worker.PublicPool,
 		DB:               db.Primary(),
 		Keys:             keys,
@@ -163,9 +164,9 @@ func newDomains(
 		Log:              log,
 	})
 	access.GuardSpaces(workers.SpaceGuard())
-	access.ResolveSubjects(workersassembly.Entity, workers.SpaceOf())
-	vendors := vendorsassembly.New(vendorsassembly.Deps{DB: db.Primary(), Settings: c.Vendors})
-	stacks := stacksassembly.New(stacksassembly.Deps{
+	access.ResolveSubjects(workersdomain.Entity, workers.SpaceOf())
+	vendors := vendorsdomain.New(vendorsdomain.Deps{DB: db.Primary(), Settings: c.Vendors})
+	stacks := stacksdomain.New(stacksdomain.Deps{
 		DB:       db.Primary(),
 		Spaces:   access.Spaces(),
 		Authz:    access.Authorizer(),
@@ -178,11 +179,11 @@ func newDomains(
 	workers.GuardPools(stacks.PoolGuard())
 	workers.BindStacks(stacks.SpaceOf())
 	access.GuardSpaces(stacks.SpaceGuard())
-	access.ResolveSubjects(stacksassembly.Entity, stacks.SpaceOf())
-	access.ResolveSubjects(stacksassembly.BindingEntity, stacks.BindingSpaceOf())
-	access.ResolveSubjects(stacksassembly.DependencyEntity, stacks.DependencySpaceOf())
-	access.ResolveSubjects(stacksassembly.ReferenceEntity, stacks.ReferenceSpaceOf())
-	configuration := configurationassembly.New(configurationassembly.Deps{
+	access.ResolveSubjects(stacksdomain.Entity, stacks.SpaceOf())
+	access.ResolveSubjects(stacksdomain.BindingEntity, stacks.BindingSpaceOf())
+	access.ResolveSubjects(stacksdomain.DependencyEntity, stacks.DependencySpaceOf())
+	access.ResolveSubjects(stacksdomain.ReferenceEntity, stacks.ReferenceSpaceOf())
+	configuration := configurationdomain.New(configurationdomain.Deps{
 		DB:           db.Primary(),
 		Keys:         keys,
 		Spaces:       access.Spaces(),
@@ -193,9 +194,9 @@ func newDomains(
 		Organization: access.AccountOrganization,
 	})
 	access.GuardSpaces(configuration.SpaceGuard())
-	access.ResolveSubjects(configurationassembly.Entity, configuration.SpaceOf())
+	access.ResolveSubjects(configurationdomain.Entity, configuration.SpaceOf())
 	access.ResolveSubjects(
-		configurationassembly.AttachmentEntity,
+		configurationdomain.AttachmentEntity,
 		configuration.AttachmentSpaceOf(),
 	)
 	stacks.GuardStacks(configuration.StackGuard())
@@ -204,8 +205,8 @@ func newDomains(
 	if err != nil {
 		return Domains{}, fmt.Errorf("construct policy runtime: %w", err)
 	}
-	policies := policiesassembly.New(
-		policiesassembly.Deps{
+	policies := policiesdomain.New(
+		policiesdomain.Deps{
 			LoginChanges: access.LoginPolicyChanges(),
 			DB:           db.Primary(),
 			Spaces:       access.Spaces(),
@@ -219,14 +220,14 @@ func newDomains(
 		},
 	)
 	access.BindLoginEvaluator(policies.LoginEvaluator())
-	access.ResolveSubjects(policiesassembly.Entity, policies.SpaceOf())
-	access.ResolveSubjects(policiesassembly.AttachmentEntity, policies.AttachmentSpaceOf())
-	access.ResolveSubjects(policiesassembly.CaptureEntity, policies.CaptureSpaceOf())
+	access.ResolveSubjects(policiesdomain.Entity, policies.SpaceOf())
+	access.ResolveSubjects(policiesdomain.AttachmentEntity, policies.AttachmentSpaceOf())
+	access.ResolveSubjects(policiesdomain.CaptureEntity, policies.CaptureSpaceOf())
 	stacks.BindPolicies(policies.StackPolicies())
 	stacks.GuardStacks(policies.StackGuard())
 	access.GuardSpaces(policies.SpaceGuard())
-	runs := runsassembly.New(runsassembly.Deps{
-		RegistryHost:        registryassembly.Host(c.Server.PublicURL),
+	runs := runsdomain.New(runsdomain.Deps{
+		RegistryHost:        registrydomain.Host(c.Server.PublicURL),
 		PublicLimits:        features.Entitlements(),
 		Workers:             workers.AccountWorkers(),
 		Seats:               access.AccountSeats(),
@@ -270,7 +271,7 @@ func newDomains(
 	})
 	stacks.GuardStacks(runs.StackGuard())
 	access.GuardSpaces(runs.SpaceGuard())
-	access.ResolveSubjects(runsassembly.Entity, runs.SpaceOf())
+	access.ResolveSubjects(runsdomain.Entity, runs.SpaceOf())
 	access.BindRuns(runs.RunAccess())
 	access.BindUsage(runs.UsageFigures())
 	stacks.SetStackStatus(runs.StackStatus())
@@ -285,7 +286,7 @@ func newDomains(
 		c.Expressions,
 		slices.Concat(
 			configuration.Surfaces(), runs.Surfaces(), vendors.Surfaces(), policies.Surfaces(),
-			stacks.Surfaces(), eventsassembly.Surfaces(),
+			stacks.Surfaces(), eventsdomain.Surfaces(),
 		)...,
 	)
 	if err != nil {
@@ -294,7 +295,7 @@ func newDomains(
 	configuration.BindExpressions(registry)
 	stacks.BindExpressions(registry)
 	runs.BindExpressions(registry)
-	state := stateassembly.New(stateassembly.Deps{
+	state := statedomain.New(statedomain.Deps{
 		DB:        db.Primary(),
 		Stacks:    stacks.Stacks(),
 		Access:    runs.StateAccess(),
@@ -313,9 +314,9 @@ func newDomains(
 	stacks.BindManagedState(state.ManagedState())
 	stacks.BindStateRollbacks(state.StateRollbacks())
 	runs.SetVersions(stateOutputs{versions: state.Versions()})
-	access.ResolveSubjects(stateassembly.Entity, state.SpaceOf())
+	access.ResolveSubjects(statedomain.Entity, state.SpaceOf())
 	kept := health.New(db.Primary(), events, log)
-	cloud, err := cloudassembly.New(cloudassembly.Deps{
+	cloud, err := clouddomain.New(clouddomain.Deps{
 		Health:       kept,
 		DB:           db.Primary(),
 		Keys:         keys,
@@ -338,18 +339,18 @@ func newDomains(
 	}
 	access.GuardSpaces(cloud.SpaceGuard())
 	stacks.GuardStacks(cloud.StackGuard())
-	access.ResolveSubjects(cloudassembly.Entity, cloud.SpaceOf())
-	access.ResolveSubjects(cloudassembly.AttachmentEntity, cloud.AttachmentSpaceOf())
-	access.ResolveSubjects(cloudassembly.AzureEntity, cloud.AzureSpaceOf())
-	access.ResolveSubjects(cloudassembly.AzureAttachmentEntity, cloud.AzureAttachmentSpaceOf())
+	access.ResolveSubjects(clouddomain.Entity, cloud.SpaceOf())
+	access.ResolveSubjects(clouddomain.AttachmentEntity, cloud.AttachmentSpaceOf())
+	access.ResolveSubjects(clouddomain.AzureEntity, cloud.AzureSpaceOf())
+	access.ResolveSubjects(clouddomain.AzureAttachmentEntity, cloud.AzureAttachmentSpaceOf())
 	stacks.BindCloudAttachments(cloud.StackAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
-	fetch, err := registryassembly.FetchClient(c.Registry)
+	fetch, err := registrydomain.FetchClient(c.Registry)
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the setting
 	}
-	registryDomain := registryassembly.New(registryassembly.Deps{
+	registryDomain := registrydomain.New(registrydomain.Deps{
 		DB:             db.Primary(),
 		Keys:           keys,
 		Spaces:         access.Spaces(),
@@ -389,9 +390,9 @@ func newDomains(
 	stacks.GuardStacks(registryDomain.StackGuard())
 	stacks.BindModuleVersions(registryDomain.ModuleVersionsUsed())
 	registryDomain.BindRuns(runs.RunAccess())
-	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
-	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
-	access.ResolveSubjects(registryassembly.ProviderVersionEntity, registryDomain.ProviderVersionSpaceOf())
+	access.ResolveSubjects(registrydomain.Entity, registryDomain.SpaceOf())
+	access.ResolveSubjects(registrydomain.ProviderEntity, registryDomain.ProviderSpaceOf())
+	access.ResolveSubjects(registrydomain.ProviderVersionEntity, registryDomain.ProviderVersionSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
 	configuration.BindModules(registryDomain.ContextAttachments())
 	policies.BindModules(registryDomain.PolicyAttachments())
@@ -403,7 +404,7 @@ func newDomains(
 	stacks.BindModuleStars(registryDomain.ModuleStars())
 	workers.GuardPools(registryDomain.PoolGuard())
 	workers.BindModules(registryDomain.SpaceOf())
-	vcs, err := vcsassembly.New(vcsassembly.Deps{
+	vcs, err := vcsdomain.New(vcsdomain.Deps{
 		Health:           kept,
 		DB:               db.Primary(),
 		Keys:             keys,
@@ -443,7 +444,7 @@ func newDomains(
 	}
 	access.GuardSpaces(vcs.SpaceGuard())
 	stacks.GuardStacks(vcs.StackGuard())
-	access.ResolveSubjects(vcsassembly.Entity, vcs.SpaceOf())
+	access.ResolveSubjects(vcsdomain.Entity, vcs.SpaceOf())
 	stacks.BindSources(vcs.StackSources())
 	runs.BindSources(vcs.RunSources(), vcs.StackSources())
 	runs.BindModuleSources(vcs.ModuleRunSources())
@@ -457,7 +458,7 @@ func newDomains(
 	registryDomain.BindRepositoryTags(vcs.ModuleRepositoryTags())
 	stacks.BindPullRequests(vcs.PullRequests())
 	registryDomain.BindPullRequests(vcs.ModulePullRequests())
-	schedules := schedulesassembly.New(schedulesassembly.Deps{
+	schedules := schedulesdomain.New(schedulesdomain.Deps{
 		DB:      db.Primary(),
 		Keys:    keys,
 		Stacks:  stacks.Stacks(),
@@ -473,7 +474,7 @@ func newDomains(
 	stacks.GuardStacks(schedules.StackGuard())
 	stacks.BindSchedules(schedules.Schedules())
 	runs.BindDriftHooks(schedules.DriftHook())
-	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
+	eventSinks, err := eventsdomain.New(eventsdomain.Deps{
 		Health:       kept,
 		DB:           db.Primary(),
 		Keys:         keys,
@@ -555,7 +556,7 @@ func newDomains(
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
 	}
 	access.GuardSpaces(eventSinks.SpaceGuard())
-	access.ResolveSubjects(eventsassembly.WebhookEntity, eventSinks.WebhookSpaceOf())
+	access.ResolveSubjects(eventsdomain.WebhookEntity, eventSinks.WebhookSpaceOf())
 	stacks.GuardStacks(eventSinks.WebhookOwner())
 	stacks.BindEventIntegrations(eventSinks.EventIntegrations())
 	registryDomain.BindEventIntegrations(eventSinks.EventIntegrations(), eventSinks.WebhookOwner())
@@ -580,7 +581,7 @@ func newDomains(
 		VCS:           vcs,
 		Schedules:     schedules,
 		Events:        eventSinks,
-		Expressions:   expressionsassembly.New(registry),
+		Expressions:   expressions.New(registry, time.Now),
 		Auth:          access.Authenticator(),
 		OperatorAuth:  access.OperatorAuthenticator(),
 		WorkerAuth:    access.WorkerAuthenticator(),
@@ -634,14 +635,14 @@ func newKinds() *outbox.Kinds {
 	kinds := outbox.NewKinds()
 	// Each kind's schema is a constant, registered once, so never an error.
 	_ = internalerror.Register(kinds)
-	_ = accessassembly.RegisterEvents(kinds)
-	_ = stacksassembly.RegisterEvents(kinds)
-	_ = configurationassembly.RegisterEvents(kinds)
-	_ = policiesassembly.RegisterEvents(kinds)
-	_ = workersassembly.RegisterEvents(kinds)
-	_ = runsassembly.RegisterEvents(kinds)
-	_ = registryassembly.RegisterEvents(kinds)
-	_ = eventsassembly.RegisterEvents(kinds)
+	_ = accessdomain.RegisterEvents(kinds)
+	_ = stacksdomain.RegisterEvents(kinds)
+	_ = configurationdomain.RegisterEvents(kinds)
+	_ = policiesdomain.RegisterEvents(kinds)
+	_ = workersdomain.RegisterEvents(kinds)
+	_ = runsdomain.RegisterEvents(kinds)
+	_ = registrydomain.RegisterEvents(kinds)
+	_ = eventsdomain.RegisterEvents(kinds)
 	return kinds
 }
 

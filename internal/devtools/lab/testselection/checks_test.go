@@ -11,7 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
 	"github.com/weaveplatform/infraweave/internal/devtools/specref"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // checkCase is a path a change writes and whether it selects the check.

@@ -8,9 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
+	"github.com/weaveplatform/infraweave/internal/gateway/expressions"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
@@ -50,7 +51,7 @@ func TestAccPolicyCheckUnavailableSurface(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.Expressions = expressionsassembly.New(registry)
+		d.Expressions = expressions.New(registry, time.Now)
 		server := httptest.NewServer(API(discard(), c.Server, memory(c.Server), d, Platform{}, Blobs{}))
 		t.Cleanup(server.Close)
 		client, err := sdk.New(server.URL, sdk.WithRetry(sdk.NoRetry))

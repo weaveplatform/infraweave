@@ -12,9 +12,9 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
-	"github.com/weaveplatform/infraweave/internal/policies/policytest"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
+	"github.com/weaveplatform/infraweave/internal/policies/policiestest"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
@@ -33,7 +33,7 @@ func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if err := actionValues(plain, mode); err != nil {
 				return err
 			}
-			projection, err := policytest.PlanVendor("terraform", bytes.NewReader(plain))
+			projection, err := policiestest.PlanVendor("terraform", bytes.NewReader(plain))
 			if err != nil {
 				return err
 			}
@@ -74,7 +74,7 @@ func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if err := json.Unmarshal(plain, &envelope); err != nil {
 				return err
 			}
-			projection, err := policytest.PlanVendor("terragrunt", bytes.NewReader(plain))
+			projection, err := policiestest.PlanVendor("terragrunt", bytes.NewReader(plain))
 			if err != nil {
 				return err
 			}
@@ -177,7 +177,7 @@ func registerActionSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if !reflect.DeepEqual(original, got) {
 				return fmt.Errorf("%w: deferred metadata, unknowns or masks changed", harness.ErrStep)
 			}
-			projection, err := policytest.PlanVendor("terraform", bytes.NewReader(plain))
+			projection, err := policiestest.PlanVendor("terraform", bytes.NewReader(plain))
 			if err != nil {
 				return err
 			}

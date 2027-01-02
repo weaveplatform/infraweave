@@ -25,7 +25,7 @@ drivers, including local disk, where neither can be assumed.
 ### Endpoints
 
 The flat `state` domain ([0004](0004-repository-architecture.md)) serves the backend from
-`internal/state/internal/backend` on chi under `/state/v1`, with `LOCK` and `UNLOCK`
+`internal/state/adapters/backend` on chi under `/state/v1`, with `LOCK` and `UNLOCK`
 registered as methods through `chi.RegisterMethod`. The routes sit on the API listener
 behind the controls every API surface shares, and depart from them only where decision
 [0003](0003-api-conventions.md) records it.

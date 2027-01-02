@@ -89,7 +89,7 @@
 // # Dependencies
 //
 // It builds on harness.World, test/deps' object store,
-// internal/cloud/awsfake, internal/cloud/entrafake,
-// internal/cloud/identityfake and internal/cloud/gcpfake, and on
+// internal/cloud/adapters/aws/awsfake, internal/cloud/adapters/azure/entrafake,
+// internal/cloud/adapters/hostidentity/identityfake and internal/cloud/adapters/gcp/gcpfake, and on
 // azidentity and golang.org/x/oauth2/google for the deployed grants.
 package cloud

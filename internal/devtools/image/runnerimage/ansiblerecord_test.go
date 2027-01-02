@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // ansibleRecords is the package's testdata/ansible, relative to the module
-// root, which test/repofiles resolves paths against.
+// root, which internal/platform/testkit/repofiles resolves paths against.
 const ansibleRecords = "internal/devtools/image/runnerimage/testdata/ansible/"
 
 // ansibleRecord is testdata/ansible/<phase>.jsonl, the record a real run

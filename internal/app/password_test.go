@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 )
 
 // TestUnitHashPassword checks that the printed hash verifies the first
@@ -20,12 +20,12 @@ func TestUnitHashPassword(t *testing.T) {
 			t.Fatalf("%q: %v", in, err)
 		}
 		h, ok := strings.CutSuffix(out.String(), "\n")
-		if !ok || !accessassembly.VerifyPassword(h, " pass word ") ||
-			accessassembly.VerifyPassword(h, "pass word") {
+		if !ok || !accessdomain.VerifyPassword(h, " pass word ") ||
+			accessdomain.VerifyPassword(h, "pass word") {
 			t.Errorf("%q printed %q", in, out.String())
 		}
 	}
-	if accessassembly.VerifyPassword("$md5$x", "x") {
+	if accessdomain.VerifyPassword("$md5$x", "x") {
 		t.Error("an unparseable hash matched")
 	}
 	for _, in := range []string{"", "\n"} {

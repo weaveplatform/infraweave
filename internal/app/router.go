@@ -12,14 +12,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
-	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
-	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
+	configurationdomain "github.com/weaveplatform/infraweave/internal/configuration"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
+	"github.com/weaveplatform/infraweave/internal/gateway/expressions"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	operatorapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
@@ -27,17 +27,17 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
-	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
+	schedulesdomain "github.com/weaveplatform/infraweave/internal/schedules"
+	stacksdomain "github.com/weaveplatform/infraweave/internal/stacks"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	vendorsassembly "github.com/weaveplatform/infraweave/internal/vendors/assembly"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	vendorsdomain "github.com/weaveplatform/infraweave/internal/vendors"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // BaseURL is the API's prefix, the server URL of api/api.openapi.yaml.
@@ -59,6 +59,10 @@ const WorkerBaseURL = "/worker/v1"
 // ref: decision 0014 § "Routes and packages"
 const RegistryBaseURL = "/registry"
 
+// expressionsAPI names the expression endpoints' partial apart from the other
+// partials embedded beside it.
+type expressionsAPI = expressions.Server
+
 // apiServer is the API's strict server. Each domain's partial embeds here
 // at depth one under its domain's name, and UnimplementedStrict at depth
 // two through unimplemented, so a domain's operation shadows its 501 and
@@ -67,21 +71,21 @@ const RegistryBaseURL = "/registry"
 // domain owns, read queues. Domains record and write objects through
 // blobs.
 type apiServer struct {
-	accessassembly.AccessAPI
-	featuresassembly.FeaturesAPI
-	workersassembly.WorkersAPI
-	vendorsassembly.VendorsAPI
-	stacksassembly.StacksAPI
-	configurationassembly.ConfigurationAPI
-	runsassembly.RunsAPI
-	stateassembly.StateAPI
-	cloudassembly.CloudAPI
-	registryassembly.RegistryAPI
-	vcsassembly.VCSAPI
-	schedulesassembly.SchedulesAPI
-	expressionsassembly.ExpressionsAPI
-	policiesassembly.PoliciesAPI
-	eventsassembly.EventsAPI
+	accessdomain.AccessAPI
+	featuresdomain.FeaturesAPI
+	workersdomain.WorkersAPI
+	vendorsdomain.VendorsAPI
+	stacksdomain.StacksAPI
+	configurationdomain.ConfigurationAPI
+	runsdomain.RunsAPI
+	statedomain.StateAPI
+	clouddomain.CloudAPI
+	registrydomain.RegistryAPI
+	vcsdomain.VCSAPI
+	schedulesdomain.SchedulesAPI
+	expressionsAPI
+	policiesdomain.PoliciesAPI
+	eventsdomain.EventsAPI
 	unimplemented
 	queues   QueueStats
 	blobs    *blobs.Objects
@@ -96,10 +100,10 @@ type unimplemented struct{ api.UnimplementedStrict }
 // The installation's own operations, which no domain owns, reach
 // platform.
 type operatorServer struct {
-	accessassembly.AccessOperatorAPI
-	featuresassembly.FeaturesOperatorAPI
-	workersassembly.WorkersOperatorAPI
-	cloudassembly.CloudOperatorAPI
+	accessdomain.AccessOperatorAPI
+	featuresdomain.FeaturesOperatorAPI
+	workersdomain.WorkersOperatorAPI
+	clouddomain.CloudOperatorAPI
 	unimplementedOperator
 	platform Platform
 }
@@ -179,7 +183,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			RegistryAPI:      d.Registry.API(),
 			VCSAPI:           d.VCS.API(),
 			SchedulesAPI:     d.Schedules.API(),
-			ExpressionsAPI:   d.Expressions.API(),
+			expressionsAPI:   d.Expressions,
 			PoliciesAPI:      d.Policies.API(),
 			EventsAPI:        d.Events.API(),
 			queues:           p.Queues,
@@ -351,7 +355,7 @@ func orRefuse(a accessapi.Authenticator) accessapi.Authenticator {
 
 // stackDeletes is the stacks domain's delete, or nil when there is no
 // stacks domain, for tests that construct none.
-func stackDeletes(d *stacksassembly.Domain) stacksapi.StackDeletes {
+func stackDeletes(d *stacksdomain.Domain) stacksapi.StackDeletes {
 	if d == nil {
 		return nil
 	}

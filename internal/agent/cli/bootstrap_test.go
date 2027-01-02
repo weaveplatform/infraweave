@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/agent/cli"
 	"github.com/weaveplatform/infraweave/internal/agent/initcommand"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 func TestUnitRunnerBootstrapReceivesItsStream(t *testing.T) {

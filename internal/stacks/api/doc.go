@@ -56,7 +56,7 @@
 //
 // It imports the standard library, internal/kernel and kernel/search. The
 // domains above
-// stacks in the declared graph import it; the stacks domain's assembly
+// stacks in the declared graph import it; the stacks domain's root
 // implements Stacks, StackDeletes and StackDependencies, those domains StackGuard, the configuration domain
 // StackConfiguration, the runs domain StackStatus and StackDestroyer, the
 // state domain ManagedState and StateRollbacks, the cloud domain

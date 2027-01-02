@@ -42,7 +42,7 @@ certificate whenever a key carries `x5c`, whether or not it also carries
 | Google | No |
 
 The JWKS of each issuer above was read on 2026-11-24. [S4] The OIDC API-key verifier in
-[`internal/access/internal/adapters/oidc`](../../../internal/access/internal/adapters/oidc/oidc.go)
+[`internal/access/adapters/oidc`](../../../internal/access/adapters/oidc/oidc.go)
 parses with go-jose, so an OIDC API key from GitHub Actions fails under
 `fips140=only` today; net/http recovers the panic and drops the request. A
 library that fetches keys in a background goroutine, as go-oidc's
@@ -194,7 +194,7 @@ endpoints of github.com. GitHub Enterprise Server serves `/login/oauth/…` at
 its host root, not under `/api/v3`. The user, e-mail, team and organization
 membership reads are `go-github` calls, and `go-github` is already required.
 [S29][S30] The repository's
-[`internal/vcs/githubfake`](../../../internal/vcs/githubfake) serves GitHub App
+[`internal/vcs/adapters/github/githubfake`](../../../internal/vcs/adapters/github/githubfake) serves GitHub App
 and installation routes and none of the OAuth or user routes.
 
 The reference's `oauthRedirect`, `oauthToken` and `oauthUser` are

@@ -14,8 +14,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // scripted answers each request with the next of answers, and keeps what it

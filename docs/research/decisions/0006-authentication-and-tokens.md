@@ -1074,7 +1074,7 @@ role is; neither entry holds a token.
 The server signs in to the cloud it is not hosted on with its host's own
 identity, never a foreign key or client secret
 ([0020](0020-reference-deployments-and-packaging.md#hosting-across-aws-and-azure)).
-Its tokens come from one seam, `internal/cloud/internal/hostidentity`, whose
+Its tokens come from one seam, `internal/cloud/adapters/hostidentity`, whose
 sources answer a token for an audience: the Google metadata server, the
 Azure managed identity or workload identity, and AWS's
 `sts:GetWebIdentityToken`. An AWS role is assumed with

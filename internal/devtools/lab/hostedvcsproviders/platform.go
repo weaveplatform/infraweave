@@ -32,7 +32,7 @@ const Roots = "test/terraform/hosted-vcs-providers"
 
 // Adapters is the directory of the providers' adapters, whose packages
 // hold their source contracts, relative to the repository.
-const Adapters = "internal/vcs/internal/adapters"
+const Adapters = "internal/vcs/adapters"
 
 // The layout of a vcs run directory.
 const (

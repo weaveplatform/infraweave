@@ -126,7 +126,7 @@
 //
 // # Dependencies
 //
-// It imports app/config for the settings; each domain's assembly (access)
+// It imports app/config for the settings; each domain's root (access)
 // to build it, mount its partial and list its stream, sealed columns, keys
 // and held columns; accessapi for the event the purges consume;
 // platform/gen/api and platform/gen/operator for the strict

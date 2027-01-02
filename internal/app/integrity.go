@@ -8,24 +8,24 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
-	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
+	configurationdomain "github.com/weaveplatform/infraweave/internal/configuration"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
-	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
-	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
+	schedulesdomain "github.com/weaveplatform/infraweave/internal/schedules"
+	stacksdomain "github.com/weaveplatform/infraweave/internal/stacks"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // CountOrphans is integrity.orphans, the nightly count of IDs a domain
@@ -45,18 +45,18 @@ const orphansEvery = 24 * time.Hour
 // their owners' keys.
 func held() []integrity.Held {
 	return slices.Concat(
-		featuresassembly.Held(),
-		stacksassembly.Held(),
-		configurationassembly.Held(),
-		policiesassembly.Held(),
-		runsassembly.Held(),
-		stateassembly.Held(),
-		cloudassembly.Held(),
-		vcsassembly.Held(),
-		schedulesassembly.Held(),
-		eventsassembly.Held(),
-		workersassembly.Held(),
-		registryassembly.Held(),
+		featuresdomain.Held(),
+		stacksdomain.Held(),
+		configurationdomain.Held(),
+		policiesdomain.Held(),
+		runsdomain.Held(),
+		statedomain.Held(),
+		clouddomain.Held(),
+		vcsdomain.Held(),
+		schedulesdomain.Held(),
+		eventsdomain.Held(),
+		workersdomain.Held(),
+		registrydomain.Held(),
 	)
 }
 
@@ -64,15 +64,15 @@ func held() []integrity.Held {
 // columns hold, which held's columns name.
 func keys() []integrity.Key {
 	return slices.Concat(
-		accessassembly.Keys(),
-		stacksassembly.Keys(),
-		configurationassembly.Keys(),
-		policiesassembly.Keys(),
-		runsassembly.Keys(),
-		workersassembly.Keys(),
-		cloudassembly.Keys(),
-		vcsassembly.Keys(),
-		registryassembly.Keys(),
+		accessdomain.Keys(),
+		stacksdomain.Keys(),
+		configurationdomain.Keys(),
+		policiesdomain.Keys(),
+		runsdomain.Keys(),
+		workersdomain.Keys(),
+		clouddomain.Keys(),
+		vcsdomain.Keys(),
+		registrydomain.Keys(),
 	)
 }
 

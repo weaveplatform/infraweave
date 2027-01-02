@@ -20,8 +20,8 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // federationSteps read the OIDC federation tokens runs receive from their

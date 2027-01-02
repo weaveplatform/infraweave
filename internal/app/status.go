@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // IntegrationHealth reads how the calls for integrations ended;
@@ -106,7 +106,7 @@ func queueView(q queue.Stat) operatorapi.QueueStatus {
 	}
 }
 
-func poolView(p workersassembly.PoolStatus) operatorapi.WorkerPoolStatus {
+func poolView(p workersdomain.PoolStatus) operatorapi.WorkerPoolStatus {
 	v := operatorapi.WorkerPoolStatus{
 		Id: p.ID, Name: p.Name, Idle: count(p.Idle), Busy: count(p.Busy), Drained: count(p.Drained), Offline: count(p.Offline),
 	}

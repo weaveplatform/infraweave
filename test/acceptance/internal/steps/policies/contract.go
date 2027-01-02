@@ -11,8 +11,8 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Register installs assertions over the response from the served contract.
