@@ -199,7 +199,7 @@ and a provider's install is slow by the same test as a state.
 | `infraweave.policy.duration` | histogram, seconds | `type` |
 | `infraweave.state.locks` | gauge | none |
 | `infraweave.ratelimit.rejections` | counter | `cost_class` |
-| `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`) |
+| `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`, and `max`, what `database.max_conns` allows) |
 | `infraweave.telemetry.export_failures` | counter | `signal` (`traces`, `metrics`, `logs`) |
 | `infraweave.build.info` | gauge, always 1 | `version`, `commit`, `goversion` |
 | `infraweave.integrity.orphans` | gauge | `column`, the column that holds IDs whose row is gone ([0004](0004-repository-architecture.md)) |

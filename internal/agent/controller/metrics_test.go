@@ -2,11 +2,13 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/agent/agenttest"
+	"github.com/weaveplatform/infraweave/test/instruments"
 )
 
 func measured(t *testing.T, m *agenttest.Metrics) map[string]float64 {
@@ -60,10 +62,12 @@ func TestUnitControllerMeasuresItsPools(t *testing.T) {
 			t.Errorf("%s = %v, want %v", series, got[prefix+series+pool], want)
 		}
 	}
-	for _, fault := range agenttest.Faults(got,
-		prefix+"worker.total{worker_pool_id}", prefix+"worker.idle.total{worker_pool_id}", prefix+"worker.creation.errors.total{worker_pool_id}",
-		prefix+"worker.creation.duration{worker_pool_id}", prefix+"run.startup.duration{worker_pool_id}") {
-		t.Error(fault)
+	served, err := m.Served(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := instruments.Listed(t, instruments.Agent, "infraweave_workerpool_controller_"); fmt.Sprint(served) != fmt.Sprint(want) {
+		t.Errorf("serves\n%v\n%s has\n%v", served, instruments.Agent, want)
 	}
 	k.end(pod) <- 0
 }

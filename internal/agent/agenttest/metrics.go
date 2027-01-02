@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -12,18 +11,24 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/weaveplatform/infraweave/test/instruments"
 )
 
 // Metrics takes the metrics of what it is given to and reads them back.
 type Metrics struct {
 	reader   *sdkmetric.ManualReader
 	provider *sdkmetric.MeterProvider
+	// instruments are those that Read met, by name.
+	instruments map[string]instrument
 }
+
+type instrument struct{ unit, kind string }
 
 // NewMetrics takes metrics in memory.
 func NewMetrics() *Metrics {
 	reader := sdkmetric.NewManualReader()
-	return &Metrics{reader, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))}
+	return &Metrics{reader, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), map[string]instrument{}}
 }
 
 // Meter is the meter to measure with.
@@ -46,8 +51,10 @@ func (m *Metrics) Read(ctx context.Context) (map[string]float64, error) {
 	}
 	for _, scope := range got.ScopeMetrics {
 		for _, i := range scope.Metrics {
+			of := instrument{i.Unit, instruments.Gauge}
 			switch data := i.Data.(type) {
 			case metricdata.Sum[int64]:
+				of.kind = instruments.Counter
 				for _, p := range data.DataPoints {
 					add(i.Name, p.Attributes, float64(p.Value))
 				}
@@ -60,42 +67,42 @@ func (m *Metrics) Read(ctx context.Context) (map[string]float64, error) {
 					add(i.Name, p.Attributes, p.Value)
 				}
 			case metricdata.Histogram[float64]:
+				of.kind = instruments.Histogram
 				for _, p := range data.DataPoints {
 					add(i.Name, p.Attributes, float64(p.Count))
 				}
 			}
+			m.instruments[i.Name] = of
 		}
 	}
 	return out, nil
 }
 
-var (
-	values = regexp.MustCompile(`=[^,}]*`)
-	named  = regexp.MustCompile(`^infraweave(\.[a-z][a-z0-9_]*){2,}\{`)
-)
+// Served are the metrics there are, as /metrics names them, by name.
+func (m *Metrics) Served(ctx context.Context) ([]instruments.Metric, error) {
+	series, err := m.Read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []instruments.Metric
+	for _, s := range slices.Sorted(maps.Keys(series)) {
+		name, labels, _ := strings.Cut(strings.TrimSuffix(s, "}"), "{")
+		of := m.instruments[name]
+		metric := instruments.Of(name, of.unit, of.kind, keys(labels)...)
+		if !slices.ContainsFunc(out, func(o instruments.Metric) bool { return o.String() == metric.String() }) {
+			out = append(out, metric)
+		}
+	}
+	slices.SortFunc(out, func(a, b instruments.Metric) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
 
-// Faults is what is wrong with series, as Read answers them, against want:
-// every instrument a process has, with its attributes' keys, such as
-// infraweave.launcher.polls{outcome}.
-//
-// ref: decision 0017 § "Metrics"
-func Faults(series map[string]float64, want ...string) []string {
-	got := map[string]bool{}
-	for s := range series {
-		got[values.ReplaceAllString(s, "")] = true
-	}
+// keys are those of labels, as Read writes them.
+func keys(labels string) []string {
 	var out []string
-	for _, name := range slices.Sorted(maps.Keys(got)) {
-		if !named.MatchString(name) {
-			out = append(out, name+" is not named infraweave.<area>.<name>")
-		}
-		if !slices.Contains(want, name) {
-			out = append(out, name+" is not in the list")
-		}
-	}
-	for _, name := range want {
-		if !got[name] {
-			out = append(out, name+" has no series")
+	for kv := range strings.SplitSeq(labels, ",") {
+		if k, _, ok := strings.Cut(kv, "="); ok {
+			out = append(out, k)
 		}
 	}
 	return out

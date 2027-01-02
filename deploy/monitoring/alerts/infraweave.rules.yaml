@@ -1,0 +1,110 @@
+# Prometheus alert rules for infraweave. Each alert's meaning and first action
+# are in docs/implementation/monitoring.md.
+
+groups:
+  - name: infraweave
+    rules:
+      - alert: InfraweaveHealthCheckFailing
+        expr: min by (job, instance, check) (infraweave_health_check) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The health check {{ $labels.check }} fails on {{ $labels.instance }}."
+          action: "Read the check's error on the process's /readyz?verbose, or in installationStatus on the operator API."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavehealthcheckfailing
+      # 501 answers an operation that isn't built yet. The minimum keeps one error on a quiet installation from alerting.
+      - alert: InfraweaveRequestErrors
+        expr: |-
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_response_status_code!="501"}[10m]))
+              / sum(rate(http_server_request_duration_seconds_count[10m])) > 0.05
+          )
+          and
+          sum(increase(http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_response_status_code!="501"}[10m])) > 10
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests end in a server error."
+          action: "Find the failing routes in the dashboard's Requests row, then the server's log lines at level ERROR for them."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweaverequesterrors
+      # Webhooks and audit receivers belong to the accounts, whose inbox says when one fails.
+      - alert: InfraweaveDependencyFailing
+        expr: |-
+          sum by (dependency) (rate(infraweave_dependency_requests_total{outcome=~"unauthorized|server_error|unreachable", dependency!~"webhook|audit_webhook|audit_destination"}[10m]))
+            / sum by (dependency) (rate(infraweave_dependency_requests_total{dependency!~"webhook|audit_webhook|audit_destination"}[10m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of calls to {{ $labels.dependency }} fail."
+          action: "See the outcome in the dashboard's Dependencies row: unauthorized is a credential to renew, unreachable a network or DNS fault, server_error the provider's own."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavedependencyfailing
+      # Each scheduler shows the same figures, so the highest stands for all of them.
+      - alert: InfraweaveJobsWaiting
+        expr: max by (queue) (infraweave_queue_oldest_pending_seconds) > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The oldest job in the queue {{ $labels.queue }} has waited {{ $value | humanizeDuration }}."
+          action: "Check that a process with the scheduler role runs and passes its queue_claims check, then whether one kind of job fills the queue."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavejobswaiting
+      - alert: InfraweaveJobsDead
+        expr: max by (queue) (delta(infraweave_queue_dead[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jobs in the queue {{ $labels.queue }} failed their last attempt."
+          action: "Read the scheduler process's log lines that start with \"job dead\", which have each job's kind and error."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavejobsdead
+      - alert: InfraweaveDatabaseConnections
+        expr: |-
+          infraweave_db_pool_connections{state="acquired"} / ignoring (state) infraweave_db_pool_connections{state="max"} > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} uses {{ $value | humanizePercentage }} of its database connections."
+          action: "Look for slow queries in PostgreSQL's pg_stat_activity. If there are none, raise database.max_conns within the database's own limit."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavedatabaseconnections
+      - alert: InfraweaveRunsWithoutWorker
+        expr: |-
+          max by (worker_pool_id) (infraweave_runs_pending) > 0
+          unless on (worker_pool_id)
+          max by (worker_pool_id) (infraweave_workers_connected{status="idle"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Runs wait for the worker pool {{ $labels.worker_pool_id }}, which has no idle worker."
+          action: "If the pool's workers are all busy, add workers. If they are offline, read a launcher's log."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweaverunswithoutworker
+      - alert: InfraweaveWorkersOutdated
+        expr: max by (worker_pool_id) (infraweave_workers_outdated) > 0
+        for: 1d
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} workers of the pool {{ $labels.worker_pool_id }} run another version than the server."
+          action: "Update the pool's launcher image or binary to the server's version, then recycle its workers."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweaveworkersoutdated
+      - alert: InfraweaveTelemetryExportFailing
+        expr: sum by (job, instance, signal) (rate(infraweave_telemetry_export_failures_total[10m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} can't deliver its {{ $labels.signal }}."
+          action: "Check telemetry.otlp.endpoint and the collector. The process's log has the exporter's error."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweavetelemetryexportfailing
+      - alert: InfraweaveAuditShippingBehind
+        expr: histogram_quantile(0.9, sum by (le) (rate(infraweave_audit_ship_lag_seconds_bucket[30m]))) > 900
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Audit entries arrive at their receivers {{ $value | humanizeDuration }} after they were recorded."
+          action: "See whether calls to audit_webhook or audit_destination fail or are slow in the dashboard's Dependencies row, and whether the queue default has old jobs."
+          runbook_url: https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/monitoring.md#infraweaveauditshippingbehind

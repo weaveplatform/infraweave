@@ -1,6 +1,7 @@
 package launcher_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"testing/synctest"
@@ -9,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/agenttest"
 	"github.com/weaveplatform/infraweave/internal/agent/executor"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/test/instruments"
 )
 
 func measured(t *testing.T, m *agenttest.Metrics) map[string]float64 {
@@ -26,6 +28,19 @@ func wantSeries(t *testing.T, got, want map[string]float64) {
 		if n, ok := got[series]; !ok || n != v {
 			t.Errorf("%s = %v (present: %t), want %v", series, n, ok, v)
 		}
+	}
+}
+
+// wantListed holds the metrics there are to those the shipped list has under
+// prefix.
+func wantListed(t *testing.T, m *agenttest.Metrics, prefix string) {
+	t.Helper()
+	got, err := m.Served(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := instruments.Listed(t, instruments.Agent, prefix); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("serves\n%v\n%s has\n%v", got, instruments.Agent, want)
 	}
 }
 
@@ -52,13 +67,7 @@ func TestUnitLauncherMeasuresItsPollsAndRuns(t *testing.T) {
 		synctest.Wait()
 		got := measured(t, w.metrics)
 		wantSeries(t, got, map[string]float64{"infraweave.launcher.runs{reason=out-of-memory}": 1})
-		for _, fault := range agenttest.Faults(got,
-			"infraweave.launcher.polls{outcome}", "infraweave.launcher.poll.duration{}", "infraweave.launcher.runs{reason}",
-			"infraweave.launcher.run.startup.duration{}", "infraweave.launcher.busy{}", "infraweave.launcher.cpu.utilization{}",
-			"infraweave.launcher.memory.used{}", "infraweave.launcher.memory.total{}",
-			"infraweave.launcher.disk.used{}", "infraweave.launcher.disk.total{}") {
-			t.Error(fault)
-		}
+		wantListed(t, w.metrics, "infraweave_launcher_")
 		r.stop(t)
 	})
 }
