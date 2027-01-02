@@ -24,7 +24,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.66.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.6
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.6
-	github.com/aws/smithy-go v1.33.1
+	github.com/aws/smithy-go v1.34.0
 	github.com/beevik/etree v1.8.1
 	github.com/bmatcuk/doublestar/v4 v4.10.9
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
@@ -59,7 +59,7 @@ require (
 	github.com/microsoftgraph/msgraph-sdk-go v1.109.0
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
-	github.com/oapi-codegen/runtime v1.11.0
+	github.com/oapi-codegen/runtime v1.11.1
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/open-policy-agent/opa v1.23.3
 	github.com/prometheus/client_golang v1.25.0
@@ -173,7 +173,7 @@ require (
 	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
-	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
+	github.com/cenkalti/backoff/v7 v7.1.5 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/chai2010/gettext-go v1.0.3 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
@@ -206,28 +206,28 @@ require (
 	github.com/fluxcd/cli-utils v1.2.3 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
-	github.com/go-errors/errors v1.5.1 // indirect
+	github.com/go-errors/errors v1.5.3 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-gorp/gorp/v3 v3.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
-	github.com/go-openapi/core/json v0.0.5 // indirect
-	github.com/go-openapi/go-yaml v0.1.0 // indirect
+	github.com/go-openapi/core/json v0.0.6 // indirect
+	github.com/go-openapi/go-yaml v0.2.1 // indirect
 	github.com/go-openapi/jsonpointer v1.0.6 // indirect
 	github.com/go-openapi/jsonreference v1.0.5 // indirect
-	github.com/go-openapi/swag v0.31.0 // indirect
-	github.com/go-openapi/swag/cmdutils v0.31.0 // indirect
-	github.com/go-openapi/swag/conv v0.31.0 // indirect
-	github.com/go-openapi/swag/fileutils v0.31.0 // indirect
-	github.com/go-openapi/swag/jsonutils v0.31.0 // indirect
-	github.com/go-openapi/swag/loading v0.31.0 // indirect
-	github.com/go-openapi/swag/mangling v0.31.0 // indirect
-	github.com/go-openapi/swag/netutils v0.31.0 // indirect
-	github.com/go-openapi/swag/pools v0.31.0 // indirect
-	github.com/go-openapi/swag/stringutils v0.31.0 // indirect
-	github.com/go-openapi/swag/typeutils v0.31.0 // indirect
-	github.com/go-openapi/swag/yamlutils v0.31.0 // indirect
+	github.com/go-openapi/swag v0.33.0 // indirect
+	github.com/go-openapi/swag/cmdutils v0.33.0 // indirect
+	github.com/go-openapi/swag/conv v0.33.0 // indirect
+	github.com/go-openapi/swag/fileutils v0.33.0 // indirect
+	github.com/go-openapi/swag/jsonutils v0.33.0 // indirect
+	github.com/go-openapi/swag/loading v0.33.0 // indirect
+	github.com/go-openapi/swag/mangling v0.33.0 // indirect
+	github.com/go-openapi/swag/netutils v0.33.0 // indirect
+	github.com/go-openapi/swag/pools v0.33.0 // indirect
+	github.com/go-openapi/swag/stringutils v0.33.0 // indirect
+	github.com/go-openapi/swag/typeutils v0.33.0 // indirect
+	github.com/go-openapi/swag/yamlutils v0.33.0 // indirect
 	github.com/go-webauthn/x v0.4.1 // indirect
 	github.com/gobwas/glob v1.1.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
@@ -248,7 +248,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/gosuri/uitable v0.0.4 // indirect
 	github.com/grafana/regexp v0.0.0-20261125153703-2a302228d4e4 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
 	github.com/hashicorp/go-memdb v1.3.5 // indirect
@@ -275,7 +275,7 @@ require (
 	github.com/lestrrat-go/dsig v1.5.1 // indirect
 	github.com/lestrrat-go/dsig-secp256k1 v1.0.0 // indirect
 	github.com/lestrrat-go/httpcc v1.0.2 // indirect
-	github.com/lestrrat-go/httprc/v3 v3.0.7 // indirect
+	github.com/lestrrat-go/httprc/v3 v3.1.0 // indirect
 	github.com/lestrrat-go/jwx/v3 v3.6.3 // indirect
 	github.com/lestrrat-go/option/v2 v2.0.0 // indirect
 	github.com/lib/pq v1.12.3 // indirect
@@ -326,7 +326,7 @@ require (
 	github.com/prometheus/sigv4 v0.5.0 // indirect
 	github.com/q-uint/parser v0.3.1 // indirect
 	github.com/q-uint/xsd-datetime v1.0.0 // indirect
-	github.com/rs/zerolog v1.35.1 // indirect
+	github.com/rs/zerolog v1.36.0 // indirect
 	github.com/rubenv/sql-migrate v1.8.1 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
@@ -364,7 +364,7 @@ require (
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.46.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric/x v0.70.0 // indirect
-	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
+	go.opentelemetry.io/proto/slim/otlp v1.12.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/goleak v1.3.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
