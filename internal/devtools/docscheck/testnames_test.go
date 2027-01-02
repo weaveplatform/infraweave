@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // testKinds are the test kinds: TestUnit needs nothing outside the test
@@ -33,7 +33,7 @@ var testKinds = []string{"TestUnit", "TestAcc", "TestE2E"}
 // make targets select by prefix: TestAccount would run as acceptance.
 // Hidden directories, testdata, the build's outputs (cover, bin), installed
 // dependencies (node_modules, vendor) and nested modules (a go.mod below
-// the root, such as test/depguard) are not part of the module and are
+// the root, such as test/bannedcalls) are not part of the module and are
 // skipped; Go's test cache keys the test on every directory it lists.
 var notModule = []string{"testdata", "cover", "bin", "node_modules", "vendor"}
 

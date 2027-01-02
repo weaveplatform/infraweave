@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitPolicyCaptureEvidence(t *testing.T) {

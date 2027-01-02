@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/serve"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
 )
 
 // loadArgs parses args as the serve process mode does and decodes them.
@@ -367,7 +367,7 @@ server:
 // the run timers and the sample retention decode from the file and, over
 // it, the environment, and that the timers default to the runs domain's.
 func TestUnitLoadLiveness(t *testing.T) {
-	if got := Defaults().Run.Timers; got != runsassembly.DefaultSettings().Timers {
+	if got := Defaults().Run.Timers; got != runsdomain.DefaultSettings().Timers {
 		t.Errorf("default run.timers %+v", got)
 	}
 	t.Setenv("INFRAWEAVE_RUN_LOST_AFTER", "2h")
@@ -393,7 +393,7 @@ run:
 		c.Worker.Samples.Retention != 72*time.Hour {
 		t.Errorf("worker %+v, run %+v", c.Worker, c.Run)
 	}
-	want := runsassembly.DefaultSettings().Timers
+	want := runsdomain.DefaultSettings().Timers
 	want.PickupProposed, want.MaxAge = 24*time.Hour, 1000*time.Hour
 	if c.Run.Timers != want {
 		t.Errorf("run.timers %+v, want %+v", c.Run.Timers, want)

@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
-	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 )
 
 // bareRepository is an empty bare repository in a temporary directory,
@@ -36,7 +36,7 @@ func bareRepository(t *testing.T) (string, func(args ...string) string) {
 }
 
 // checkHistory fails unless the repository git reads holds the commits
-// and the annotated tag internal/vcs/labrepo names.
+// and the annotated tag internal/vcs/vcstest/labrepo names.
 func checkHistory(t *testing.T, git func(args ...string) string) {
 	t.Helper()
 	for ref, want := range map[string]string{

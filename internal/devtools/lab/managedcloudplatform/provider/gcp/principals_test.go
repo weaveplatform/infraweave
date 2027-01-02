@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/gcp"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/providertest"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // sweepCutoff is the cutoff of a sweep at noon with a twelve-hour age
@@ -156,17 +156,17 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 	}
 }
 
-// The account ID is the product's own: core.GCPAccountID names every
+// The account ID is the product's own: integration.GCPAccountID names every
 // stack's integration account iw- and its ULID in lower case.
 func TestUnitTheIntegrationAccountIDIsTheProducts(t *testing.T) {
 	t.Parallel()
-	raw, err := repofiles.Read(t, "internal/cloud/internal/core/gcp.go")
+	raw, err := repofiles.Read(t, "internal/cloud/core/integration/gcp.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`GCPAccountPrefix  = "iw-"`, `return GCPAccountPrefix + strings.ToLower(stack.String())`} {
 		if !strings.Contains(string(raw), want) {
-			t.Errorf("core no longer holds %s", want)
+			t.Errorf("integration no longer holds %s", want)
 		}
 	}
 }

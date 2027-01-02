@@ -12,6 +12,6 @@
 //
 // It imports the standard library alone. Vendor's values are internal/iac's
 // kinds, which the vendors domain's tests hold them to. The domains above
-// vendors in the declared graph import it; the vendors domain's assembly
+// vendors in the declared graph import it; the vendors domain's root
 // implements it.
 package api

@@ -305,7 +305,7 @@
       "id": "C8",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "What enforces the actions no mutation carries: the Intent resource actions, `STACK_STATE_READ`, the `SPACE_*` actions and `STACK_WORKSPACE_LOCK`? Settled by infraweave's implementation (`internal/state/internal/urls/urls.go`, `docs/research/decisions/0010-state-backend.md`, `api/api.openapi.yaml`, `docs/research/decisions/0019-ai-provider-boundary.md`), as infraweave's rule with Spacelift parity unverified: infraweave enforces these actions outside the GraphQL-shaped routes. The /state/v1 backend and stateDownloadUrl check STACK_STATE_READ and STACK_STATE_DOWNLOAD, workspace unlock checks STACK_WORKSPACE_UNLOCK, SPACE_* actions guard the space routes, and the INTENT_* actions are in the 0007 catalogue for the Intent and MCP tools. STACK_WORKSPACE_LOCK guards no route: only a run takes a state lock, through `/state/v1` under the lock mode its run grant carries (`internal/state/internal/backend/backend.go`), and no caller-initiated lock operation is served",
+      "question": "What enforces the actions no mutation carries: the Intent resource actions, `STACK_STATE_READ`, the `SPACE_*` actions and `STACK_WORKSPACE_LOCK`? Settled by infraweave's implementation (`internal/state/adapters/urls/urls.go`, `docs/research/decisions/0010-state-backend.md`, `api/api.openapi.yaml`, `docs/research/decisions/0019-ai-provider-boundary.md`), as infraweave's rule with Spacelift parity unverified: infraweave enforces these actions outside the GraphQL-shaped routes. The /state/v1 backend and stateDownloadUrl check STACK_STATE_READ and STACK_STATE_DOWNLOAD, workspace unlock checks STACK_WORKSPACE_UNLOCK, SPACE_* actions guard the space routes, and the INTENT_* actions are in the 0007 catalogue for the Intent and MCP tools. STACK_WORKSPACE_LOCK guards no route: only a run takes a state lock, through `/state/v1` under the lock mode its run grant carries (`internal/state/adapters/backend/backend.go`), and no caller-initiated lock operation is served",
       "howToCapture": "Test the state backend, the MCP tools and the workspace tab with roles lacking each action; ask Spacelift",
       "blocks": "permission checks outside GraphQL",
       "reports": [
@@ -412,7 +412,7 @@
       "id": "C16",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "What do the Intent, template, role binding and managed-user operations do beyond their Bruno request names (102 Purpose cells)? Settled by infraweave's implementation (`docs/research/decisions/0019-ai-provider-boundary.md`, `docs/research/decisions/0007-authorization-spaces-and-roles.md`, `internal/access/internal/core/user/user.go`), as infraweave's rule with Spacelift parity unverified: infraweave defines the semantics of these operation families in its own decisions: Intent in 0019, role bindings in 0007, managed users in 0006. It does not wait on Spacelift Purpose cells. Individual Purpose rows in reports 03 and 04 may stay unverified",
+      "question": "What do the Intent, template, role binding and managed-user operations do beyond their Bruno request names (102 Purpose cells)? Settled by infraweave's implementation (`docs/research/decisions/0019-ai-provider-boundary.md`, `docs/research/decisions/0007-authorization-spaces-and-roles.md`, `internal/access/core/user/user.go`), as infraweave's rule with Spacelift parity unverified: infraweave defines the semantics of these operation families in its own decisions: Intent in 0019, role bindings in 0007, managed users in 0006. It does not wait on Spacelift Purpose cells. Individual Purpose rows in reports 03 and 04 may stay unverified",
       "howToCapture": "Reports 14, 17 and 22 cover most; capture the UI's calls for the rest",
       "blocks": "operation semantics in the served API",
       "reports": [
@@ -449,7 +449,7 @@
       "id": "C19",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "Does Spacelift check an AWS role's trust policy when an integration is attached, as the provider's retry on its trust error suggests? Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `internal/cloud/internal/core/attach.go`), as infraweave's rule with Spacelift parity unverified: Attaching a server-assumed integration, changing an attachment's sides or setting a legacy AWS role first assumes the role for 900s with each side's external ID. A refusal answers 422 with 'you need to configure trust relationship section in your AWS account'",
+      "question": "Does Spacelift check an AWS role's trust policy when an integration is attached, as the provider's retry on its trust error suggests? Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `internal/cloud/core/attach.go`), as infraweave's rule with Spacelift parity unverified: Attaching a server-assumed integration, changing an attachment's sides or setting a legacy AWS role first assumes the role for 900s with each side's external ID. A refusal answers 422 with 'you need to configure trust relationship section in your AWS account'",
       "howToCapture": "Attach an integration whose role does not trust Spacelift",
       "blocks": "attach-time validation",
       "reports": [
@@ -526,7 +526,7 @@
       "id": "C25",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "What happens to queued and running runs when a stack is disabled? Settled by infraweave's implementation (`internal/runs/internal/core/schedule/schedule.go`, `internal/runs/internal/core/trigger/batch.go`, `internal/runs/internal/core/trigger/destroy.go`), as infraweave's rule with Spacelift parity unverified: On a disabled stack the scheduler keeps every QUEUED run waiting and promotes none. New triggers, batches and destroys are refused. No code cancels runs already in progress when the stack is disabled",
+      "question": "What happens to queued and running runs when a stack is disabled? Settled by infraweave's implementation (`internal/runs/core/schedule/schedule.go`, `internal/runs/core/trigger/batch.go`, `internal/runs/core/trigger/destroy.go`), as infraweave's rule with Spacelift parity unverified: On a disabled stack the scheduler keeps every QUEUED run waiting and promotes none. New triggers, batches and destroys are refused. No code cancels runs already in progress when the stack is disabled",
       "howToCapture": "Disable a stack with a run queued and one running",
       "blocks": "`stackDisable` side effects",
       "reports": [
@@ -550,7 +550,7 @@
       "id": "C27",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "What does the runtime YAML `version` key do? One docs page says `\"2\"` changes precedence and an absent key means `1`; the YAML reference says the key is ignored. Settled by infraweave's implementation (`internal/runs/internal/core/runtimeconfig/file.go`, `internal/runs/internal/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: The file's `version` must be the string \"1\" (the default when absent) or \"2\". Any other value is refused. In version 1, stack settings outrank `stack_defaults`; in version 2, defaults outrank stack settings",
+      "question": "What does the runtime YAML `version` key do? One docs page says `\"2\"` changes precedence and an absent key means `1`; the YAML reference says the key is ignored. Settled by infraweave's implementation (`internal/runs/core/runtimeconfig/file.go`, `internal/runs/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: The file's `version` must be the string \"1\" (the default when absent) or \"2\". Any other value is refused. In version 1, stack settings outrank `stack_defaults`; in version 2, defaults outrank stack settings",
       "howToCapture": "Runs with `version: \"1\"`, `\"2\"` and no key, each with a conflicting `stack_defaults` value",
       "blocks": "precedence between `stack_defaults` and stack settings",
       "reports": [
@@ -563,7 +563,7 @@
       "id": "C28",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "When `config.yml` has no entry for a stack, do stack settings outrank `stack_defaults`, as one sentence of the runtime configuration page says? Settled by infraweave's implementation (`internal/runs/internal/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: When there is no `stacks.<slug>` entry: in version 1 (the default), stack settings and stack-own variables outrank `stack_defaults`; in version 2, the defaults win",
+      "question": "When `config.yml` has no entry for a stack, do stack settings outrank `stack_defaults`, as one sentence of the runtime configuration page says? Settled by infraweave's implementation (`internal/runs/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: When there is no `stacks.<slug>` entry: in version 1 (the default), stack settings and stack-own variables outrank `stack_defaults`; in version 2, the defaults win",
       "howToCapture": "A run with `stack_defaults.runner_image` and a stack-level runner image",
       "blocks": "the same precedence rule",
       "reports": [
@@ -576,7 +576,7 @@
       "id": "C29",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Do runtime-file hooks replace or extend the stack's hooks, and what happens to context hooks? Without a runtime file, the console's runs merge context and stack hooks in the documented nesting and record the merged lists in the run's runtime configuration (report 32). Settled by infraweave's implementation (`internal/runs/internal/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Hook lists from the runtime file and from a custom runtime configuration replace the stack's list phase by phase. An empty list clears a phase and an omitted phase keeps it. Context hooks still wrap the result: before a phase they run in rank order, before the stack's, and after it in reverse",
+      "question": "Do runtime-file hooks replace or extend the stack's hooks, and what happens to context hooks? Without a runtime file, the console's runs merge context and stack hooks in the documented nesting and record the merged lists in the run's runtime configuration (report 32). Settled by infraweave's implementation (`internal/runs/core/runtimeconfig/merge.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Hook lists from the runtime file and from a custom runtime configuration replace the stack's list phase by phase. An empty list clears a phase and an omitted phase keeps it. Context hooks still wrap the result: before a phase they run in rank order, before the stack's, and after it in reverse",
       "howToCapture": "A run with hooks in a context, on the stack and in `config.yml`",
       "blocks": "hook assembly for a run",
       "reports": [
@@ -590,7 +590,7 @@
       "id": "C30",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Are unknown keys in `.spacelift/config.yml` rejected or ignored? Settled by infraweave's implementation (`internal/runs/internal/core/runtimeconfig/file.go`, `internal/runs/assembly/runtimeconfig.go`, `docs/research/decisions/0022-api-errors-and-update-semantics.md`), as infraweave's rule with Spacelift parity unverified: Unknown keys in `.infraweave/config.yml` produce warnings (notices in the run log and `Run.runtimeConfig`) and do not fail the run. Setting `runs.runtime_config.unknown_keys: reject` makes them fatal. Known keys are typed strictly",
+      "question": "Are unknown keys in `.spacelift/config.yml` rejected or ignored? Settled by infraweave's implementation (`internal/runs/core/runtimeconfig/file.go`, `internal/runs/domain_runtime_settings.go`, `docs/research/decisions/0022-api-errors-and-update-semantics.md`), as infraweave's rule with Spacelift parity unverified: Unknown keys in `.infraweave/config.yml` produce warnings (notices in the run log and `Run.runtimeConfig`) and do not fail the run. Setting `runs.runtime_config.unknown_keys: reject` makes them fatal. Known keys are typed strictly",
       "howToCapture": "A run with an unknown key",
       "blocks": "PD-09",
       "reports": [
@@ -602,7 +602,7 @@
       "id": "C31",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Which commands does OpenTofu `concise` affect: plan, apply and destroy (docs) or plan, apply and refresh (schema)? Settled by infraweave's implementation: the built-in workflow passes `-concise` to plan on OpenTofu 1.7 or later and to apply and destroy on 1.10 or later, as the `concisePlan` and `conciseApply` template parameters, and never to refresh; a stack's write refuses `concise` with a constraint that admits a release below 1.7.0 (`internal/iac/workflow/workflow.go`, `internal/runs/internal/core/handover/handover.go`, `internal/iac/opentofu/opentofu.go`); parity with Spacelift is unverified",
+      "question": "Which commands does OpenTofu `concise` affect: plan, apply and destroy (docs) or plan, apply and refresh (schema)? Settled by infraweave's implementation: the built-in workflow passes `-concise` to plan on OpenTofu 1.7 or later and to apply and destroy on 1.10 or later, as the `concisePlan` and `conciseApply` template parameters, and never to refresh; a stack's write refuses `concise` with a constraint that admits a release below 1.7.0 (`internal/iac/workflow/workflow.go`, `internal/runs/core/handover/handover.go`, `internal/iac/opentofu/opentofu.go`); parity with Spacelift is unverified",
       "howToCapture": "Run with `concise` on and read the logged commands",
       "blocks": "runner flags",
       "reports": [
@@ -663,7 +663,7 @@
       "id": "C36",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Which state does `runKill` leave a run in, and what does the optional `state` argument of `runStop` and `runKill` do? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/runs/internal/core/control/control.go`), as infraweave's rule with Spacelift parity unverified: A kill ends the run FAILED with the note `killed`, and a stop ends it STOPPED. The optional `state` argument is the state the caller saw: if the run has left it, the call answers 409 invalid-state naming the current state",
+      "question": "Which state does `runKill` leave a run in, and what does the optional `state` argument of `runStop` and `runKill` do? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/runs/core/control/control.go`), as infraweave's rule with Spacelift parity unverified: A kill ends the run FAILED with the note `killed`, and a stop ends it STOPPED. The optional `state` argument is the state the caller saw: if the run has left it, the call answers 409 invalid-state naming the current state",
       "howToCapture": "Kill a run and read its `history`; call both with a stale `state`",
       "blocks": "terminal states for forced stops",
       "reports": [
@@ -792,7 +792,7 @@
       "id": "C46",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Still blocked after the 2026-11-19 real-webhook attempt in test/fixtures/captures/policy-ignored-history-cleanup: V5_FREE refuses ignored-trigger history with Your billing tier does not support listing ignored runs. Custom-ignore and default-policy pushes were delivered, but none of CUSTOM_POLICY, CUSTOM_POLICY_NO_TRIGGER or DISABLED_BY_LABEL was observed. An entitled account is required to settle the label and reason split. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's implementation (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/vcs/internal/core/ignored/ignored.go`, `internal/vcs/internal/core/push/policy_evaluation.go`), as infraweave's rule with Spacelift parity unverified: infraweave uses maintainer-approved inference (it does not block implementation): CUSTOM_POLICY for an explicit custom ignore; CUSTOM_POLICY_NO_TRIGGER when the custom result schedules no run; DISABLED_BY_LABEL when no custom policy is attached and `feature:disable_default_push_policy` disables the default. Upstream parity is still unobserved",
+      "question": "Still blocked after the 2026-11-19 real-webhook attempt in test/fixtures/captures/policy-ignored-history-cleanup: V5_FREE refuses ignored-trigger history with Your billing tier does not support listing ignored runs. Custom-ignore and default-policy pushes were delivered, but none of CUSTOM_POLICY, CUSTOM_POLICY_NO_TRIGGER or DISABLED_BY_LABEL was observed. An entitled account is required to settle the label and reason split. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's implementation (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/vcs/core/ignored/ignored.go`, `internal/vcs/core/push/policy_evaluation.go`), as infraweave's rule with Spacelift parity unverified: infraweave uses maintainer-approved inference (it does not block implementation): CUSTOM_POLICY for an explicit custom ignore; CUSTOM_POLICY_NO_TRIGGER when the custom result schedules no run; DISABLED_BY_LABEL when no custom policy is attached and `feature:disable_default_push_policy` disables the default. Upstream parity is still unobserved",
       "howToCapture": "Repeat the real webhook cases on an account entitled to ignored-trigger history and workflow push policy execution; capture each reason and the disabling label without guessing",
       "blocks": "No current implementation gate after maintainer-approved inference on 2026-11-19; retain for future upstream parity verification under ADR 0009",
       "reports": [
@@ -817,7 +817,7 @@
       "id": "C48",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Still blocked: test/fixtures/captures/policy-free-tier-management records V5_FREE without WORKFLOW_POLICIES, creation of eight non-login/access types, stack attachment differences, actual PLAN/APPROVAL/INITIALIZATION evaluation and a custom-ignore push that still creates a run. Creation/attachment does not settle execution entitlement; an entitled-account comparison is missing. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's implementation (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/features/catalogue.gen.go`), as infraweave's rule with Spacelift parity unverified: By approved inference, WORKFLOW_POLICIES gates evaluation of GIT_PUSH and TRIGGER only; PLAN, APPROVAL and INITIALIZATION evaluate on free tier. There is no blanket refusal at policy creation or attachment. The entitled-account comparison is still unobserved but no longer blocks",
+      "question": "Still blocked: test/fixtures/captures/policy-free-tier-management records V5_FREE without WORKFLOW_POLICIES, creation of eight non-login/access types, stack attachment differences, actual PLAN/APPROVAL/INITIALIZATION evaluation and a custom-ignore push that still creates a run. Creation/attachment does not settle execution entitlement; an entitled-account comparison is missing. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's implementation (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/features/core/catalogue/catalogue.gen.go`), as infraweave's rule with Spacelift parity unverified: By approved inference, WORKFLOW_POLICIES gates evaluation of GIT_PUSH and TRIGGER only; PLAN, APPROVAL and INITIALIZATION evaluate on free tier. There is no blanket refusal at policy creation or attachment. The entitled-account comparison is still unobserved but no longer blocks",
       "howToCapture": "Pricing page; compare `tierFeatures` across plans",
       "blocks": "No current implementation gate after maintainer-approved inference on 2026-11-19; retain for future upstream parity verification under ADR 0009",
       "reports": [
@@ -857,7 +857,7 @@
       "id": "C51",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Partial 2026-11-19 capture in test/fixtures/captures/policy-current-owner-reset: a newly API-created policy with a slug-shaped public ID successfully resets its own flag. No policy lacking the internal PolicyULID or with a ULID-shaped public ID was available; acquisition/migration and legacy eligibility remain open. Public ID shape must not be used as the eligibility rule. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's design (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/policies/internal/inputs/models.go`), as infraweave's rule with Spacelift parity unverified: Every newly created infraweave policy has a stable owner ID and can reset its own flags. Public ID shape is not used for eligibility. Acquiring or migrating legacy upstream IDs is not implemented. Approved inference; upstream evidence still open",
+      "question": "Partial 2026-11-19 capture in test/fixtures/captures/policy-current-owner-reset: a newly API-created policy with a slug-shaped public ID successfully resets its own flag. No policy lacking the internal PolicyULID or with a ULID-shaped public ID was available; acquisition/migration and legacy eligibility remain open. Public ID shape must not be used as the eligibility rule. Maintainer decision 2026-11-19: use clearly labelled inference for implementation (ADR 0009), so the missing comparison is no longer an implementation blocker. It remains an open evidence question, not a resolved capture. Settled by infraweave's design (`docs/research/decisions/0009-policy-engine-opa.md`, `internal/policies/core/inputs/models.go`), as infraweave's rule with Spacelift parity unverified: Every newly created infraweave policy has a stable owner ID and can reset its own flags. Public ID shape is not used for eligibility. Acquiring or migrating legacy upstream IDs is not implemented. Approved inference; upstream evidence still open",
       "howToCapture": "Use an authorized legacy policy lacking the internal PolicyULID and compare actual flag reset behavior with the captured new slug-ID policy; do not infer eligibility from ID syntax",
       "blocks": "No current implementation gate after maintainer-approved inference on 2026-11-19; retain for future upstream parity verification under ADR 0009",
       "reports": [
@@ -944,7 +944,7 @@
       "id": "C58",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "What are the platform default preparing timeout and the default of `SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT`? Settled by infraweave's implementation (`internal/workers/internal/core/pool/pool.go`, `internal/workers/internal/core/worker/reap.go`, `internal/workers/assembly/assembly.go`, `internal/platform/gen/api/server.gen.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: infraweave sets its own platform default preparing timeout of 15 minutes. It applies to pools without an override and to the public pool, and is configurable as run.preparing_timeout_default. The API description tells operators to raise the launcher's workspace-init timeout to match. No default for Spacelift's SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT is recorded",
+      "question": "What are the platform default preparing timeout and the default of `SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT`? Settled by infraweave's implementation (`internal/workers/core/pool/pool.go`, `internal/workers/core/worker/reap.go`, `internal/workers/domain.go`, `internal/platform/gen/api/server.gen.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: infraweave sets its own platform default preparing timeout of 15 minutes. It applies to pools without an override and to the public pool, and is configurable as run.preparing_timeout_default. The API description tells operators to raise the launcher's workspace-init timeout to match. No default for Spacelift's SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT is recorded",
       "howToCapture": "Read `preparingTimeoutSeconds` on a pool with no override; ask Spacelift",
       "blocks": "defaults bounding `PREPARING`",
       "reports": [
@@ -956,7 +956,7 @@
       "id": "C59",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "Which fields does the worker pool token's JSON hold besides `broker.endpoint`? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/workers/internal/core/credential/credential.go`), as infraweave's rule with Spacelift parity unverified: infraweave's pool token is its own base64 JSON {version, endpoint, pool, certificate}, signed from a P-256 CSR. The launcher learns only these fields, so Spacelift's token contents no longer matter",
+      "question": "Which fields does the worker pool token's JSON hold besides `broker.endpoint`? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/workers/core/credential/credential.go`), as infraweave's rule with Spacelift parity unverified: infraweave's pool token is its own base64 JSON {version, endpoint, pool, certificate}, signed from a P-256 CSR. The launcher learns only these fields, so Spacelift's token contents no longer matter",
       "howToCapture": "Decode the token of a test pool",
       "blocks": "what a launcher learns from its credential",
       "reports": [
@@ -968,7 +968,7 @@
       "id": "C60",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "How does the API encode \"drift detection disabled\" for a pool: `driftDetectionRunLimit: 0` or something else? Settled by infraweave's implementation (`internal/workers/internal/core/pool/pool.go`, `internal/runs/internal/core/schedule/claim.go`), as infraweave's rule with Spacelift parity unverified: driftDetectionRunLimit is a nullable integer. Null or a negative value means unlimited. 0 lets no drift run be claimed, because the claim needs Drifting < limit. So 0 is how infraweave encodes 'disabled'",
+      "question": "How does the API encode \"drift detection disabled\" for a pool: `driftDetectionRunLimit: 0` or something else? Settled by infraweave's implementation (`internal/workers/core/pool/pool.go`, `internal/runs/core/schedule/claim.go`), as infraweave's rule with Spacelift parity unverified: driftDetectionRunLimit is a nullable integer. Null or a negative value means unlimited. 0 lets no drift run be claimed, because the claim needs Drifting < limit. So 0 is how infraweave encodes 'disabled'",
       "howToCapture": "Toggle the setting in the UI and read the field back. Partial 2026-12-01 capture in test/fixtures/captures/worker-pool-drift-run-limit: the console sends 0 for disabled and -1 with the limit switch off; creating a pool needs a real CSR and issues a pool credential, so the stored value was not read back",
       "blocks": "one REST encoding for the setting",
       "reports": [
@@ -981,7 +981,7 @@
       "id": "C61",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "Which `WorkerStatus` does a worker report while both drained and busy? Settled by infraweave's implementation (`internal/workers/internal/adapters/pg/workers.go`, `internal/workers/internal/core/worker/worker.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Status precedence is OFFLINE, then DRAINED, then BUSY, then IDLE. A worker that is both drained and busy reports DRAINED, and busy and drained remain separate fields",
+      "question": "Which `WorkerStatus` does a worker report while both drained and busy? Settled by infraweave's implementation (`internal/workers/adapters/postgres/workers.go`, `internal/workers/core/worker/worker.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Status precedence is OFFLINE, then DRAINED, then BUSY, then IDLE. A worker that is both drained and busy reports DRAINED, and busy and drained remain separate fields",
       "howToCapture": "Drain a busy worker and read `status`",
       "blocks": "status precedence",
       "reports": [
@@ -993,7 +993,7 @@
       "id": "C62",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "Does `workerPoolCycle` wait for busy workers to finish? Settled by infraweave's implementation (`internal/workers/internal/core/worker/poll.go`, `internal/workers/internal/core/worker/manage.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: workerPoolCycle sends a cycle signal on each worker's next poll. An idle launcher exits at once; a busy one exits after its run ends",
+      "question": "Does `workerPoolCycle` wait for busy workers to finish? Settled by infraweave's implementation (`internal/workers/core/worker/poll.go`, `internal/workers/core/worker/manage.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: workerPoolCycle sends a cycle signal on each worker's next poll. An idle launcher exits at once; a busy one exits after its run ends",
       "howToCapture": "Cycle a pool during a long run",
       "blocks": "recycle safety",
       "reports": [
@@ -1005,7 +1005,7 @@
       "id": "C63",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "Does a drained busy worker finish its current run before going idle? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/workers/internal/core/worker/poll.go`), as infraweave's rule with Spacelift parity unverified: A drained worker gets no new assignment and finishes its current run",
+      "question": "Does a drained busy worker finish its current run before going idle? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/workers/core/worker/poll.go`), as infraweave's rule with Spacelift parity unverified: A drained worker gets no new assignment and finishes its current run",
       "howToCapture": "Drain a busy worker and watch the run",
       "blocks": "scale-in safety",
       "reports": [
@@ -1199,7 +1199,7 @@
       "id": "C79",
       "kind": "capture",
       "area": "VCS integrations (report 11)",
-      "question": "Do the GitHub check's Preview and Deploy buttons rely on `check_run` `requested_action` events? Settled by infraweave's implementation (`internal/vcs/internal/adapters/github/webhooks.go`, `docs/research/decisions/0012-vcs-integration-model.md`, `test/acceptance/features/vcs/feedback.feature`), as infraweave's rule with Spacelift parity unverified: Preview and Deploy are check_run requested_action events. infraweave handles them by creating fresh PROPOSED or TRACKED runs, gated on run promotion",
+      "question": "Do the GitHub check's Preview and Deploy buttons rely on `check_run` `requested_action` events? Settled by infraweave's implementation (`internal/vcs/adapters/github/webhooks.go`, `docs/research/decisions/0012-vcs-integration-model.md`, `test/acceptance/features/vcs/feedback.feature`), as infraweave's rule with Spacelift parity unverified: Preview and Deploy are check_run requested_action events. infraweave handles them by creating fresh PROPOSED or TRACKED runs, gated on run promotion",
       "howToCapture": "Capture GitHub App webhook deliveries while pressing them",
       "blocks": "A person-pressed Preview/Deploy capture awaits recording; P12b fake scenarios assert requested_action and githubActionDeploy gating",
       "reports": [
@@ -1211,7 +1211,7 @@
       "id": "C80",
       "kind": "capture",
       "area": "VCS integrations (report 11)",
-      "question": "How does Spacelift verify each provider's webhook deliveries (signature header, GitLab token)? Settled by infraweave's implementation (`internal/vcs/internal/adapters/github/verify.go`, `internal/vcs/internal/adapters/gitlab/verify.go`, `internal/vcs/internal/adapters/bitbucketcloud/verify.go`, `internal/vcs/internal/core/intake/intake.go`, `test/acceptance/features/vcs/webhooks.feature`), as infraweave's rule with Spacelift parity unverified: Each provider is verified its own way: GitHub by X-Hub-Signature-256, GitLab by X-Gitlab-Token, and Bitbucket Cloud and Data Center by X-Hub-Signature. A wrong signature answers 401 and nothing is stored, and replay with a rotated-out secret is refused",
+      "question": "How does Spacelift verify each provider's webhook deliveries (signature header, GitLab token)? Settled by infraweave's implementation (`internal/vcs/adapters/github/verify.go`, `internal/vcs/adapters/gitlab/verify.go`, `internal/vcs/adapters/bitbucketcloud/verify.go`, `internal/vcs/core/intake/intake.go`, `test/acceptance/features/vcs/webhooks.feature`), as infraweave's rule with Spacelift parity unverified: Each provider is verified its own way: GitHub by X-Hub-Signature-256, GitLab by X-Gitlab-Token, and Bitbucket Cloud and Data Center by X-Hub-Signature. A wrong signature answers 401 and nothing is stored, and replay with a rotated-out secret is refused",
       "howToCapture": "Replay a delivery with a wrong signature against a trial account",
       "blocks": "Wrong-signature capture awaits upstream verification; P12b asserts each recorded scheme and refuses invalid or expired previous secrets",
       "reports": [
@@ -1223,7 +1223,7 @@
       "id": "C81",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "Which external ID suffix (`read` or `write`) do tasks, destroy runs and module test runs use? Settled by infraweave's implementation (`internal/cloud/internal/core/formats.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: The `read` suffix covers planning phases and proposed runs. `write` covers applying, tasks, destroy runs and module test runs. 0006 still lists this as unverified pending C81",
+      "question": "Which external ID suffix (`read` or `write`) do tasks, destroy runs and module test runs use? Settled by infraweave's implementation (`internal/cloud/core/formats.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: The `read` suffix covers planning phases and proposed runs. `write` covers applying, tasks, destroy runs and module test runs. 0006 still lists this as unverified pending C81",
       "howToCapture": "Trigger each type against a role with CloudTrail logging",
       "blocks": "PD-07; customer trust policies",
       "reports": [
@@ -1235,7 +1235,7 @@
       "id": "C82",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "What duration does `awsIntegrationCreate` apply when `durationSeconds` is omitted: the docs' one hour, or something else? (The provider always sends 900). Settled by infraweave's implementation (`internal/cloud/internal/core/model.go`, `internal/cloud/internal/core/service.go`), as infraweave's rule with Spacelift parity unverified: An omitted duration defaults to 3600 seconds. The server may assume for 900 to 3600s, a private worker for up to 43200s",
+      "question": "What duration does `awsIntegrationCreate` apply when `durationSeconds` is omitted: the docs' one hour, or something else? (The provider always sends 900). Settled by infraweave's implementation (`internal/cloud/core/model.go`, `internal/cloud/core/service.go`), as infraweave's rule with Spacelift parity unverified: An omitted duration defaults to 3600 seconds. The server may assume for 900 to 3600s, a private worker for up to 43200s",
       "howToCapture": "Create through the API without the argument and read it back",
       "blocks": "default session length",
       "reports": [
@@ -1247,7 +1247,7 @@
       "id": "C83",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "What is the exact AWS `RoleSessionName` on shared workers: the run ID alone, or `$runID@$stackID@$accountName` cut to 64 characters, and what replaces the stack ID for a module? Settled by infraweave's implementation (`internal/cloud/internal/core/formats.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: `RoleSessionName` is `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters, with the module slug in place of the stack's. 0006 marks it unverified until C83",
+      "question": "What is the exact AWS `RoleSessionName` on shared workers: the run ID alone, or `$runID@$stackID@$accountName` cut to 64 characters, and what replaces the stack ID for a module? Settled by infraweave's implementation (`internal/cloud/core/formats.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: `RoleSessionName` is `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters, with the module slug in place of the stack's. 0006 marks it unverified until C83",
       "howToCapture": "Assume a role from a test stack and a test module; read CloudTrail",
       "blocks": "PD-07; CloudTrail and SCP matching",
       "reports": [
@@ -1259,7 +1259,7 @@
       "id": "C84",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "Which `RoleSessionName` and session tags does a private worker use when it assumes the role itself? Settled by infraweave's implementation (`internal/cloud/internal/core/credentials.go`, `internal/agent/cloudauth/cloudauth.go`), as infraweave's rule with Spacelift parity unverified: A private worker receives the same assumption the server would build: the run's session name and, when the integration tags its sessions, the run, stack and space tags. Its external ID is the custom one if set, otherwise the generated one",
+      "question": "Which `RoleSessionName` and session tags does a private worker use when it assumes the role itself? Settled by infraweave's implementation (`internal/cloud/core/credentials.go`, `internal/agent/cloudauth/cloudauth.go`), as infraweave's rule with Spacelift parity unverified: A private worker receives the same assumption the server would build: the run's session name and, when the integration tags its sessions, the run, stack and space tags. Its external ID is the custom one if set, otherwise the generated one",
       "howToCapture": "Inspect CloudTrail for a worker-mode run",
       "blocks": "audit parity for worker-side assumption",
       "reports": [
@@ -1283,7 +1283,7 @@
       "id": "C86",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "Are the native AWS integration's session tags transitive? Settled by infraweave's implementation (`internal/cloud/internal/core/credentials.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: The native integration's session tags (run, stack, space) are not transitive. Only the OIDC token's tag claim makes spaceId and callerId transitive",
+      "question": "Are the native AWS integration's session tags transitive? Settled by infraweave's implementation (`internal/cloud/core/credentials.go`, `docs/research/decisions/0006-authentication-and-tokens.md`), as infraweave's rule with Spacelift parity unverified: The native integration's session tags (run, stack, space) are not transitive. Only the OIDC token's tag claim makes spaceId and callerId transitive",
       "howToCapture": "Chain roles from a tagged session and inspect the tags",
       "blocks": "role-chaining audit",
       "reports": [
@@ -1295,7 +1295,7 @@
       "id": "C87",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "Which space does `awsIntegrationCreate` or `azureIntegrationCreate` use when `space` is omitted? Settled by infraweave's implementation (`internal/cloud/internal/core/model.go`, `internal/cloud/internal/core/azure.go`, `internal/cloud/internal/core/service.go`), as infraweave's rule with Spacelift parity unverified: An omitted `space` puts both AWS and Azure integrations in the account's top space",
+      "question": "Which space does `awsIntegrationCreate` or `azureIntegrationCreate` use when `space` is omitted? Settled by infraweave's implementation (`internal/cloud/core/model.go`, `internal/cloud/core/azure.go`, `internal/cloud/core/service.go`), as infraweave's rule with Spacelift parity unverified: An omitted `space` puts both AWS and Azure integrations in the account's top space",
       "howToCapture": "Create without `space` and read it back",
       "blocks": "the create endpoint's default",
       "reports": [
@@ -1307,7 +1307,7 @@
       "id": "C88",
       "kind": "capture",
       "area": "Cloud integrations and OIDC (report 12)",
-      "question": "Which credentials does a phase receive when a stack has only a read or only a write attachment? Settled by infraweave's implementation (`internal/cloud/internal/core/credentials.go`), as infraweave's rule with Spacelift parity unverified: A phase uses the attachment that serves its side, read or write. If no attachment serves that side, the phase gets no AWS credentials, only any Azure variables",
+      "question": "Which credentials does a phase receive when a stack has only a read or only a write attachment? Settled by infraweave's implementation (`internal/cloud/core/credentials.go`), as infraweave's rule with Spacelift parity unverified: A phase uses the attachment that serves its side, read or write. If no attachment serves that side, the phase gets no AWS credentials, only any Azure variables",
       "howToCapture": "Attach read-only and run a tracked apply",
       "blocks": "runtime semantics of attachments",
       "reports": [
@@ -1439,7 +1439,7 @@
       "id": "C99",
       "kind": "capture",
       "area": "Configuration and state (reports 13 and 16)",
-      "question": "What priority does an auto-attached context attachment report, and does `autoattach:*` reach child spaces whatever their inheritance setting? The console gives an auto-attached context no priority field (report 32); the API's value remains unread. Answer for which of two auto-attached contexts wins a variable: the one whose name sorts last, as the console's Z→A label shows (maintainer, 2026-11-17). Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/configuration/internal/core/autoattach.go`, `internal/configuration/internal/core/guards.go`), as infraweave's rule with Spacelift parity unverified: Auto-attached contexts rank after directly attached ones, by name Z to A and then by slug. An `autoattach:` label reaches only spaces whose chain inherits at every step. The exact priority value the API reports for an auto-attachment comes from the stored attachment row",
+      "question": "What priority does an auto-attached context attachment report, and does `autoattach:*` reach child spaces whatever their inheritance setting? The console gives an auto-attached context no priority field (report 32); the API's value remains unread. Answer for which of two auto-attached contexts wins a variable: the one whose name sorts last, as the console's Z→A label shows (maintainer, 2026-11-17). Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`, `internal/configuration/core/autoattach.go`, `internal/configuration/core/guards.go`), as infraweave's rule with Spacelift parity unverified: Auto-attached contexts rank after directly attached ones, by name Z to A and then by slug. An `autoattach:` label reaches only spaces whose chain inherits at every step. The exact priority value the API reports for an auto-attachment comes from the stored attachment row",
       "howToCapture": "Query `attachedContexts`; test with an inheritance-off child space",
       "blocks": "the attachment resource and auto-attach resolution",
       "reports": [
@@ -1759,7 +1759,7 @@
       "id": "C125",
       "kind": "capture",
       "area": "Spaces, RBAC and identity (report 14)",
-      "question": "Is the docs' `EXPIRED` user status derived from invitation age, since `UserStatus` has no such value? Settled by infraweave's implementation (`internal/access/internal/core/user/user.go`, `api/api.openapi.yaml`), as infraweave's rule with Spacelift parity unverified: EXPIRED is a managed-user state derived from invitation age: the invitation expires once InvitationTTL has passed since it was last sent. The served UserStatus enum keeps Spacelift's values",
+      "question": "Is the docs' `EXPIRED` user status derived from invitation age, since `UserStatus` has no such value? Settled by infraweave's implementation (`internal/access/core/user/user.go`, `api/api.openapi.yaml`), as infraweave's rule with Spacelift parity unverified: EXPIRED is a managed-user state derived from invitation age: the invitation expires once InvitationTTL has passed since it was last sent. The served UserStatus enum keeps Spacelift's values",
       "howToCapture": "Read `managedUsers` for a stale invitation",
       "blocks": "the user status model",
       "reports": [
@@ -2214,7 +2214,7 @@
       "id": "C163",
       "kind": "capture",
       "area": "Scheduling, drift and dependencies (report 18)",
-      "question": "Which stack states does `ignoreState` admit: every state (schema) or any final state (provider)? Settled by infraweave's implementation (`internal/schedules/internal/core/detection_fire.go`), as infraweave's rule with Spacelift parity unverified: ignoreState admits every stack state, as the schema says. Without it, drift detection fires on a FINISHED stack alone",
+      "question": "Which stack states does `ignoreState` admit: every state (schema) or any final state (provider)? Settled by infraweave's implementation (`internal/schedules/core/detection_fire.go`), as infraweave's rule with Spacelift parity unverified: ignoreState admits every stack state, as the schema says. Without it, drift detection fires on a FINISHED stack alone",
       "howToCapture": "Enable it on a stack left `UNCONFIRMED` and watch for detection runs. Partial 2026-12-01 capture in test/fixtures/captures/stack-drift-ignore-state: on a V5_FREE account with public workers only, ignoreState is accepted on an UNCONFIRMED stack but no detection run is created and nextSchedule moves three hours on; a private worker pool is needed",
       "blocks": "when drift detection fires",
       "reports": [
@@ -2796,7 +2796,7 @@
       "id": "C204",
       "kind": "capture",
       "area": "Resources, scans and search (report 21)",
-      "question": "Is the space tree the hierarchy behind `HIERARCHY` suggestion fields, and are there others? Settled by infraweave's implementation (`internal/stacks/internal/core/stacks.go`, `internal/access/internal/core/space/space.go`, `internal/policies/internal/core/search.go`, `internal/platform/sql/search/search.go`), as infraweave's rule with Spacelift parity unverified: In infraweave the space tree is the only HIERARCHY field: every implemented search declares 'space' as its only hierarchy field",
+      "question": "Is the space tree the hierarchy behind `HIERARCHY` suggestion fields, and are there others? Settled by infraweave's implementation (`internal/stacks/core/stacks.go`, `internal/access/core/space/space.go`, `internal/policies/core/search.go`, `internal/platform/sql/search/search.go`), as infraweave's rule with Spacelift parity unverified: In infraweave the space tree is the only HIERARCHY field: every implemented search declares 'space' as its only hierarchy field",
       "howToCapture": "Read `searchStacksSuggestions`",
       "blocks": "hierarchy constraint semantics",
       "reports": [
@@ -2841,7 +2841,7 @@
       "id": "C208",
       "kind": "capture",
       "area": "Resources, scans and search (report 21)",
-      "question": "Does the stacks bulk Trigger action call `runTrigger` per stack or `runTriggerBatch`? Settled by infraweave's implementation (`internal/runs/internal/adapters/http/http.go`, `internal/runs/internal/core/trigger/batch.go`), as infraweave's rule with Spacelift parity unverified: infraweave already serves a batch trigger route, runTriggerBatch, with a bounded batch size. Whichever call the console makes, the route exists",
+      "question": "Does the stacks bulk Trigger action call `runTrigger` per stack or `runTriggerBatch`? Settled by infraweave's implementation (`internal/runs/adapters/http/http.go`, `internal/runs/core/trigger/batch.go`), as infraweave's rule with Spacelift parity unverified: infraweave already serves a batch trigger route, runTriggerBatch, with a bounded batch size. Whichever call the console makes, the route exists",
       "howToCapture": "Watch the calls during a bulk trigger",
       "blocks": "whether a batch trigger route is needed",
       "reports": [
@@ -3370,7 +3370,7 @@
       "id": "C251",
       "kind": "capture",
       "area": "Self-hosted (report 24)",
-      "question": "Does self-hosted Spacelift send email at all? No SMTP setting exists in the docs or modules. Settled by infraweave's implementation (`internal/access/internal/core/user/doc.go`, `test/acceptance/features/organization/managed_users.feature`, `docs/implementation/plan.md`), as infraweave's rule with Spacelift parity unverified: infraweave records managed-user invitations without sending e-mail, and no e-mail notification channel exists",
+      "question": "Does self-hosted Spacelift send email at all? No SMTP setting exists in the docs or modules. Settled by infraweave's implementation (`internal/access/core/user/doc.go`, `test/acceptance/features/organization/managed_users.feature`, `docs/implementation/plan.md`), as infraweave's rule with Spacelift parity unverified: infraweave records managed-user invitations without sending e-mail, and no e-mail notification channel exists",
       "howToCapture": "Ask Spacelift",
       "blocks": "notification channels on self-hosted",
       "reports": [
@@ -3569,7 +3569,7 @@
       "id": "C267",
       "kind": "capture",
       "area": "Data model (report 28)",
-      "question": "Which worker processed a run, and where does Spacelift record it? No schema field names the worker of a run. Settled by infraweave's implementation (`internal/runs/internal/adapters/pg/migrations/00001_runs.sql`), as infraweave's rule with Spacelift parity unverified: infraweave records the worker that last claimed a run in `runs.worker_id`, which is indexed by worker and state for audit and drain",
+      "question": "Which worker processed a run, and where does Spacelift record it? No schema field names the worker of a run. Settled by infraweave's implementation (`internal/runs/adapters/postgres/migrations/00001_runs.sql`), as infraweave's rule with Spacelift parity unverified: infraweave records the worker that last claimed a run in `runs.worker_id`, which is indexed by worker and state for audit and drain",
       "howToCapture": "Read run logs or the worker protocol messages on a private worker",
       "blocks": "storing the run-to-worker link for audit and drain",
       "reports": [
@@ -4025,7 +4025,7 @@
       "id": "C280",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only? Settled by infraweave's implementation (`internal/runs/internal/core/usage`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: both cover the 30 UTC days before today and count private workers only. Observed on a Free account on 2027-01-01: `runMinutesUsage` refuses a window that is not at midnight UTC or is longer than 62 days and moves a later `endTime` back to the start of today; `usage` answers null prices and billing period and an upcoming invoice of 0, and its `usedMinutes` was 319 where the `runMinutesUsage` totals of the same 30 days were 50.6, so the two are not the same quantity there; `billableLimit` is refused with \"billable usage is not enabled for this account\". The worker figures need a private worker, which the plan has none of",
+      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only? Settled by infraweave's implementation (`internal/runs/core/usage`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: both cover the 30 UTC days before today and count private workers only. Observed on a Free account on 2027-01-01: `runMinutesUsage` refuses a window that is not at midnight UTC or is longer than 62 days and moves a later `endTime` back to the start of today; `usage` answers null prices and billing period and an upcoming invoice of 0, and its `usedMinutes` was 319 where the `runMinutesUsage` totals of the same 30 days were 50.6, so the two are not the same quantity there; `billableLimit` is refused with \"billable usage is not enabled for this account\". The worker figures need a private worker, which the plan has none of",
       "howToCapture": "Export both usage CSVs from the console and from `usage`, and compare their date ranges and rows",
       "blocks": "P18b's usage window and worker aspect",
       "reports": [

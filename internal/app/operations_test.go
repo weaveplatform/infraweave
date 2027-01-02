@@ -19,8 +19,8 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	"github.com/weaveplatform/infraweave/internal/features"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
@@ -28,11 +28,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
 )
 
 var param = regexp.MustCompile(`\{[^}]+\}`)
@@ -103,7 +103,7 @@ func TestUnitAPIOperations(t *testing.T) {
 		"HEAD /.well-known/openid-configuration":      {Public: true, Cost: ratelimit.Standard},
 		"GET /.well-known/jwks":                       {Public: true, Cost: ratelimit.Standard},
 		"HEAD /.well-known/jwks":                      {Public: true, Cost: ratelimit.Standard},
-		"GET " + policiesassembly.ContractPattern:     {Cost: ratelimit.Standard, Gate: gate("policies")},
+		"GET " + policiesdomain.ContractPattern:       {Cost: ratelimit.Standard, Gate: gate("policies")},
 		"POST /oauth/register":                        {Cost: ratelimit.Expensive, Public: true},
 		"GET /oauth/authorize":                        {Public: true},
 		"POST /oauth/token":                           {Public: true},
@@ -112,7 +112,7 @@ func TestUnitAPIOperations(t *testing.T) {
 		"POST /terraform/token":                       {Public: true},
 		"GET /blobs/{token}":                          {Public: true},
 		"PUT /blobs/{token}":                          {Public: true, OwnBodyBound: true},
-		"POST " + vcsassembly.WebhookPattern:          {Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Expensive},
+		"POST " + vcsdomain.WebhookPattern:            {Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Expensive},
 		"LOCK /state/v1/stacks/{stack}":               {State: true, OwnBodyBound: true},
 		"GET /state/v1/download/{token}":              {Public: true},
 		"PUT /state/v1/uploads/{token}":               {Public: true, OwnBodyBound: true},
@@ -134,9 +134,9 @@ func TestUnitAPIOperations(t *testing.T) {
 	// body bounds; the state URLs' routes are public.
 	// ref: decision 0003 § "API surfaces"
 	inbound := map[string]bool{
-		http.MethodPost + " " + vcsassembly.WebhookPattern:         true,
-		http.MethodPost + " " + eventsassembly.SlackInboundPattern: true,
-		http.MethodPost + " " + eventsassembly.TeamsInboundPattern: true,
+		http.MethodPost + " " + vcsdomain.WebhookPattern:         true,
+		http.MethodPost + " " + eventsdomain.SlackInboundPattern: true,
+		http.MethodPost + " " + eventsdomain.TeamsInboundPattern: true,
 	}
 	signedState := map[string]bool{
 		http.MethodGet + " " + stateapi.DownloadPattern: true,
@@ -156,7 +156,7 @@ func TestUnitAPIOperations(t *testing.T) {
 	// The documentation upload alone has a bound of its own in place of
 	// server.max_body_bytes: 10 MiB in base64 and 4 KiB for the JSON around it.
 	upload := http.MethodPost + " " + BaseURL + "/terraform-provider-versions/{terraformProviderVersionId}/upload-docs"
-	bounded := withDocsBody(ops, (*registryassembly.Domain)(nil).MaxDocsBody())
+	bounded := withDocsBody(ops, (*registrydomain.Domain)(nil).MaxDocsBody())
 	for key, op := range bounded {
 		want := int64(0)
 		if key == upload {
@@ -178,14 +178,14 @@ func TestUnitAPIOperations(t *testing.T) {
 		}
 	}
 	// Every API operation names its action and subject; nothing else does.
-	if required := ops["GET "+policiesassembly.ContractPattern].Required; required == nil || required.Action != accessapi.ActionAuthenticated ||
+	if required := ops["GET "+policiesdomain.ContractPattern].Required; required == nil || required.Action != accessapi.ActionAuthenticated ||
 		required.Subject.Kind != accessapi.SubjectAccount {
 		t.Errorf("policy contract requires %+v", required)
 	}
-	if r := ops["GET "+eventsassembly.SlackCallbackPattern].Required; r == nil || r.Action != accessapi.ActionAccountAdmin || r.Subject.Kind != accessapi.SubjectAccount {
+	if r := ops["GET "+eventsdomain.SlackCallbackPattern].Required; r == nil || r.Action != accessapi.ActionAccountAdmin || r.Subject.Kind != accessapi.SubjectAccount {
 		t.Errorf("the page Slack sends an admin back to requires %+v", r)
 	}
-	if op := ops["GET "+runsassembly.UsageExportPattern]; op.Gate.Feature != "usage" || op.Required == nil ||
+	if op := ops["GET "+runsdomain.UsageExportPattern]; op.Gate.Feature != "usage" || op.Required == nil ||
 		op.Required.Action != accessapi.ActionAccountAdmin {
 		t.Errorf("the usage export has the gate %+v and requires %+v", op.Gate, op.Required)
 	}
@@ -200,19 +200,18 @@ func TestUnitAPIOperations(t *testing.T) {
 		t.Fatalf("ignored-trigger search controls: %+v", r)
 	}
 	for key, op := range ops {
-		if api := strings.Contains(key, " "+BaseURL+"/") || key == "GET "+policiesassembly.ContractPattern ||
-			key == "GET "+eventsassembly.SlackCallbackPattern || key == "GET "+runsassembly.UsageExportPattern; api != (op.Required != nil) {
+		if api := strings.Contains(key, " "+BaseURL+"/") || key == "GET "+policiesdomain.ContractPattern ||
+			key == "GET "+eventsdomain.SlackCallbackPattern || key == "GET "+runsdomain.UsageExportPattern; api != (op.Required != nil) {
 			t.Errorf("%s requires %+v", key, op.Required)
 		}
 	}
 	for key, op := range ops {
-		f, known := features.Lookup(op.Gate.Feature)
 		switch {
 		case strings.HasSuffix(key, " "+accessapi.LoginPattern),
 			inbound[key],
 			strings.HasSuffix(key, " "+fs.Pattern), strings.HasSuffix(key, " "+fs.NamedPattern), signedState[key],
 			key == "GET "+DiscoveryPattern,
-			key == "GET "+registryassembly.FilesPattern,
+			key == "GET "+registrydomain.FilesPattern,
 			key == "GET "+accessapi.OAuthMetadataPattern, strings.Contains(key, " /oauth/"),
 			strings.HasSuffix(key, " "+accessapi.TerraformLoginPattern), key == "POST "+accessapi.TerraformTokenPattern,
 			strings.Contains(key, " /auth/login"), strings.Contains(key, " /auth/oidc/"), strings.Contains(key, " /auth/saml/"),
@@ -225,10 +224,10 @@ func TestUnitAPIOperations(t *testing.T) {
 				t.Errorf("%s names %s; a route outside the API documents names none",
 					key, op.Gate.Feature)
 			}
-		case !known || f.Kind != features.Capability:
+		case !featuresdomain.IsCapability(op.Gate.Feature):
 			t.Errorf("%s names %q, not a capability of the catalogue", key, op.Gate.Feature)
 		case strings.Contains(key, " "+OperatorBaseURL+"/"):
-			if op.Gate.Feature != features.Operator {
+			if !featuresdomain.IsOperator(op.Gate.Feature) {
 				t.Errorf("%s names %s, not operator", key, op.Gate.Feature)
 			}
 		}
@@ -267,8 +266,8 @@ func TestUnitAPIOperations(t *testing.T) {
 	// does not serve fails the walk below.
 	mux, ok := API(discard(), config.Defaults().Server, memory(config.Defaults().Server),
 		Domains{
-			Auth: byAddress{}, Policies: policiesassembly.New(policiesassembly.Deps{}),
-			Registry: registryassembly.New(registryassembly.Deps{Settings: registryassembly.DefaultSettings()}),
+			Auth: byAddress{}, Policies: policiesdomain.New(policiesdomain.Deps{}),
+			Registry: registrydomain.New(registrydomain.Deps{Settings: registrydomain.DefaultSettings()}),
 		}, Platform{}, Blobs{Routes: (&fs.Bucket{}).Routes}).(*chi.Mux)
 	if !ok {
 		t.Fatal("API is not a chi router")

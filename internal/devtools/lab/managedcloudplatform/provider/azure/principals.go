@@ -33,7 +33,7 @@ const (
 	SoftDeleted = "soft-deleted: the application stays in the tenant's deleted items for 30 days"
 	// IntegrationPrefix starts the display name the product gives an
 	// integration's Entra application, infraweave-<account>-<integration>.
-	// It must match core.DisplayName of internal/cloud.
+	// It must match integration.DisplayName of internal/cloud.
 	IntegrationPrefix = "infraweave-"
 	// graphBound bounds one Graph request.
 	graphBound = 30 * time.Second

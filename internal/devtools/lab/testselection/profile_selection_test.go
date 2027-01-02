@@ -10,8 +10,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // protocolCompliance is a pull-request capability profile on the local

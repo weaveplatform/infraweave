@@ -124,7 +124,7 @@ is an injected clock, and waiting code runs under `testing/synctest`.
 
 ### Repository reads
 
-Tests and test-support code read files only through `test/repofiles`:
+Tests and test-support code read files only through `internal/platform/testkit/repofiles`:
 `Read`, `Open`, `FS` and `Walk` stand in for `os.ReadFile`, `os.Open`,
 `os.DirFS` and `filepath.WalkDir`, and `Root` returns the module root. A
 relative path is relative to the module root. A test-support helper that

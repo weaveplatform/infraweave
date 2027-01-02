@@ -21,8 +21,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ExampleCapture is the synthetic capture that shows the layout. It is

@@ -16,9 +16,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // controlsRunner stands in for every command the controls start: the

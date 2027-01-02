@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/spacekinds"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ErrProcessOnly is returned on a deployed target for what only a server

@@ -14,7 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	"github.com/weaveplatform/infraweave/internal/policies/policytest"
+	"github.com/weaveplatform/infraweave/internal/policies/policiestest"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
@@ -77,7 +77,7 @@ func registerSanitization(sc *godog.ScenarioContext, w *harness.World) {
 			if mode != "NONE" && !bytes.Contains(plain, []byte(sanitize.Value(secret).(string))) {
 				return fmt.Errorf("%w: worker did not use the shared sanitized hash", harness.ErrStep)
 			}
-			projected, err := policytest.PlanVendor(vendor, bytes.NewReader(plain))
+			projected, err := policiestest.PlanVendor(vendor, bytes.NewReader(plain))
 			if err != nil {
 				return err
 			}

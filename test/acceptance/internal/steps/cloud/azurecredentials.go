@@ -13,7 +13,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

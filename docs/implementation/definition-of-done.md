@@ -29,7 +29,7 @@ that adds the check; until then the row is a rule reviewers apply by hand.
 | Vet | `make vet`: `go vet ./...`, run by each `go-unit-tests · os=<os>` job (`ubuntu-latest`, `macos-latest`, `windows-latest`) when every package runs |
 | Lint | `make lint`: golangci-lint with `.golangci.yml` over the whole tree (`--new=false`), zero issues; the `Lint (blocking)` job pins the linter version from `.github/golangci-lint-version`. `gosec` runs inside it |
 | Workflows | `make actionlint`: actionlint, at the version the Makefile pins, with shellcheck over every `run:` script, zero findings over `.github/workflows`; the `Lint (blocking)` job runs it |
-| Import boundaries | depguard in `.golangci.yml` with the rules in [repo-layout.md](repo-layout.md#depguard-rules); a forbidden import fails `make lint`, and `make lint-fixtures` proves each rule fires |
+| Layout | The tests of `internal/layout`, run by every change: the [import rules](repo-layout.md#import-rules) and the declared graph, the one [shape of a domain](repo-layout.md#the-shape-of-a-domain), no rule in a domain's root and no transaction in an adapter, and every package named in the layout guide |
 | Determinism | forbidigo rejects `time.Sleep` in `_test.go` files and in the test code under `test/`; waiting goes through `deps.Eventually` or `testing/synctest` |
 | Unit | `make test`: `go test -race -run '^TestUnit' -skip '^TestUnitRepository'` once per package, across every package, in the `go-unit-tests · os=<os>` jobs on `ubuntu-latest`, `macos-latest` and `windows-latest`, on Go's test cache restored from `main`, coverage written to `cover/unit`; a change no Go code is in runs only the packages that read a changed file, on `ubuntu-latest`; `make test ALL=1` and `make gate` add `-count=1 -shuffle=on` locally, and CI never shuffles ([D-AA](../research/decisions/0016-testing-and-acceptance.md)) |
 | Test names | `TestUnitRepositoryTestNames`, in the docs check, fails on a top-level `Test` function that is none of `TestUnit…`, `TestAcc…` and `TestE2E…` |
@@ -55,7 +55,7 @@ that adds the check; until then the row is a rule reviewers apply by hand.
 | Spec first | A served operation lands as a fragment change (`make scaffold`, then `make generate`) before its handler; the operation keeps the reference's `operationId`, method and path unless decision 0001's rename table renames it or a divergence is recorded |
 | Served names | `TestUnitServedNames`, the rename-table test, fails when an operationId, schema, property, enum value, header, environment variable, policy input key or description of a served bundle contains "spacelift", or when a name of decision [0001](../research/decisions/0001-rest-first-spacelift-surface.md)'s rename table is served under its reference spelling |
 | Divergences | Each difference from the reference is listed in the operation's `x-infraweave-divergence` and has a record in the [deviations register](../data/deviations.json) |
-| Feature ownership | A new, moved or deferred feature keeps its kind, seeded tier and owning phase in its record of [features.json](../data/features.json), the catalogue's one source; `make verify-generate` fails when `internal/features/catalogue.gen.go` or [tiers.md](tiers.md) is stale, and `TestUnitFeatureCatalogue` fails on an operation or gated property with no feature. Only evidenced supersession under [0021](../research/decisions/0021-capability-scope-and-supersession.md) removes one |
+| Feature ownership | A new, moved or deferred feature keeps its kind, seeded tier and owning phase in its record of [features.json](../data/features.json), the catalogue's one source; `make verify-generate` fails when `internal/features/core/catalogue/catalogue.gen.go` or [tiers.md](tiers.md) is stale, and `TestUnitFeatureCatalogue` fails on an operation or gated property with no feature. Only evidenced supersession under [0021](../research/decisions/0021-capability-scope-and-supersession.md) removes one |
 | Decisions | A behaviour change amends the decision record it rests on in place, and the research page it contradicts, in the same pull request; a new choice gets a new numbered decision |
 
 ## Every phase
@@ -130,7 +130,7 @@ Rules that apply to every change in every phase:
   `-cover -covermode=atomic` and runs every process mode and the runner with `GOCOVERDIR` set, so
   `serve`, `scheduler`, `launcher` and `runner` contribute.
 - Exclusions are exactly `cmd/`, `tools/`, generated server code and
-  `pkg/client/`; after [P1b](plan.md#p1b-domain-layout-and-depguard) the
+  `pkg/client/`; after [P1b](plan.md#p1b-domain-layout) the
   generated paths are `internal/platform/gen/` and `internal/agent/wire/`.
   `pkg/sdk` and `pkg/flows/appsdk` are hand-written and covered. Adding an
   exclusion needs an amendment to decision 0016.
@@ -142,10 +142,10 @@ Rules that apply to every change in every phase:
   functions with unit tests; its queries are covered by `TestAcc` store,
   domain and contract tests on ubuntu, which the merge counts. SQL is never
   mocked.
-- Thin `api/` and `assembly/` packages
+- Thin `api/` packages and domain roots
   ([0004](../research/decisions/0004-repository-architecture.md#constraints))
   keep their constructors and validation in the package, so each has
-  behaviour to test; `assembly/` packages are covered by `assembly_test.go`.
+  behaviour to test; roots are covered by their domain tests.
 - A new package aims for 95% on its own.
 
 

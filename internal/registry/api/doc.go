@@ -5,7 +5,7 @@
 //
 // # Input and output
 //
-// It declares interfaces and types only; the registry's assembly
+// It declares interfaces and types only; the registry's root
 // implements them over its store.
 //
 // # Dependencies

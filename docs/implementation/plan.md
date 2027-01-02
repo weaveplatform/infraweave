@@ -37,7 +37,7 @@ are the records that can move.
   every such interface.
 - **Seeded tiers, billing off by default.** Every feature is an entry of one
   catalogue, [docs/data/features.json](../data/features.json), from which
-  `make generate` writes `internal/features/catalogue.gen.go`: a capability,
+  `make generate` writes `internal/features/core/catalogue/catalogue.gen.go`: a capability,
   an option or a limit. Four tiers (Free, Starter, Business and Enterprise) are
   seeded from report 26, and the operator can add its own. Billing is off
   by default, so every organization behaves as Enterprise: `tier` answers the
@@ -130,7 +130,7 @@ and lint is clean.
 |---|---|---|
 | P0 Specification reference | Done | [#5](https://github.com/weaveplatform/infraweave/issues/5): the Spacelift reference spec, its coverage report, the Bruno and Terraform provider enrichment and `make verify-reference` |
 | P1 Served API skeleton | Done | Epic [#8](https://github.com/weaveplatform/infraweave/issues/8). Done: [#9](https://github.com/weaveplatform/infraweave/issues/9) bundling, [#10](https://github.com/weaveplatform/infraweave/issues/10) decision 0003 and the convention components, [#12](https://github.com/weaveplatform/infraweave/issues/12) scaffolding with Stacks seeded, [#13](https://github.com/weaveplatform/infraweave/issues/13) the strict chi server, client and 501 stubs, [#14](https://github.com/weaveplatform/infraweave/issues/14) `infraweave serve`, [#11](https://github.com/weaveplatform/infraweave/issues/11) the parity report, [#15](https://github.com/weaveplatform/infraweave/issues/15) rate limits and idempotency |
-| P1b Domain layout and depguard | Done | Epic [#72](https://github.com/weaveplatform/infraweave/issues/72). Done: [#73](https://github.com/weaveplatform/infraweave/issues/73) the moves and the `deploy` to `api` rename, [#74](https://github.com/weaveplatform/infraweave/issues/74) depguard, the fixtures that prove each rule fires and the `time.Sleep` ban |
+| P1b Domain layout | Done | Epic [#72](https://github.com/weaveplatform/infraweave/issues/72). Done: [#73](https://github.com/weaveplatform/infraweave/issues/73) the moves and the `deploy` to `api` rename, [#74](https://github.com/weaveplatform/infraweave/issues/74) the import rules, a case that proves each one and the `time.Sleep` ban |
 | P1c Test harness, SDK and parity tooling | Done | **M1**. Epic [#94](https://github.com/weaveplatform/infraweave/issues/94) |
 | P1d Flows specification reference | Done | Epic [#82](https://github.com/weaveplatform/infraweave/issues/82). Done: [#83](https://github.com/weaveplatform/infraweave/issues/83) the product seam, [#84](https://github.com/weaveplatform/infraweave/issues/84) the Flows reference, [#85](https://github.com/weaveplatform/infraweave/issues/85) Flows parity, [#86](https://github.com/weaveplatform/infraweave/issues/86) product-scoped capabilities, [#87](https://github.com/weaveplatform/infraweave/issues/87) CI for both references |
 | P2 PostgreSQL, migrations and operability | Done | Epic [#114](https://github.com/weaveplatform/infraweave/issues/114). Done: [#115](https://github.com/weaveplatform/infraweave/issues/115) the pools, transactions, `LISTEN` fan-out, ULIDs and `sqltest`, [#116](https://github.com/weaveplatform/infraweave/issues/116) IAM token authentication for AWS, Azure and GCP, [#117](https://github.com/weaveplatform/infraweave/issues/117) the migration runner, the `platform` stream, `infraweave migrate` and the schema checks, [#118](https://github.com/weaveplatform/infraweave/issues/118) `postgres-next`, [#119](https://github.com/weaveplatform/infraweave/issues/119) idempotency keys, rate limits and disabled callers shared across replicas, [#120](https://github.com/weaveplatform/infraweave/issues/120) structured logs, request IDs, probes, the shutdown order and the `scheduler` and `all` modes, [#121](https://github.com/weaveplatform/infraweave/issues/121) problem `instance` and `service-unavailable` |
@@ -154,8 +154,8 @@ and lint is clean.
 | P12b VCS events and feedback | Done | Epic [#529](https://github.com/weaveplatform/infraweave/issues/529): durable webhook intake, push-created runs and native feedback on every provider. [#634](https://github.com/weaveplatform/infraweave/pull/634) records the operation, capture, parity and real-provider evidence for [#550](https://github.com/weaveplatform/infraweave/issues/550) and [#551](https://github.com/weaveplatform/infraweave/issues/551), including final gate and main lab results. Bitbucket Data Center is optional when no licence is configured |
 | P13 Policy engine and workflow policies | Done | **M4**. Epic [#635](https://github.com/weaveplatform/infraweave/issues/635); the [delivery audit](policy-workflow-delivery.md) links main `3ff32129`, 1,066 passing API/workflow scenarios, strict capture replays, all four required native providers and verified cleanup. Full certified-FIPS/quality CI passes at 95.4% total / ≥90% per package; this final audit merges only after its own unchanged quality gate. Approved experimental producer evidence and later phase owners remain explicit. |
 | P13b Login, task and initialization policies, sampling and simulation | Done | Epic [#636](https://github.com/weaveplatform/infraweave/issues/636), closed with its delivery gate [#666](https://github.com/weaveplatform/infraweave/issues/666); LOGIN admission, account scheme switching, TASK/server INITIALIZATION, sealed evidence, simulation, catalogue and page projections have integrated acceptance proof. [Delivery audit](policy-workbench-delivery.md) records the 31-operation baseline and executable capture/OPA matrix; #666 passed the final combined CI and the main real-provider lab. |
-| P14 Public worker pool, Kubernetes workers and signed runs | In progress | Epic [#737](https://github.com/weaveplatform/infraweave/issues/737); the public worker pool, pooled public limits, pool projections, the Kubernetes controller, Pod execution and recovery, the worker chart, worker initialization with isolated commands, signed-run admission and phase-scoped inputs are delivered on Docker and the Terraform-owned k3s lab. The [delivery audit](worker-pool-delivery.md) records every pool operation's success, denial and failure evidence and the requirement matrix; EKS/AKS/GKE hosting and the concurrent three-cloud proof remain with #755–#759. |
-| P15 Cloud integrations and OIDC federation | In progress | Epic [#839](https://github.com/weaveplatform/infraweave/issues/839). Done: [#841](https://github.com/weaveplatform/infraweave/issues/841) each account's federation subject template ([#855](https://github.com/weaveplatform/infraweave/pull/855)); [#859](https://github.com/weaveplatform/infraweave/issues/859) federation tokens signed with rotating RSA keys, held locally or in a KMS ([#876](https://github.com/weaveplatform/infraweave/pull/876)); [#860](https://github.com/weaveplatform/infraweave/issues/860) the federation discovery document and JWKS ([#884](https://github.com/weaveplatform/infraweave/pull/884)); [#861](https://github.com/weaveplatform/infraweave/issues/861) every run's OIDC federation token ([#890](https://github.com/weaveplatform/infraweave/pull/890)); [#862](https://github.com/weaveplatform/infraweave/issues/862) its refresh in long phases ([#897](https://github.com/weaveplatform/infraweave/pull/897)); [#864](https://github.com/weaveplatform/infraweave/issues/864) AWS integrations stored and attached to stacks in the `cloud` domain ([#878](https://github.com/weaveplatform/infraweave/pull/878)); [#865](https://github.com/weaveplatform/infraweave/issues/865) the AWS credentials the server assumes, handed to runs ([#885](https://github.com/weaveplatform/infraweave/pull/885)); [#867](https://github.com/weaveplatform/infraweave/issues/867) Azure integrations created through the operator's Entra application and attached to stacks ([#904](https://github.com/weaveplatform/infraweave/pull/904)). Worker-assumed AWS roles, Azure run credentials, the token-exchange fakes, the verifier proofs and the real-cloud proofs remain with [#863](https://github.com/weaveplatform/infraweave/issues/863), [#866](https://github.com/weaveplatform/infraweave/issues/866), [#868](https://github.com/weaveplatform/infraweave/issues/868)–[#874](https://github.com/weaveplatform/infraweave/issues/874). The live federation proofs on each cloud hosting environment wait for P27 task 1, the installation identities. |
+| P14 Public worker pool, Kubernetes workers and signed runs | In progress | Epic [#737](https://github.com/weaveplatform/infraweave/issues/737); the public worker pool, pooled public limits, pool projections, the Kubernetes controller, Pod execution and recovery, the worker chart, worker initialization with isolated commands, signed-run admission and phase-scoped inputs are delivered on Docker and the Terraform-owned k3s lab. The [delivery audit](worker-pool-delivery.md) records every pool operation's success, denial and failure evidence and the requirement matrix; workers hosted on EKS, AKS and GKE are proven live on [each cloud](../testing/cross-cloud-workers.md#hosting-environments); the run that proves all three together remains with #759. |
+| P15 Cloud integrations and OIDC federation | In progress | Epic [#839](https://github.com/weaveplatform/infraweave/issues/839). Done: [#841](https://github.com/weaveplatform/infraweave/issues/841) each account's federation subject template ([#855](https://github.com/weaveplatform/infraweave/pull/855)); [#859](https://github.com/weaveplatform/infraweave/issues/859) federation tokens signed with rotating RSA keys, held locally or in a KMS ([#876](https://github.com/weaveplatform/infraweave/pull/876)); [#860](https://github.com/weaveplatform/infraweave/issues/860) the federation discovery document and JWKS ([#884](https://github.com/weaveplatform/infraweave/pull/884)); [#861](https://github.com/weaveplatform/infraweave/issues/861) every run's OIDC federation token ([#890](https://github.com/weaveplatform/infraweave/pull/890)); [#862](https://github.com/weaveplatform/infraweave/issues/862) its refresh in long phases ([#897](https://github.com/weaveplatform/infraweave/pull/897)); [#864](https://github.com/weaveplatform/infraweave/issues/864) AWS integrations stored and attached to stacks in the `cloud` domain ([#878](https://github.com/weaveplatform/infraweave/pull/878)); [#865](https://github.com/weaveplatform/infraweave/issues/865) the AWS credentials the server assumes, handed to runs ([#885](https://github.com/weaveplatform/infraweave/pull/885)); [#867](https://github.com/weaveplatform/infraweave/issues/867) Azure integrations created through the operator's Entra application and attached to stacks ([#904](https://github.com/weaveplatform/infraweave/pull/904)). AWS roles the worker assumes, Azure and Google Cloud run credentials and the token-exchange fakes are built, and each cloud's federation is [proven live](../testing/cloud-credential-federation.md#hosting-environments). The run that proves all three clouds together remains. |
 | P16 Scheduling, drift detection and stack dependencies | Done | Epic [#967](https://github.com/weaveplatform/infraweave/issues/967). Done: [#968](https://github.com/weaveplatform/infraweave/issues/968) the schedules domain serving scheduled runs, tasks and deletes ([#1006](https://github.com/weaveplatform/infraweave/pull/1006)); [#969](https://github.com/weaveplatform/infraweave/issues/969) resources changed outside the tool read from Terraform and OpenTofu plans ([#1007](https://github.com/weaveplatform/infraweave/pull/1007)); [#970](https://github.com/weaveplatform/infraweave/issues/970) stack dependencies and output references stored as an acyclic graph ([#1005](https://github.com/weaveplatform/infraweave/pull/1005)); [#971](https://github.com/weaveplatform/infraweave/issues/971) runs held on external dependencies until marked complete ([#1012](https://github.com/weaveplatform/infraweave/pull/1012)); [#972](https://github.com/weaveplatform/infraweave/issues/972) scheduled runs, tasks and deletes fired once across replicas, missed firings coalesced ([#1011](https://github.com/weaveplatform/infraweave/pull/1011)); [#973](https://github.com/weaveplatform/infraweave/issues/973) a dependant's run queued with its upstream's and skipped or released when the upstream ends ([#1013](https://github.com/weaveplatform/infraweave/pull/1013)); [#974](https://github.com/weaveplatform/infraweave/issues/974) drift detection on a schedule with reconcile and ignore-state ([#1015](https://github.com/weaveplatform/infraweave/pull/1015)); [#975](https://github.com/weaveplatform/infraweave/issues/975) an upstream's referenced outputs handed to its dependant's run ([#1017](https://github.com/weaveplatform/infraweave/pull/1017)); [#976](https://github.com/weaveplatform/infraweave/issues/976) stacks and resources marked drifted from drift detection runs ([#1039](https://github.com/weaveplatform/infraweave/pull/1039), [#1051](https://github.com/weaveplatform/infraweave/pull/1051)); [#828](https://github.com/weaveplatform/infraweave/issues/828) destroying a stack that has dependants refused ([#1014](https://github.com/weaveplatform/infraweave/pull/1014)); [#977](https://github.com/weaveplatform/infraweave/issues/977) dependency changes needing space admin on the dependant (C166) and the [delivery audit](scheduling-delivery.md) with the integrated proof `runs/schedules_delivery.feature` ([#1063](https://github.com/weaveplatform/infraweave/pull/1063)). The epic stays open until the maintainer closes it |
 | P17 Module registry | Done | Epic [#1802](https://github.com/weaveplatform/infraweave/issues/1802). Done: [#1804](https://github.com/weaveplatform/infraweave/issues/1804) and [#1805](https://github.com/weaveplatform/infraweave/issues/1805) the registry's contracts and observed rules ([#1850](https://github.com/weaveplatform/infraweave/pull/1850)); [#1806](https://github.com/weaveplatform/infraweave/issues/1806) the registry domain and its modules ([#1877](https://github.com/weaveplatform/infraweave/pull/1877)); [#1807](https://github.com/weaveplatform/infraweave/issues/1807) runs that belong to a module ([#1912](https://github.com/weaveplatform/infraweave/pull/1912)); [#1808](https://github.com/weaveplatform/infraweave/issues/1808) attached contexts, policies and configuration elements ([#1892](https://github.com/weaveplatform/infraweave/pull/1892)); [#1809](https://github.com/weaveplatform/infraweave/issues/1809) AWS and Azure integrations ([#1928](https://github.com/weaveplatform/infraweave/pull/1928)); [#1810](https://github.com/weaveplatform/infraweave/issues/1810) a module's repository and source ([#1918](https://github.com/weaveplatform/infraweave/pull/1918)); [#1811](https://github.com/weaveplatform/infraweave/issues/1811) versions and their archives, [#1812](https://github.com/weaveplatform/infraweave/issues/1812) their description, search, yank and deletion, [#1813](https://github.com/weaveplatform/infraweave/issues/1813) and [#1814](https://github.com/weaveplatform/infraweave/issues/1814) their test runs, and [#1817](https://github.com/weaveplatform/infraweave/issues/1817) service discovery and the module protocol ([#1955](https://github.com/weaveplatform/infraweave/pull/1955)); [#1815](https://github.com/weaveplatform/infraweave/issues/1815) versions released by pushes, [#1816](https://github.com/weaveplatform/infraweave/issues/1816) local previews and tarball releases, [#1820](https://github.com/weaveplatform/infraweave/issues/1820) every run's registry credentials, [#1824](https://github.com/weaveplatform/infraweave/issues/1824) test runs in the run views, and [#1827](https://github.com/weaveplatform/infraweave/issues/1827) metadata parsed in a run ([#1958](https://github.com/weaveplatform/infraweave/pull/1958)); [#1818](https://github.com/weaveplatform/infraweave/issues/1818) downloads through the server, [#1819](https://github.com/weaveplatform/infraweave/issues/1819) the login protocol, and [#1823](https://github.com/weaveplatform/infraweave/issues/1823) sharing and publication ([#1960](https://github.com/weaveplatform/infraweave/pull/1960)); [#1821](https://github.com/weaveplatform/infraweave/issues/1821) a version's consumers, [#1822](https://github.com/weaveplatform/infraweave/issues/1822) triggers on a release, [#1825](https://github.com/weaveplatform/infraweave/issues/1825) proposed changes, and [#1826](https://github.com/weaveplatform/infraweave/issues/1826) policies on test runs ([#1967](https://github.com/weaveplatform/infraweave/pull/1967), [#1974](https://github.com/weaveplatform/infraweave/pull/1974)); [#1828](https://github.com/weaveplatform/infraweave/issues/1828) the [delivery audit](module-registry-delivery.md) with the integrated proof `registry/modules_delivery.feature` ([#1978](https://github.com/weaveplatform/infraweave/pull/1978)). C55, C293, C364 to C368 are open and wait for the maintainer. The epic stays open until the maintainer closes it |
 | P17b Provider registry and GPG keys | Done | Epic [#1803](https://github.com/weaveplatform/infraweave/issues/1803). Done: [#1829](https://github.com/weaveplatform/infraweave/issues/1829) GPG keys, [#1830](https://github.com/weaveplatform/infraweave/issues/1830) Terraform providers, [#1831](https://github.com/weaveplatform/infraweave/issues/1831) the VCS provider lists and [#1832](https://github.com/weaveplatform/infraweave/issues/1832) pending uploads kept while their owner holds them ([#1913](https://github.com/weaveplatform/infraweave/pull/1913), [#1917](https://github.com/weaveplatform/infraweave/pull/1917)); [#1833](https://github.com/weaveplatform/infraweave/issues/1833) draft versions, their platforms and uploads, and [#1834](https://github.com/weaveplatform/infraweave/issues/1834) publication, revocation and verification ([#1960](https://github.com/weaveplatform/infraweave/pull/1960)); [#1836](https://github.com/weaveplatform/infraweave/issues/1836) the provider protocol ([#1967](https://github.com/weaveplatform/infraweave/pull/1967), [#1974](https://github.com/weaveplatform/infraweave/pull/1974)); [#1835](https://github.com/weaveplatform/infraweave/issues/1835) version documentation, and [#1837](https://github.com/weaveplatform/infraweave/issues/1837) the [delivery audit](provider-registry-delivery.md) with the integrated proof `registry/providers_delivery.feature` ([#1978](https://github.com/weaveplatform/infraweave/pull/1978)). C387 and C388 are partly observed and stay open. The epic stays open until the maintainer closes it |
@@ -164,18 +164,18 @@ and lint is clean.
 | P18c Flows engine and API | Not started | |
 | P18d Flows apps, agents and Deploy blocks | Not started | **M6** |
 | P19b VCS agent pools and other source providers | Not started | |
-| P20 Other vendors | In progress | Done: [#558](https://github.com/weaveplatform/infraweave/issues/558) each vendor's contract in decisions 0008, 0009, 0010, 0016 and 0024, from what Pulumi, kubectl and ansible-core write when driven, kept in `test/fixtures/vendor-documents`, and from AWS's CloudFormation reference |
-| P20b Ansible, OpenTofu migration and plugins | Not started | |
+| P20 Other vendors | In progress | Done: [#558](https://github.com/weaveplatform/infraweave/issues/558) each vendor's contract in decisions 0008, 0009, 0010, 0016 and 0024, from what Pulumi, kubectl and ansible-core write when driven, kept in `test/fixtures/vendor-documents`, and from AWS's CloudFormation reference; the Pulumi runner image. The vendors' own packages remain. |
+| P20b Ansible, OpenTofu migration and plugins | In progress | Done: the Ansible runner image with its callback plugin. Everything else remains. |
 | P21 Blueprints, templates and external integrations | Not started | |
 | P22 Resources, search and console support | Not started | |
 | P22b Scans | Not started | **M7** |
 | P23 Organization identity providers, SCIM and MFA | Done | Epic [#838](https://github.com/weaveplatform/infraweave/issues/838), brought forward ahead of the cloud worker proofs, with its delivery gate [#853](https://github.com/weaveplatform/infraweave/issues/853); report [36](../research/reference/36-identity-provider-integration.md) holds its library and test identity provider research. The [delivery audit](identity-provider-delivery.md) records every SSO, Auth, Sessions and Security Keys, Account Settings, untagged and `Organization` tag operation of P23 with passing success, denial and failure scenarios, the integrated admission, seat, provisioning and deactivation proof on two replicas, the certified-FIPS refusals and the pending captures. Done: [#840](https://github.com/weaveplatform/infraweave/issues/840) identity provider key sets with `x5c` under certified FIPS ([#854](https://github.com/weaveplatform/infraweave/pull/854)); [#842](https://github.com/weaveplatform/infraweave/issues/842) the organization's identity providers, managed through the Organization tag ([#856](https://github.com/weaveplatform/infraweave/pull/856)); [#843](https://github.com/weaveplatform/infraweave/issues/843) test OIDC identity providers with sign-in flows and faults ([#875](https://github.com/weaveplatform/infraweave/pull/875)); [#844](https://github.com/weaveplatform/infraweave/issues/844) sign-in through an organization's OIDC provider ([#883](https://github.com/weaveplatform/infraweave/pull/883)); [#845](https://github.com/weaveplatform/infraweave/issues/845) OIDC single sign-on configured through the SSO tag ([#886](https://github.com/weaveplatform/infraweave/pull/886)); [#846](https://github.com/weaveplatform/infraweave/issues/846) identity provider groups carried into managed user groups ([#888](https://github.com/weaveplatform/infraweave/pull/888)); [#847](https://github.com/weaveplatform/infraweave/issues/847) linking and unlinking a member's identities ([#895](https://github.com/weaveplatform/infraweave/pull/895)); [#852](https://github.com/weaveplatform/infraweave/issues/852) the account's OIDC subject template through the SSO tag ([#893](https://github.com/weaveplatform/infraweave/pull/893)); [#889](https://github.com/weaveplatform/infraweave/issues/889) admission through identity provider groups ([#898](https://github.com/weaveplatform/infraweave/pull/898)); [#848](https://github.com/weaveplatform/infraweave/issues/848) sign-in through an organization's SAML provider ([#925](https://github.com/weaveplatform/infraweave/pull/925)); [#849](https://github.com/weaveplatform/infraweave/issues/849) sign-in through GitHub OAuth ([#927](https://github.com/weaveplatform/infraweave/pull/927)); [#850](https://github.com/weaveplatform/infraweave/issues/850) SCIM v2 provisioning ([#930](https://github.com/weaveplatform/infraweave/pull/930)); [#851](https://github.com/weaveplatform/infraweave/issues/851) MFA with security keys and the session lifetime ([#946](https://github.com/weaveplatform/infraweave/pull/946)); [#853](https://github.com/weaveplatform/infraweave/issues/853) the delivery proof. The epic stays open until the maintainer closes it |
 | P24 infraweave Terraform provider | Not started | |
-| P24b infraweavectl | Not started | **M8** |
+| P24b infraweavectl | In progress | **M8**. Done: `profile`, `whoami`, `api`, `operator` and `preview`. The stack, run, module and provider commands remain. |
 | P24c Console | Not started | **M9** |
 | P25 AI integrations, Infra Assistant and MCP | Not started | |
 | P25b Intent | Not started | **M10** |
-| P27 Reference deployments and packaging | Not started | **M11** |
+| P27 Reference deployments and packaging | In progress | **M11**. Done: the installation identities of task 1, `infraweave uninstall` and the signed server image. The server chart, Docker Compose and the deployment checks remain. |
 | P28 Capture replay and qualification | Not started | **M12** |
 
 ## Milestones
@@ -341,7 +341,7 @@ assigns a domain to another phase, this plan's assignment holds.
 
 | Change | Why |
 |---|---|
-| P1b and P1c inserted after P1 | Decision [0004](../research/decisions/0004-repository-architecture.md) moves today's packages into the domain layout and enables depguard; decision [0016](../research/decisions/0016-testing-and-acceptance.md) defines the harness, the test-name split and the parity outcomes. Doing both before persistence lands every later phase in its final package and inside a working test loop, as `CLAUDE.md`'s correctness-loop rule requires |
+| P1b and P1c inserted after P1 | Decision [0004](../research/decisions/0004-repository-architecture.md) moves today's packages into the domain layout and enforces its import rules; decision [0016](../research/decisions/0016-testing-and-acceptance.md) defines the harness, the test-name split and the parity outcomes. Doing both before persistence lands every later phase in its final package and inside a working test loop, as `CLAUDE.md`'s correctness-loop rule requires |
 | P1d inserted after P1b | Decision [0018](../research/decisions/0018-flows-runtime.md)'s Flows reference needs only `specref` and the renamed served document; built straight after the layout moves, it holds the Flows clients' operations as a parity list from the start, and the weekly refresh reports upstream Flows changes long before P18c scaffolds from it |
 | `pkg/sdk` lands in P1c | Decision [0001](../research/decisions/0001-rest-first-spacelift-surface.md) makes the SDK the base of every Go client, and decision [0016](../research/decisions/0016-testing-and-acceptance.md)'s steps drive the API through it, so every scenario from the first one also tests the SDK |
 | P2 split into P2, P2c and P2b | P3 seals signing keys and idempotency bodies ([0006](../research/decisions/0006-authentication-and-tokens.md), [0005](../research/decisions/0005-persistence-postgresql.md)), so object storage and the keyring ([0013](../research/decisions/0013-secrets-at-rest.md)) come first, and they run their jobs on the queue |
@@ -372,10 +372,9 @@ assigns a domain to another phase, this plan's assignment holds.
 The phase that creates a domain wires it into the
 [declared graph](repo-layout.md#declared-graph) in the same pull request:
 
-- `.golangci.yml` gains its `graph-<domain>` rule. Its entries in
-  `constructors` and `shared-below-domains`, and in `core-not-adapters` for a
-  hexagon, are there from P1b, and `agent-isolation` needs none; a domain
-  outside the 19 adds those entries too.
+- `internal/layout/graph.go` gains its entry: the domains whose `api/` it may
+  import. The domain takes the [shape](repo-layout.md#the-shape-of-a-domain)
+  every domain has, and its packages join the layout guide's tree.
 - `internal/app/domains.go` constructs it at its place in the construction
   order, its migration stream registers at the same place, and
   `internal/app/router.go` embeds its `<Domain>API` alias.
@@ -394,9 +393,9 @@ The phase that creates a domain wires it into the
 - A back edge, a call to a domain constructed later, is bound in
   `internal/app` by the first phase that makes the call.
 
-`TestUnitDepguardFixtures` fails on a domain directory without its rule
-entries, and `TestAccSchemaDependencies` on a key or view between two
-domains.
+The tests of `internal/layout` fail on a domain without an entry, a package
+the guide does not name and an import the graph does not declare, and
+`TestAccSchemaDependencies` on a key or view between two domains.
 
 ## P0: Specification reference
 
@@ -489,15 +488,15 @@ sit where P1b places them; the paths below are those.
   other reference operation in the baseline.
 - `make gate` passes at 95% in total and 90% per package.
 
-## P1b: Domain layout and depguard
+## P1b: Domain layout
 
 Decisions: [0004](../research/decisions/0004-repository-architecture.md), [0016](../research/decisions/0016-testing-and-acceptance.md).
 
 **Depends on:** P1.
 
 Today's packages move into option 5's tree before any domain exists, so no
-later phase pays for a move, and depguard starts enforcing the boundaries
-with a clean run over the whole tree.
+later phase pays for a move, and the boundaries are enforced from the first
+domain on.
 
 **Tasks**
 1. Move per option 5's [package mapping](../research/architecture-options/5-modular-monolith.md#package-mapping)
@@ -541,52 +540,32 @@ with a clean run over the whole tree.
    `internal/app/router.go` composes an `apiServer` struct that
    embeds each domain's partial and `UnimplementedStrict` one level deeper,
    with `var _ api.StrictServerInterface = apiServer{}`. An embedded
-   field takes its type's name, so each domain's `assembly/` package
-   re-exports its partial under its domain's name (`StacksAPI`); no
-   domain exists yet, so the struct holds only the stubs.
+   field takes its type's name, so each domain's root package re-exports its
+   partial under its domain's name (`StacksAPI`).
 3. Create `internal/kernel` with `page.go` (decision 0003's cursor and page,
    which `httpkit/page` encodes); `ids.go` lands with P2 and `principal.go`
    with P3. `internal/app/config.go` becomes the package `internal/app/config`
    with its keys, flags and strictness unchanged, and `internal/app/modes.go`
-   holds `app.Serve`; `platform.go` lands with P2 and `domains.go` with the
+   holds `app.Run`, which starts the process mode it is given; `platform.go` lands with P2 and `domains.go` with the
    first domain. The server process modes are cobra files in
    `cmd/infraweave` (`serve`, `version`; the others land with their phases).
    From P8, the agent process modes' commands live in `internal/agent/cli`
    and register through the one `cmd/infraweave/agent.go`, which imports no
    `internal/app` ([repo layout](repo-layout.md#annotated-tree)).
-4. `.golangci.yml`: enable depguard with the shared rules of option 5's
-   [tests and enforcement](../research/architecture-options/5-modular-monolith.md#tests-and-enforcement)
-   and the [repo layout](repo-layout.md#depguard-rules): `api-packages`,
-   `constructors`, `core-not-adapters`, `shared-below-domains`,
-   `agent-isolation`, `devtools` and `public-packages`, the `pkg/` rule of
-   decision 0004 that nothing under `pkg/` imports `internal/`.
-   `agent-isolation` is an allow list: outside its own tree, `internal/agent`
-   imports only `internal/kernel`, `internal/iac`, `pkg/flows/app/v1` and the
-   platform packages `buildinfo`, `observe`, `rego`,
-   `httpkit/serve`, `seal` and `expr`. No domain exists yet, so no
-   `graph-<domain>` rule lands here; each domain's phase adds its own
-   ([adding a domain](#adding-a-domain)). depguard rejects a rule with an
-   empty list, so `constructors` and `shared-below-domains` name all 19
-   domains and `core-not-adapters` all 8 hexagons from the start. Add
-   forbidigo for `time.Sleep` in `_test.go` files
-   ([0016](../research/decisions/0016-testing-and-acceptance.md)), and lint
-   the whole tree, tests, `cmd/` and `tools/` included.
-5. `make lint-fixtures` lints `test/depguard`, a module of its own, with the
-   repository's `.golangci.yml`: a domain that imports another domain's
-   `internal/` and `assembly/` packages, an `api/` package that imports a
-   sibling of an allowed package (`internal/platform/outboxutil`), a
-   hexagon's core that imports its adapters, a platform package that
-   imports a domain, an agent package that imports `internal/platform/sql`
-   and `pkg/sdk`, a domain that imports `internal/devtools`, a `pkg/`
-   package that imports `internal/`, and a test that calls `time.Sleep`.
-   It fails unless the findings are exactly `test/depguard/expected.txt`,
-   and the blocking lint job runs it. `internal/app/depguard_test.go`
-   (`TestUnitDepguardFixtures`): the seven shared rules exist, every allow
-   entry in `.golangci.yml` ends in `$` or `/` and every deny entry is bare
-   ([repo layout](repo-layout.md#depguard-rules)), and every domain
-   directory under `internal/` has its graph rule and its entries in
-   `constructors` and `shared-below-domains`, and in `core-not-adapters` for
-   a hexagon.
+4. `internal/layout`: the [import rules](repo-layout.md#import-rules), the
+   [declared graph](repo-layout.md#declared-graph) and the
+   [shape of a domain](repo-layout.md#the-shape-of-a-domain), held by tests over
+   the whole tree, tests, `cmd/` and `tools/` included. The agent's rule is an
+   allow list, so a new platform package stays closed to it until the rule
+   names it. Each domain's phase adds its own entry to the graph
+   ([adding a domain](#adding-a-domain)). `TestUnitImportRules` holds each rule
+   to an import it allows and one it refuses.
+5. `.golangci.yml` bans calls: forbidigo refuses `time.Sleep`, direct file
+   reads and changes of directory in test code
+   ([0016](../research/decisions/0016-testing-and-acceptance.md)).
+   `make lint-fixtures` lints `test/bannedcalls`, a module of its own, with the
+   repository's `.golangci.yml`, and fails unless the findings are exactly
+   `test/bannedcalls/expected.txt`; the blocking lint job runs it.
 
 **Exit criteria**
 - `GOWORK=off go list ./...` shows no package under `internal/server`, and
@@ -599,7 +578,7 @@ with a clean run over the whole tree.
   and `docs/data/README.md` name `api/api.openapi.yaml`, `api/src/api`,
   `pkg/client/api`, `api/parity-baseline.deploy.json` and the `TestUnitAPI…`
   tests wherever they describe the code as it stands.
-- depguard runs clean over the whole tree, and `make lint-fixtures` reports
+- `internal/layout` passes over the whole tree, and `make lint-fixtures` reports
   each fixture violation and nothing else.
 - `make gate` passes at 95% in total and 90% per package.
 
@@ -645,8 +624,9 @@ passing success, denial and failure scenarios.
    operation counts as served with divergence, never as missing. The
    operations of the `Organization` tag are infraweave-only, outside the
    parity surface.
-4. `api/api_test.go`: `TestUnitFeaturePartitions` (every scenario tag
-   maps to one CI partition), `TestUnitServedDeprecations`,
+4. `TestUnitEveryGherkinTagIsPlaced` in `test/lab/capabilityprofile` (every
+   scenario tag has a place in the test lab), and in `api/api_test.go`
+   `TestUnitServedDeprecations`,
    `TestUnitSupersededEnums`, `TestUnitSupersededFields` and
    `TestUnitAPIProblemTypes`; the problem
    slug registry in `internal/platform/httpkit/problem` gains every slug of
@@ -657,8 +637,8 @@ passing success, denial and failure scenarios.
    0001's rename table is served under its reference name rather than its
    infraweave name. Each later bundle (worker, registry, operator)
    joins the test in the phase that adds it. Records DV-114.
-5. CI: split the acceptance job into the `core`, `runs` and
-   `integrations` parallel job partitions, add `parity` and a scheduled `nightly`, and list
+5. CI: split the acceptance job into the parallel job partitions of
+   `test/lab/hosting-environments/gherkin-placement.yaml`, add `parity` and a scheduled `nightly`, and list
    every job it adds in the `Quality gate` job's `needs`.
 6. `test/fixtures/captures/` layout with `TestUnitCaptureRedaction` and an
    empty `TestAccCaptures` replayer, ready for P28.
@@ -825,7 +805,7 @@ needs from its first database connection.
    shutdown sequence with a request in flight; the log fields; the
    `scheduler` listeners). Records DV-009 and DV-062.
 6. CI: `postgres-next` runs the `sqltest` suites, `queuetest` once P2c lands and
-   the `core` parallel job partition on the next PostgreSQL major, its beta or release
+   the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release
    candidate, without blocking ([0016](../research/decisions/0016-testing-and-acceptance.md)).
 7. Problem bodies carry `instance` as `urn:infraweave:request:<id>`
    ([0022](../research/decisions/0022-api-errors-and-update-semantics.md)),
@@ -840,8 +820,8 @@ needs from its first database connection.
    starts; `pkg/sdk`'s `DefaultRetry` rides out the outage).
 
 **Exit criteria**
-- Store suites run on PostgreSQL 18, the floor, in the `core` parallel job partition, and
-  `postgres-next` reports them on the next major.
+- Store suites run on PostgreSQL 18, the floor, in the `core` and `identity` parallel
+  job partitions, and `postgres-next` reports them on the next major.
 - A second `serve` replica shares idempotency and rate-limit state; a
   replay through either replica returns the stored response.
 - `infraweave all` refuses to start on a database migrated by a newer
@@ -896,7 +876,8 @@ checks have not seen.
 5. CI ([0016](../research/decisions/0016-testing-and-acceptance.md)): the required `fips-only` job runs `make test` and every
    acceptance partition with the binary built with `GOFIPS140=certified`
    and every process run with `GODEBUG=fips140=only`, outside the merged
-   coverage; the scheduled `objectstore-cloud` job runs `objectstoretest`
+   coverage; the weekly `object-storage-drivers` capability profile runs
+   `objectstoretest`
    against Amazon S3, Google Cloud Storage and Azure Blob Storage through
    OIDC federation, in buckets with a one-day lifecycle rule, and opens or
    updates an issue when it fails.
@@ -974,8 +955,8 @@ the tenancy model: root, the organizations it holds, their accounts, their
 members and the members each account admits.
 
 **Tasks**
-1. `internal/access` skeleton (`api/`, `assembly/`, `internal/core`,
-   `internal/adapters/{http,pg}`) with its migration stream:
+1. `internal/access` in the [shape of a domain](repo-layout.md#the-shape-of-a-domain)
+   with its migration stream:
    `organizations` (an immutable slug and a display name), `accounts` (its
    organization, an immutable slug and a display name), `members` and
    `member_identities` (one row per identity provider identity of a
@@ -986,7 +967,7 @@ members and the members each account admits.
    which only operator principals reach. `internal/kernel`
    `organization.go`, `account.go` and `principal.go`, whose principal names
    its organization, its account and, for a person, its member.
-2. `internal/access/internal/core/token`: JWTs with go-jose, the
+2. `internal/access/core/token`: JWTs with go-jose, the
    `api-token` ES256 key, `next`, `active`, `retiring` and `retired`
    states and the daily `authn.keys.rotate` task.
    `internal/platform/crypt/signer` signs with a local key or a KMS
@@ -995,7 +976,7 @@ members and the members each account admits.
    The issuer defaults to `server.public_url`, which `serve` and `all`
    require ([0020](../research/decisions/0020-reference-deployments-and-packaging.md)).
    Tests: `TestUnitTokenClaims`, `TestUnitKeyRotation` in virtual time.
-3. `internal/access/internal/core/apikey`: `iwk_` secrets hashed with
+3. `internal/access/core/apikey`: `iwk_` secrets hashed with
    SHA-256, `POST /auth/token` exchange (`apiKeyUser`), reset, disable,
    delete, `last_used_at`; OIDC API keys verified against the issuer's JWKS
    with the allowlist. `pkg/sdk` gains the exchange and exchanges again
@@ -1011,7 +992,7 @@ members and the members each account admits.
    `role_bindings` table for and reads, and P4b's API key bindings
    write. Feature: `auth/api_keys.feature` (`@postgres`,
    `@oidc`). Records DV-013 and DV-014.
-4. `internal/access/internal/core/session` and the chi
+4. `internal/access/core/session` and the chi
    `authn.Middleware`: session rows, the `__Host-infraweave_session` cookie
    with the `Origin` rule, the 60-second cache cleared by
    `infraweave_invalidate`, forced revocation, `authn.sessions.expire`;
@@ -1032,8 +1013,7 @@ members and the members each account admits.
 6. Remove the "auth not enforced" note from `README.md`; `bearerAuth` is now
    enforced by the middleware on every route except health, discovery and
    login callbacks.
-7. The [domain wiring](#adding-a-domain) of `access`, a
-   hexagon, so it also takes a `core-not-adapters` entry; it is the first
+7. The [domain wiring](#adding-a-domain) of `access`; it is the first
    domain in `domains.go` and the migration order. Its `features` edge lands with
    P3b and its access-owned `accessapi.LoginEvaluator` back edge with P13b
    ([declared graph](repo-layout.md#declared-graph)).
@@ -1084,7 +1064,7 @@ use.
 
 **Tasks**
 1. Members, managed users and groups in
-   `internal/access/internal/core/{member,user,group}`. A managed user is a
+   `internal/access/core/{member,user,group}`. A managed user is a
    member of the organization as one account sees it: inviting adds the
    person to the organization if it is not yet a member and admits it to
    the account, and a role in one account grants nothing in another.
@@ -1184,7 +1164,7 @@ use.
    `tiers/features.feature`, `tiers/billing.feature`. Records DV-079
    and DV-080.
 8. The OAuth authorization server of decision 0006 in
-   `internal/access/internal/core/oauth`, for MCP clients of `/mcp` and
+   `internal/access/core/oauth`, for MCP clients of `/mcp` and
    `/flows/mcp`: RFC 8414 metadata, RFC 7591 dynamic client registration,
    and the authorization and token endpoints; PKCE with `S256` only; the
    consent step as an API operation that the console's consent page calls
@@ -1327,7 +1307,7 @@ Spaces and the evaluator decide every route from here on: deny by default,
 `404` for what the caller cannot read, `403` for what it can read but not do.
 
 **Tasks**
-1. `internal/access/internal/core/space`: `spaces`, the closure table,
+1. `internal/access/core/space`: `spaces`, the closure table,
    each account's top space, seeded with the account and addressed by its
    immutable slug, and the `legacy` space beneath it; slug rules; moves
    refused when a stack would lose a reachable entity. Nothing sits above an
@@ -1349,15 +1329,15 @@ Spaces and the evaluator decide every route from here on: deny by default,
    creating one write the `space-admin` binding on its top space as a row of
    `role_bindings`, in the same transaction. An API key's `admin` reads
    whether it holds `space-admin` on the account's top space (DV-013).
-3. `internal/access/internal/core/authz`: `Authorize` and `Reachable` over
+3. `internal/access/core/authz`: `Authorize` and `Reachable` over
    resident, propagated and inherited grants, the stack self-read, the
    in-run restriction; per-account snapshots rebuilt on `authz:<account>`.
    Tests: table tests from report 14's worked cases;
    `TestUnitClosureProperty`.
 4. Enforcement point: `x-infraweave-action` and `x-infraweave-subject` on
    every operation of `api/api.openapi.yaml`, the scaffolder writing them
-   from the catalogue, the generated route table and `authz.Require`
-   middleware. `api/api_test.go` fails on an operation without both.
+   from the catalogue, the generated route table and the middleware `access` supplies as
+   `accessapi.Requirer`. `api/api_test.go` fails on an operation without both.
    Every resource the API returns carries `allowedActions`, computed by the
    evaluator that enforces them ([0023](../research/decisions/0023-console.md)). Records DV-108.
    The `User` view's `admin` and `actions` join its composition in the
@@ -1394,10 +1374,10 @@ Custom roles and every binding kind, with the grant views that explain why a
 caller can do something.
 
 **Tasks**
-1. `internal/access/internal/core/role`: `roles`, `role`, `roleCreate`,
+1. `internal/access/core/role`: `roles`, `role`, `roleCreate`,
    `roleUpdate`, `roleDelete`; disabled and deprecated actions refused with
    `422`. Feature: `authz/roles.feature`.
-2. `internal/access/internal/core/binding`: user, group, API key and stack
+2. `internal/access/core/binding`: user, group, API key and stack
    bindings, single and batch: `userRoleBinding*` (5),
    `userGroupRoleBinding*` (5), `apiKeyRoleBinding*` (5),
    `stackRoleBinding*` (5), `apiKeyApiKeyRoleBindings`,
@@ -1440,7 +1420,7 @@ update semantics, input strictness and search every later family reuses.
    `LockForRun`, `Settings` and `StackChanged`. Operations: `stacks`,
    `stack`, `stackCreate`, `stackUpdate`, `stackDelete`, `stackReslug`,
    `stackDisable`, `stackEnable`, `stackLock`, `stackUnlock`, `starSet`.
-   Feature: `stacks/crud.feature`.
+   Feature: `stacks/stacks.feature`.
 2. `internal/iac` with `terraform` and `opentofu` settings validation
    (`iac.ValidateSettings`), so vendor configuration is checked at write
    time; `iactest` contract suite. Each vendor is an option on its
@@ -1449,7 +1429,7 @@ update semantics, input strictness and search every later family reuses.
    `application/merge-patch+json` through the `PUT` path, `ETag` from the
    `version` column, `If-Match` with `412`; every input schema
    `additionalProperties: false`; label rules. Tests:
-   `api/updates.feature`, `api/strictness.feature`. Records DV-085 to
+   `api/updates.feature`, `api/bodies.feature`. Records DV-085 to
    DV-089.
 4. Stack search over P4's generic search: `searchStacks` and
    `searchStacksSuggestions`.
@@ -1477,8 +1457,7 @@ update semantics, input strictness and search every later family reuses.
    and `stacks` consume it, each deleting its rows of the account in
    batches, and the outbox retries a purge stopped part way until it
    finishes. The nightly `integrity.orphans` task counts held IDs whose
-   row is gone, per column, logging each column with any at warn until
-   P18b makes the counts a metric. Feature: `organization/account_settings.feature`
+   row is gone, per column, as a metric, and logs each column with any at warn. Feature: `organization/account_settings.feature`
    gains a deletion that leaves no stack or entitlement row of the
    account, and `platform/operator_organizations.feature` the same of an
    organization.
@@ -1536,9 +1515,8 @@ environment, and the expression engine every later surface uses.
    the cost limit and timeout, `now` and the random seed fixed per
    evaluation, results masked by decision 0013's masker,
    `internal/platform/mask`, which this phase creates for literal values
-   and P9 extends with the well-known patterns. The `expressions` domain,
-   `internal/expressions`, serves `POST /expressions/check`, `/complete`
-   and `/evaluate` over the surfaces each domain's assembly lists through
+   and P9 extends with the well-known patterns. `internal/gateway/expressions` serves `POST /expressions/check`, `/complete`
+   and `/evaluate` over the surfaces each domain lists through
    `Surfaces()`, as decision 0024 specifies them. Tests:
    `TestUnitExprLibrary`, `TestUnitExprTemplates`,
    `TestUnitExprDeterminism`, `TestUnitExprCostLimit`,
@@ -1583,7 +1561,7 @@ public Git repository shows its branch head and the commit its runs use,
 before any VCS integration exists.
 
 **Tasks**
-1. The [domain wiring](#adding-a-domain) of `vcs`, a hexagon, after
+1. The [domain wiring](#adding-a-domain) of `vcs`, after
    `configuration` in `domains.go`; `runs`, `state`, `cloud` and `registry`
    take their places before it as they arrive. Its edges to `features`,
    `access` and `stacks`; its `runs` edge lands with P7, its `policies`
@@ -1593,8 +1571,8 @@ before any VCS integration exists.
 2. The `@vcs` fixture: a Gitea container with a repository seeded per
    scenario, served over HTTPS with a CA the `infraweave` subprocess trusts,
    and steps that push commits and read a branch head.
-3. `internal/vcs/internal/core/port`'s `Source` and the `rawgit` provider
-   (public HTTPS, no credential) in `internal/vcs/internal/adapters/rawgit`:
+3. `internal/vcs/core/port`'s `Source` and the `rawgit` provider
+   (public HTTPS, no credential) in `internal/vcs/adapters/rawgit`:
    `ResolveRef`, `ReadFile` and `AffectedFiles`; the `sourcetest` contract
    suite every provider passes.
 4. The tracked commit: `trackedCommit`, `trackedBranchHead` and
@@ -1625,7 +1603,7 @@ moves a run between states in one transaction. Runs can be created and
 queued; nothing executes them until P8.
 
 **Tasks**
-1. `internal/runs` (hexagon) with its migration stream: `runs`,
+1. `internal/runs` with its migration stream: `runs`,
    `run_state_transitions`, `stack_run_locks`, `stack_run_state`,
    `stack_outputs`. Each transition writes the stack's `state` and
    `blocked` through `stacksapi` in its transaction, so stack lists filter,
@@ -1635,17 +1613,17 @@ queued; nothing executes them until P8.
    `internal/kernel/run.go` holds the 21 `RunState`
    values (`PENDING` absent, `UNKNOWN` never assigned), `RunType`,
    `StackState` and `RunPriority`.
-2. `internal/runs/internal/core/machine`: the edges of the
+2. `internal/runs/core/machine`: the edges of the
    [run-transitions register](../data/run-transitions.json), report 08's
    T1 to T43 and decision 0008's T44 and T45, as data, with guards. Tests:
    `TestUnitTransitionTable` over every edge and every illegal pair;
    `TestUnitTransitionRegister` reads the register and fails on an edge the
    machine is missing or has beyond it.
-3. `internal/runs/internal/core/lifecycle`: `Transition` with
+3. `internal/runs/core/lifecycle`: `Transition` with
    `state_version` fencing, the stack state update, `outbox.Append` of
    `run_updated`, terminal lock release and the `run.schedule` follow-up;
    `Create` with deduplication on stack, commit and run type.
-4. `internal/runs/internal/core/schedule`: `run.schedule`
+4. `internal/runs/core/schedule`: `run.schedule`
    with unique key `stack:<id>`, the stack lock for blocking runs, the
    disabled-stack and dependency gates (approval and dependencies are
    no-ops until P13 and P16), the seven priority levels.
@@ -1658,8 +1636,7 @@ queued; nothing executes them until P8.
    imports no `runs` package. Feature: `runs/queue.feature` (a blocking
    run takes the lock, a second waits, cancel releases it). A run's
    `allowedActions` include only the transitions its state allows.
-6. The [domain wiring](#adding-a-domain) of `runs`, a
-   hexagon, after `configuration` in `domains.go` and the migration order:
+6. The [domain wiring](#adding-a-domain) of `runs`, after `configuration` in `domains.go` and the migration order:
    its edges to `features`, `access`, `stacks`, `configuration` and
    `vendors`, with `runs` and `stack_run_locks` referencing `stacks`, and
    `vcs`' edge to `runs`. Its `workers` edge lands with P8 and its
@@ -1689,13 +1666,13 @@ Decisions: [0008](../research/decisions/0008-run-execution-and-worker-protocol.m
 
 Private worker pools, the `/worker/v1` protocol and `infraweave launcher`, which
 claims a run, prepares it and starts a container from the same binary. The
-container runs a stub runner until P9. The source and its credential, tool
-versions and the encrypted workspace arrive with P9, the state backend with
-P8b, the launcher's run and no-log timeouts with P10, and the run's trace
-context in the assignment with P18b.
+phases the runner executes, the source and its credential, tool versions and
+the encrypted workspace are P9's, the state backend is P8b's, the launcher's
+run and no-log timeouts are P10's, and the run's trace context in the
+assignment is P18b's.
 
 **Tasks**
-1. `internal/workers` (hexagon) with `worker_pools`, `workers`,
+1. `internal/workers` with `worker_pools`, `workers`,
    `worker_nonces`, `worker_pool_ca`: pool creation from a CSR for a P-256
    key signed by the installation pool CA, the pool token, reset by
    certificate serial; the `private-worker-pools` capability and the
@@ -1716,16 +1693,16 @@ context in the assignment with P18b.
    Feature: `workers/pools.feature`.
 2. `api/src/worker/` bundled to `api/worker.openapi.yaml`, generated into
    `internal/platform/gen/worker` and `internal/agent/wire`;
-   `internal/workers/internal/adapters/protocol` serves `register`, `poll`,
+   `internal/workers/adapters/protocol` serves `register`, `poll`,
    `deregister`, `runs/{run}/spec`, `reports`, `upload-urls`, `log-chunks`,
    `artifacts` and `workspace`. Held polls woken by `infraweave_runs`; the
    claim with `FOR UPDATE SKIP LOCKED` in
-   `internal/runs/internal/core/schedule`, over the columns `runs` gains in
+   `internal/runs/core/schedule`, over the columns `runs` gains in
    its `CREATE`: `worker_id`, `worker_pool_id` and `priority_tier`, with
-   the claim's partial index. `internal/runs/internal/core/report` takes
+   the claim's partial index. `internal/runs/core/report` takes
    reports through the worker-report edges, with a report one state
-   version behind answered again, and a `succeeded` report of `PLANNING`
-   answering `501` until P8b task 4's plan decision; it signs uploads under
+   version behind answered again; P8b task 4 decides a `succeeded` report of
+   `PLANNING`. It signs uploads under
    `<account>/<run>/<state>-<stateVersion>/<name>`, sealed artifacts under
    the content key `seal.ArtifactKey` derives, and commits them into
    `run_log_chunks` and `run_artifacts`, which the account purge deletes
@@ -1734,11 +1711,11 @@ context in the assignment with P18b.
    replayed `jti`, skewed `iat`), `TestAccRunClaim` (50 concurrent pollers,
    one claim per run), `TestUnitReport`, `TestAccReportStore`,
    `TestAccRunReports`. Records DV-008, DV-024, DV-027.
-3. `internal/runs/internal/core/handover`: the run specification with the
+3. `internal/runs/core/handover`: the run specification with the
    environment resolved by P6's `configuration/api.Environment`, the run
    token, the in-run API token, and the secret part sealed to the pool key
    with decision 0013's pool envelope (ECDH P-256, HKDF-SHA256,
-   AES-256-GCM); the per-run artifact key. `runsassembly.Deps` gains
+   AES-256-GCM); the per-run artifact key. `runs.Deps` gains
    `configapi.Environment`, the edge P7 task 6 leaves to P8, and the
    environment's templates are rendered here (P7 task 7).
    `GET /worker/v1/runs/{run}/spec` takes the run token as a `runner`
@@ -1755,9 +1732,8 @@ context in the assignment with P18b.
    input), `executor/docker` (the launcher's own binary bind-mounted
    read-only as the container's root process, UID 1983, labelled with the
    worker and the run) and `agenttest`. `internal/agent/cli` holds
-   `infraweave launcher` and the hidden `infraweave runner` stub, which
-   reports `started` and then `failed` with a note that this build's runner
-   executes no phase; `cmd/infraweave/agent.go` registers both.
+   `infraweave launcher` and the hidden `infraweave runner`, whose phases are
+   P9's; `cmd/infraweave/agent.go` registers both.
    `infraweave launcher` serves `/livez`, `/startupz` and `/readyz` on an
    admin listener, as `serve` does. Tests: the launcher over `agenttest` in
    virtual time, `TestAccDockerExecutor`.
@@ -1791,8 +1767,7 @@ context in the assignment with P18b.
    `TestUnitWorkerPoolSample` in virtual time with a retention case,
    `TestAccWorkerPoolSamples` (two writers at once write one row per
    pool), `TestAccClaimQueued`.
-7. The [domain wiring](#adding-a-domain) of `workers`, a
-   hexagon, after `access` in `domains.go` and the migration order: its
+7. The [domain wiring](#adding-a-domain) of `workers`, after `access` in `domains.go` and the migration order: its
    edges to `features` and `access`, and the edges waiting on it, `stacks`
    to `workers` (a stack's worker pool references `worker_pools`) and
    `runs` to `workers` (`runs.worker_id` and `runs.worker_pool_id` hold
@@ -1837,7 +1812,7 @@ rollback, the signed URLs, Tofu Workspaces and retention are P11's.
 **Tasks**
 1. `internal/state` (flat domain) with `state_workspaces`, `state_locks` and
    `managed_state_versions`; `api/` with `Versions.Latest` and `Outputs`.
-2. `internal/state/internal/backend`: `GET`, `POST`, `LOCK` and `UNLOCK` on
+2. `internal/state/adapters/backend`: `GET`, `POST`, `LOCK` and `UNLOCK` on
    `/state/v1/stacks/{stack}` and the workspace form, registered with
    `chi.RegisterMethod`, on the API listener behind the shared controls of
    [0003](../research/decisions/0003-api-conventions.md) with the deviations
@@ -1986,7 +1961,7 @@ that depend on them.
 
 **Tasks**
 1. Run types: proposed, tracked, task, destroy and testing paths in
-   `internal/runs/internal/core/lifecycle`; `taskCreate` with
+   `internal/runs/core/lifecycle`; `taskCreate` with
    `skipInitialization`; `runTriggerBatch`; destroy on delete, where
    `stackDelete` with `destroyResources` creates a `DESTROY` run and the
    stack goes when it finishes; the runner's `PERFORMING` and
@@ -1996,7 +1971,7 @@ that depend on them.
 2. Actions: `runRetry`, `runStop`, `runKill` (signals through the poll),
    `runTargetedReplan` with `PREPARING_REPLAN` and T44, `runPromote`,
    `runDiscardAll`, `runComment`, `runLogsDelete`.
-3. `internal/runs/internal/core/timers`: `run.timers` every minute for the
+3. `internal/runs/core/timers`: `run.timers` every minute for the
    2, 7 and 30 day rules; the run timeout and no-log timeout enforced by the
    launcher; `runLogRetentionDays`.
 4. Outputs and diagnostics: `stack_outputs` sealed per output with
@@ -2110,18 +2085,18 @@ a source credential for its repository.
    `vcsIntegrationTest`, `searchVCSIntegrations`,
    `searchVCSIntegrationsSuggestions`,
    `attachableVCSIntegrationsForProviderInSpace`.
-2. `internal/vcs/internal/adapters/github`: `Source`, `Browse` and `Tester`
+2. `internal/vcs/adapters/github`: `Source`, `Browse` and `Tester`
    over account-owned GitHub App integrations, with the chi
    fake `githubfake`. Operations: `githubIntegration`,
    `githubIntegrationUpdate`, `githubEnterpriseIntegrationCreate`,
    `githubEnterpriseIntegration`, `githubEnterpriseIntegrationUpdate`,
    `githubEnterpriseIntegrationDelete`, `githubEnterpriseIntegrationTest`,
    `githubAppGenerateManifest`, `githubAppCreateFromManifest`.
-3. `internal/vcs/internal/adapters/gitlab`: the same capabilities over a
+3. `internal/vcs/adapters/gitlab`: the same capabilities over a
    GitLab access token, with `gitlabfake`. Operations:
    `gitlabIntegrationCreate`, `gitlabIntegration`, `gitlabIntegrationUpdate`,
    `gitlabIntegrationDelete`, `gitlabIntegrationTest`.
-4. `internal/vcs/internal/adapters/bitbucketcloud` and `bitbucketdc`: the
+4. `internal/vcs/adapters/bitbucketcloud` and `bitbucketdc`: the
    same capabilities over an app password or access token, and over a
    Bitbucket Data Center HTTP access token, with `bitbucketcloudfake` and
    `bitbucketdcfake`. Operations: `bitbucketCloudIntegrationCreateV2`,
@@ -2132,7 +2107,7 @@ a source credential for its repository.
    `bitbucketDatacenterIntegrationUpdate`,
    `bitbucketDatacenterIntegrationDelete`,
    `bitbucketDatacenterIntegrationTest`.
-5. `internal/vcs/internal/adapters/azuredevops`: the same capabilities over
+5. `internal/vcs/adapters/azuredevops`: the same capabilities over
    a personal access token, with `azuredevopsfake`. Operations:
    `azureDevOpsRepoIntegrationCreate`, `azureDevOpsRepoIntegration`,
    `azureDevOpsRepoIntegrationUpdate`, `azureDevOpsRepoIntegrationDelete`,
@@ -2141,8 +2116,8 @@ a source credential for its repository.
    `vcsIntegrationSearchUsersSuggestions` through each integration's
    `Browse`.
 7. Private stacks and the run's source credential:
-   `vcsapi.Sources.Credential` mints a token for the run's one repository
-   where the provider can (a GitHub installation token, a GitLab project
+   the server fetches a run's source, which `vcs` hands `runs` through
+   `runsapi.RunSources`, with a token minted for the run's one repository where the provider can (a GitHub installation token, a GitLab project
    access token, a Bitbucket Data Center repository access token), revoked
    when the run ends, and hands the integration's token otherwise.
    Feature: `vcs/sources.feature` gains a private stack on each provider.
@@ -2297,7 +2272,7 @@ in as `test/fixtures/policy-inputs`
    the 100 most recently updated. The real-service matrix includes concurrent
    label writes, one selected-policy evaluation, queue rollback/recovery and C9's
    full REST deletion replay. Run-policy evaluation remains in the later tasks.
-3. `internal/policies/internal/{inputs,combine}`: per-type input structs
+3. `internal/policies/core/{inputs,inputbuilder,combine}`: per-type input structs
    matching report 09 section 4 and every key of the recorded inputs in
    `test/fixtures/policy-inputs`, with the reference's `spacelift.*` input
    keys named `infraweave.*`: `reviews.current` and `reviews.older` as
@@ -2309,7 +2284,7 @@ in as `test/fixtures/policy-inputs`
    among approving policies failing the run. Tests:
    `TestUnitPolicyContract`, which reads every fixture through a relative
    path, maps `spacelift` to `infraweave`, and fails on a key with no field
-   or a JSON type that differs; `TestUnitCombination`. `POST /policies/check`, served by `expressions`
+   or a JSON type that differs; the `TestUnitCombination…` tests. `POST /policies/check`, served by `gateway/expressions`
    over the surface `policies` lists in `Surfaces()`, compiles a body
    with the preamble and returns diagnostics with ranges ([0024](../research/decisions/0024-expression-language.md)),
    each from OPA's location by decision 0009's rule, since OPA's errors
@@ -2327,7 +2302,8 @@ in as `test/fixtures/policy-inputs`
    0009 records. The `sanitized()` built-in hashes with
    `internal/iac/sanitize`, decision 0009's hash (DV-031), the package
    task 7's runner step uses, so the worker and the built-in never differ.
-4. Evaluation points in `internal/runs/internal/core/gates`, with the
+4. Evaluation points in `internal/runs/core/{approval,policytrigger,initialization}`,
+   over the facts of `policyinput` and with the receipts of `evidence`, and the
    operations `runReview` and `runPolicyReceiptSample`:
    - approval on entering `QUEUED`, before `READY`, then `UNCONFIRMED` and
      `PENDING_REVIEW`, and on each `runReview`, for proposed and tracked runs;
@@ -2346,15 +2322,15 @@ in as `test/fixtures/policy-inputs`
    - flags reach the same run's later evaluations and the next run's
      `previous_run`, never a triggered run.
 5. Features, against a real Terraform run:
-   - `policy/approval.feature`: approval in `QUEUED` and again in
+   - `policies/approval.feature`: approval in `QUEUED` and again in
      `UNCONFIRMED`; a reject fails the run; one reject among approving
      policies fails it; a proposed run waits for approval;
-   - `policy/push.feature`: no matching rule ignores the push; `cancel`
+   - `policies/push.feature`: no matching rule ignores the push; `cancel`
      discards an unconfirmed run and cancels a queued one; a pull request
      event and the branch push of one commit make one proposed run;
-   - `policy/plan.feature`: a warning's history entry; a deny on a proposed
+   - `policies/plan.feature`: a warning's history entry; a deny on a proposed
      run fails it; a plan flag reaches the approval input;
-   - `policy/trigger.feature`: a finished run triggers the named stack on
+   - `policies/trigger.feature`: a finished run triggers the named stack on
      its tracked commit; failed and discarded runs are evaluated too.
 6. The [domain wiring](#adding-a-domain) of `policies`,
    after `configuration` and before `runs` in `domains.go` and the
@@ -2363,7 +2339,7 @@ in as `test/fixtures/policy-inputs`
    `runs` to `policies` (receipt policy IDs validated through policiesapi,
    with no cross-domain SQL foreign key) and
    `vcs` to `policies` (push policies through `policiesapi.Evaluator`),
-   and `registry`'s and `intelligence`'s if P17 or P25 has landed.
+   `registry`'s edge lands with P17 and `intelligence`'s with P25.
    `policies` imports none of its callers
    ([declared graph](repo-layout.md#declared-graph)).
 7. Plan sanitization on the worker (decision 0009): `internal/iac/sanitize`
@@ -2456,7 +2432,7 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
    `LOGIN_POLICIES`), which revokes every session but the caller's and
    keeps the other scheme's bindings and policies untouched, so switching
    back restores them.
-2. Login policies through `internal/access/internal/core/login`:
+2. Login policies through `internal/access/core/login`:
    authorization per account, after the organization has authenticated the
    member. The account's `LOGIN` policies, evaluated on its top space,
    admit or refuse the member and compute its roles when it enters the
@@ -2466,14 +2442,14 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
    `422 validation-failed`. The accounts that admit a member are the
    entries of its account switcher, which is empty when none does. `access`
    evaluates them through `accessapi.LoginEvaluator`, a back edge that policies implements and
-   `internal/app` sets after construction (`SetEvaluator`), adding no
+   `internal/app` sets after construction (`BindLoginEvaluator`), adding no
    import ([declared graph](repo-layout.md#declared-graph)). Features:
-   `policy/login.feature`, `authz/login_policy.feature`.
+   `authz/login_policy.feature` and the `authz/login_*.feature` files beside it.
 3. `TASK` and server-side `INITIALIZATION` types: live, evaluated, and
    created only through the API, as Spacelift's console does not offer them,
    each answer carrying a `Deprecation` header; `ACCESS` stays absent
-   (C47). Features: `policy/task.feature`,
-   `policy/initialization.feature`, `tiers/deprecation.feature`, where
+   (C47). Features: `runs/tasks.feature`,
+   `policies/initialization.feature`, `tiers/deprecation.feature`, where
    C52 now records server initialization READY → FAILED before worker
    preparation, with its exact denial note; #660 adds that missing machine edge.
    TASK deny-before-creation remains unobserved on the available account.
@@ -2487,7 +2463,7 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
    for plan, module and run type for notification
    ([32](../research/reference/32-spacelift-console-survey.md) section 16.1).
    Test: a sealing test that finds no input value in the object store.
-   Feature: `policy/sampling.feature`.
+   Feature: `policies/sampling.feature`.
 5. Simulation and templates: `policySimulatev2`, with no receipt and no
    sample; `policyTemplate`, `searchPolicyTemplates` and
    `searchPolicyTemplatesSuggestions` from the MIT example library at a
@@ -2500,7 +2476,7 @@ Intent policies. The 2026-11-17 survey listed 59 templates; C54 records
    `searchPolicyTemplates` serves the library less its login templates,
    which the corpus test still runs. Simulation takes an edited input and
    answers the whole decision document. Feature:
-   `policy/simulation.feature`.
+   `policies/simulation.feature`.
 6. A policy's page in the console reads evaluations, samples and
    simulation through these operations alone: body, used-by and samples
    tabs, and a simulation panel; a notification policy has no used-by tab,
@@ -2575,7 +2551,8 @@ unproven until their hosting proof.
    Define shared server-issued preparation deadlines, exact Pod recovery and
    signals; no privileged DinD, controller-host mounts or automatic re-execution.
    Ship `deploy/helm/infraweave-workers` and its CRDs. Feature:
-   `workers/kubernetes.feature` (`@kubernetes`, real digest-pinned k3s).
+   the `workers/kubernetes_*.feature` files (`@kubernetes`, real digest-pinned
+   k3s).
 3. `internal/agent/initpolicy`: complete versioned worker input, compile at
    startup, evaluate before source/restore and override tools, isolated bounded
    `exec` helpers using private argument/output frames, fail closed in the
@@ -2583,7 +2560,7 @@ unproven until their hosting proof.
    server policies/simulation remain forbidden. Verify the bare server run JWT
    with its actual run subject/audience, independently of optional user-metadata
    signatures and stack/commit validation. Features: `runs/signed.feature` and
-   `policy/worker_initialization.feature`.
+   `policies/worker_initialization.feature`.
 4. Reuse existing workers `availableAt`, busy/drained/offline state and minute
    samples; complete authorized pool worker/busy/queue projections through
    domain API ports. Capacity is configured per pool; this adds no queue-driven
@@ -2659,14 +2636,13 @@ and shows the subject template's default
    `installationAwsAccountId` (the reference's `spaceliftAwsAccountId`);
    the legacy
    `stackIntegrationAwsCreate` and `stackIntegrationAwsDelete` served and
-   deprecated. STS fake in `internal/cloud/internal/aws/awsfake`.
+   deprecated. STS fake in `internal/cloud/adapters/aws/awsfake`.
 3. Wiring ([domain wiring](#adding-a-domain)): `cloud`'s
-   graph rule and shared-rule entries, its place after `state` in
-   `domains.go` and the migration order, and its edges to `features`,
-   `access` and `stacks`; attachments hold their stacks through
+   place after `state` in `domains.go` and before `runs` in the migration
+   order, and its edges to `features`, `access`, `stacks` and `workers`; attachments hold their stacks through
    `stacksapi`, with a stack guard and a purge.
-   `internal/app` binds the `cloudapi.Credentials` back edge after
-   construction for `runs` to read at handover
+   `internal/app` hands `runs` the `cloudapi.Credentials` it reads at handover
+   after construction
    ([declared graph](repo-layout.md#declared-graph)).
 4. Azure and GCP: `azureIntegrations`, `azureIntegration`,
    `azureIntegrationByName`, `azureIntegrationCreate`,
@@ -2690,7 +2666,7 @@ and shows the subject template's default
    record and clear an admin's statement that consent was granted, which
    infraweave stores with its actor and time and never checks against
    Entra; both are audited.
-5. Feature: `integrations/cloud.feature` (`@postgres`, `@tofu`, `@oidc`) with
+5. Feature: the `cloud/*.feature` files (`@postgres`, `@tofu`, `@oidc`) with
    read and write attachments and the external ID suffix per run type.
 
 Every credential path is built and proven here on the fakes and the
@@ -2740,7 +2716,7 @@ from the moment its upstream run is created
    in `domains.go` and the migration order, and its edges to `features`,
    `access`, `stacks` and `runs`, holding their stacks through `stacksapi`
    with a stack guard and a purge; scheduled
-   and drift runs start through `runsapi.Runs`
+   and drift runs start through `runsapi.Creator`
    ([declared graph](repo-layout.md#declared-graph)).
 3. Drift detection: `drift_detection` rows, drift runs at priority levels 6 and 7 on
    private pools, each pool's drift run limits enforced in the claim
@@ -2773,7 +2749,7 @@ from the moment its upstream run is created
    `stackIntegrationDriftDetectionCreate`,
    `stackIntegrationDriftDetectionUpdate`,
    `stackIntegrationDriftDetectionDelete`.
-4. `internal/stacks/internal/dependency`: the dependency DAG with cycle
+4. `internal/stacks/core/dependency`: the dependency DAG with cycle
    rejection and references to outputs. Operations: `stackDependency`,
    `stackDependencyCreate`, `stackDependencyUpdate`,
    `stackDependencyDelete`, `stackDependenciesCreateInBatch`,
@@ -2791,7 +2767,7 @@ from the moment its upstream run is created
    `stateapi.Versions`, a back edge that `internal/app` sets after
    construction (`SetVersions`); its scenario joins
    `expressions/deploy.feature`. Records DV-107.
-5. `internal/runs/internal/core/dependencies`: a dependant's run is created
+5. `internal/runs/core/dependencies`: a dependant's run is created
    in the transaction that creates its upstream's run, on the dependant's
    tracked commit, with `triggered_by` `dependencies/<stack>` and `trigger`
    naming the upstream run and stack; it waits in `QUEUED` with a history
@@ -2835,7 +2811,7 @@ confirmation
 ([32](../research/reference/32-spacelift-console-survey.md) section 16.6).
 
 **Tasks**
-1. `internal/registry` (hexagon) with modules, versions and test cases;
+1. `internal/registry` with modules, versions and test cases;
    archives built once per version into `modules`, from a server-side Git
    fetch of the version's commit
    ([0014](../research/decisions/0014-module-and-provider-registry.md#module-protocol)).
@@ -2887,7 +2863,7 @@ confirmation
    fields and version downloads only, needs `module-sharing` in both
    accounts' entitlement, and its revocation hides the module while runs in
    flight finish. Records DV-112.
-4. Protocol in `internal/registry/internal/adapters/protocol`:
+4. Protocol in `internal/registry/adapters/protocol`:
    `/.well-known/terraform.json`, `/registry/modules/v1/...` versions and
    download with signed `X-Terraform-Get`, lenient version segments, the
    documented answers for unauthenticated callers, as hand-written chi
@@ -2969,7 +2945,7 @@ section 8), so the version flow is proven through `pkg/sdk` and
 `terraform init`.
 
 **Tasks**
-1. Providers in `internal/registry/internal/core/provider`: `type` is the
+1. Providers in `internal/registry/core/provider`: `type` is the
    provider's ID, unique in the account and matching `^[a-z0-9]+$`, as the
    console requires (report 15 says letters only; report 32 shows digits
    too); a provider belongs to a space and starts private, and only
@@ -3001,7 +2977,7 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `gpgKeyRevoke` (refused for a revoked key); a key is never deleted, and
    the GPG key operations belong to the feature `gpg-keys`, at Free.
    Test: `TestUnitGPGKeyRejectsPrivateKey`.
-4. Provider protocol in `internal/registry/internal/adapters/protocol`:
+4. Provider protocol in `internal/registry/adapters/protocol`:
    `providers.v1` in the discovery document,
    `/registry/providers/v1/<namespace>/<type>/versions` and the download
    metadata with `signing_keys`, public providers answered without
@@ -3066,7 +3042,7 @@ P18b; every domain already writes audit entries through
 ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
 
 **Tasks**
-1. Extend P12b's `internal/events` hexagon with `events.deliver`, the other
+1. Extend P12b's `internal/events` with `events.deliver`, the other
    sinks and event kinds, and notification-policy selection by space.
    Add `internal_error` and `worker_usage`, the last computed from P8's
    `worker_pool_samples` through `workers/api`, and the notification input
@@ -3263,7 +3239,7 @@ Deploy events reaching trigger blocks through the fan-out of P18 and every
 expression in CEL.
 
 **Tasks**
-1. `internal/flows` (hexagon) with the `flows` PostgreSQL schema and its
+1. `internal/flows` with the `flows` PostgreSQL schema and its
    own migration stream, UUIDv7 identifiers; Flows belongs to the account,
    which takes the place of Spacelift Flows' organization, so projects,
    apps and agent pools are the account's; `flows_memberships`, a personal
@@ -3355,7 +3331,7 @@ the Go app SDK, and Deploy blocks act on runs, templates and blueprints.
    release in CI (`TestUnitAppContractCompatible`); `pkg/flows/appsdk` with
    `appsdk.Serve`, schemas from Go types, KV, locks, timers, messages and
    widgets, and `appsdk/apptest`.
-2. The agent gateway in `internal/flows/internal/adapters/gateway`:
+2. The agent gateway in `internal/flows/adapters/gateway`:
    WebSocket at `wss://<host>/flows/agent/v1/connect` on every `serve`
    replica, `flows.agent_task` jobs partitioned by pool and claimed up to
    each agent's capacity, the one queue `serve` consumes
@@ -3378,8 +3354,9 @@ the Go app SDK, and Deploy blocks act on runs, templates and blueprints.
 4. Deploy blocks: trigger blocks on decision 0015's kinds, Trigger Run,
    Trigger Task, Confirm Run, Review Run, Deploy Template, Deploy Blueprint
    and the API Request kind that calls a REST operation by `operationId`
-   through `internal/platform/httpkit/dispatch`, which `internal/app` binds
-   to the composed router after construction, so the call passes the
+   through `internal/platform/httpkit/dispatch`. This task creates that package:
+   it runs one operation in process as the calling principal, and `internal/app`
+   binds it to the composed router after construction, so the call passes the
    middleware, authorization and feature gate of an external request
    ([0004](../research/decisions/0004-repository-architecture.md)); each
    block acts with the Deploy role bindings of its Flows project. Feature:
@@ -3407,7 +3384,7 @@ repositories Spacelift hosts, an Enterprise feature
 ([32](../research/reference/32-spacelift-console-survey.md) section 11).
 
 **Tasks**
-1. `internal/vcs/internal/adapters/agentgateway`: `vcs_agent_pools`
+1. `internal/vcs/adapters/agentgateway`: `vcs_agent_pools`
    (name, description, a sealed pool credential shown once at creation and
    at reset), connections and the `UNLOGGED` `vcs_agent_requests`, the
    long-poll `POST /vcs-agent/v1/poll` and `/responses/{id}`, routing
@@ -3654,7 +3631,7 @@ templates, of which Checkov, Terrascan, Trivy, Trufflehog and Wiz scan
    OpenTofu at a version each supports, with its state untouched. Feature:
    `vendors/opentofu_migration.feature` (`@terraform`, `@tofu`), where C186
    and C187 are awaited.
-4. `internal/plugins` (flat domain), added through the
+4. `internal/plugins`, added through the
    [domain wiring](#adding-a-domain) after `runs` in `domains.go` and the
    migration order, with edges to `features`, `access`, `configuration`
    and `runs`, and to `policies` if P13 has landed (P13 adds it
@@ -3853,7 +3830,7 @@ scenarios assert infraweave's recorded choice. The scanners users run
 today are plugins (P20b) whose results plan policies read (P13).
 
 **Tasks**
-1. `internal/resources/internal/scans`: scan configurations in `scans`
+1. `internal/resources/core/scans`: scan configurations in `scans`
    (`account_id`, `id`, `space_id`, `name`, `description`, `labels`,
    `worker_pool_id`, `provider_configs`), each provider configuration
    checked against the JSON Schema that `scanProviderSchemas` answers, and
@@ -3922,8 +3899,8 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
 ([32](../research/reference/32-spacelift-console-survey.md) section 6).
 
 **Tasks**
-1. `internal/access/internal/adapters/{oidc,saml}` and
-   `internal/access/internal/core/sso`: OIDC SSO with PKCE, SP-initiated
+1. `internal/access/adapters/{oidc,saml}` and
+   `internal/access/core/sso`: OIDC SSO with PKCE, SP-initiated
    SAML, the GitHub OAuth front end. Identity providers belong to the
    organization, which may hold more than one, in `identity_providers`
    with sealed secrets; the `Organization` tag manages every provider, and
@@ -3954,7 +3931,7 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
    through each provider, and merges them into one member ID; nothing is
    linked by e-mail address. Feature:
    `auth/identity_linking.feature`. Records DV-110.
-4. `internal/access/internal/core/scim`: SCIM v2 users and groups, which
+4. `internal/access/core/scim`: SCIM v2 users and groups, which
    provision the organization's members, with filters, `PATCH` and
    reconciliation; `scimSettings`,
    `createOauthClientForSCIM` (no input; it answers the client ID and the
@@ -3963,7 +3940,7 @@ and group mappings, and shows web sessions ending 10 hours after sign-in
    sessions and personal keys. Built on `github.com/elimity-com/scim`,
    with SCIM tokens of actor kind `scim`. Feature: `auth/scim.feature`,
    with Entra ID's and Okta's request sequences.
-5. `internal/access/internal/core/mfa`: WebAuthn registration and login,
+5. `internal/access/core/mfa`: WebAuthn registration and login,
    `enforceMFA`, `accountToggleEnforcingMFA`, `securityKeys`,
    `securityKeyDelete`, `userSecurityKeyDeleteAll`. MFA enforcement and the
    session lifetime are the organization's and apply in every one of its
@@ -4128,7 +4105,7 @@ of its own.
    orval generates the TypeScript client and hooks from the served bundles;
    they are committed, regenerated by `make generate` and checked by
    `make verify-generate`.
-2. Serving in `internal/platform/httpkit/console`: Vite writes the build
+2. Serving in `internal/gateway/console`: Vite writes the build
    to its `dist/`, embedded through `embed.FS` with a committed marker
    file, since `//go:embed` reads only below its own package's directory
    and so cannot reach `web/console`; `internal/app/router.go` mounts it
@@ -4189,9 +4166,9 @@ Bring-your-own-model AI integrations, an optional installation default with a
 budget, Infra Assistant and run summaries, and the hosted `/mcp` server.
 
 **Tasks**
-1. `internal/intelligence` (hexagon) with the `Provider` interface and the
+1. `internal/intelligence` with the `Provider` interface and the
    Anthropic, OpenAI, Google and Bedrock adapters in
-   `internal/intelligence/internal/adapters/providers`, each with a chi fake.
+   `internal/intelligence/adapters/providers`, each with a chi fake.
    Operations: `aiIntegrations`, `aiIntegration`, `aiIntegrationCreate`,
    `aiIntegrationUpdate`, `aiIntegrationDelete`, `aiIntegrationToggle`,
    `availableAIProviders`, `availableAIModels`. Tests:
@@ -4223,8 +4200,8 @@ budget, Infra Assistant and run summaries, and the hosted `/mcp` server.
 4. Infra Assistant over one tool layer, streamed over SSE, with
    confirmation of destructive calls; run summaries with masked logs. The
    `query` and `mutate` tools run a REST operation by `operationId` as the
-   calling member through `internal/platform/httpkit/dispatch`, which
-   `internal/app` binds to the composed router after construction
+   calling member through `internal/platform/httpkit/dispatch`, which P18d
+   creates
    ([0004](../research/decisions/0004-repository-architecture.md)).
    Feature: `ai/assistant.feature`. Records DV-072, DV-073.
 5. The hosted `/mcp` server with its protected-resource metadata naming

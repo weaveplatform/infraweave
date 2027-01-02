@@ -16,8 +16,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/plan"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // plans is the directory of internal/iac's recorded plans, by tool.

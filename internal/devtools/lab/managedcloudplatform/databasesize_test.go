@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // databaseMebibytes is the memory of each managed database size a hosting

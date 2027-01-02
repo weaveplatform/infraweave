@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/aws"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/relyingparty"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const (
@@ -277,7 +277,7 @@ func like(pattern, s string) bool {
 
 // subject is the sub of a run's token under the default subject template,
 // space:{spaceId}:{callerType}:{callerId}:run_type:{runType}:scope:{scope}.
-// ref: internal/access/internal/core/federation/subject.go DefaultSubjectTemplate
+// ref: internal/access/core/federation/subject.go DefaultSubjectTemplate
 func subject(space, stack, runType, scope string) string {
 	return "space:" + space + ":stack:" + stack + ":run_type:" + runType + ":scope:" + scope
 }
@@ -305,7 +305,7 @@ func tagSession(principal string) request {
 }
 
 // externalID is the server's external ID of a stack's side.
-// ref: internal/cloud/internal/core/formats.go ExternalID
+// ref: internal/cloud/core/integration/formats.go ExternalID
 func externalID(slug, stack, side string) string {
 	return slug + "@" + integration + "@" + stack + "@" + side
 }

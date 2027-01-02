@@ -1,0 +1,11 @@
+internal/stacks/stacks_test.go os.Chdir
+internal/stacks/stacks_test.go os.DirFS
+internal/stacks/stacks_test.go os.Open
+internal/stacks/stacks_test.go os.ReadFile
+internal/stacks/stacks_test.go t.Chdir
+internal/stacks/stacks_test.go time.Sleep
+internal/stacks/stackstest/stackstest.go os.DirFS
+internal/stacks/stackstest/stackstest.go os.Open
+internal/stacks/stackstest/stackstest.go os.ReadFile
+test/acceptance/wait.go os.ReadFile
+test/acceptance/wait.go time.Sleep

@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 

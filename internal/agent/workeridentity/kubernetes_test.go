@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
 )
 
 const serviceAccount = "system:serviceaccount:iw-workers:workers-worker-controller"

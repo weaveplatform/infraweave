@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	operatorapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
@@ -27,7 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // integrations is an IntegrationHealth that answers of, or err.
@@ -56,8 +56,8 @@ func TestUnitInstallationStatus(t *testing.T) {
 			"objectstore": {Status: health.Failing, LastSuccess: &at, LastFailure: &at, Code: "503", Message: "busy"},
 			"kek":         {Status: health.Unknown}, "signer": {Status: health.Healthy, LastSuccess: &at},
 		}},
-		Pools: func(context.Context) ([]workersassembly.PoolStatus, error) {
-			return []workersassembly.PoolStatus{
+		Pools: func(context.Context) ([]workersdomain.PoolStatus, error) {
+			return []workersdomain.PoolStatus{
 				{Account: acct, ID: "p", Name: "builders", Idle: 1, Busy: 2, Drained: 3, Offline: 4}, {ID: "public", Name: "public", Public: true},
 			}, nil
 		},
@@ -98,7 +98,7 @@ func TestUnitInstallationStatus(t *testing.T) {
 		"queues":       func(p *Platform) { p.Queues = fakeStats{err: down} },
 		"dependencies": func(p *Platform) { p.Dependencies = integrations{err: down} },
 		"pools": func(p *Platform) {
-			p.Pools = func(context.Context) ([]workersassembly.PoolStatus, error) { return nil, down }
+			p.Pools = func(context.Context) ([]workersdomain.PoolStatus, error) { return nil, down }
 		},
 	} {
 		without := p
@@ -137,11 +137,11 @@ func TestUnitAllJobKinds(t *testing.T) {
 	}
 
 	c := config.Defaults()
-	if !slices.Contains(jobKinds(c), accessassembly.RotateKeys.Name) {
+	if !slices.Contains(jobKinds(c), accessdomain.RotateKeys.Name) {
 		t.Error("no handler rotates the signing keys")
 	}
-	c.Auth.Signing.Rotation = accessassembly.RotationManual
-	if got := jobKinds(c); slices.Contains(got, accessassembly.RotateKeys.Name) || len(got) != len(allJobKinds)-1 {
+	c.Auth.Signing.Rotation = accessdomain.RotationManual
+	if got := jobKinds(c); slices.Contains(got, accessdomain.RotateKeys.Name) || len(got) != len(allJobKinds)-1 {
 		t.Errorf("keys rotated by hand need the handlers %q", got)
 	}
 }

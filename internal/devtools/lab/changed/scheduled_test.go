@@ -47,7 +47,7 @@ func TestUnitAScheduledRunReadsWhatItCoversFromTheFiles(t *testing.T) {
 		}, ""},
 		"the next major's image": {"postgres-next", func(w *world) { w.changed = []string{"test/deps/images.go"} }, "test/deps/images.go"},
 		"a store package":        {"postgres-next", func(w *world) { w.changed = []string{"internal/store/pg/pg.go"} }, "internal/store/pg/pg.go"},
-		"a release index reader": {"vendors-upstream", func(w *world) { w.changed = []string{"internal/platform/sql/sql.go"} }, "inputs of ./internal/vendors/internal/index"},
+		"a release index reader": {"vendors-upstream", func(w *world) { w.changed = []string{"internal/platform/sql/sql.go"} }, "inputs of ./internal/vendors/adapters/index"},
 		"the declaration":        {"vendors-upstream", func(w *world) { w.changed = []string{packagesFile} }, packagesFile},
 		"no catalogue":           {"stress", func(w *world) { w.catalogErr = errFake }, "what stress covers could not be read"},
 	} {

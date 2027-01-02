@@ -15,6 +15,6 @@
 //
 // # Dependencies
 //
-// It imports test/repofiles for the files and prometheus/otlptranslator, which
+// It imports internal/platform/testkit/repofiles for the files and prometheus/otlptranslator, which
 // the metrics' exporter names them with.
 package instruments

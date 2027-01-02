@@ -40,9 +40,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/controller"
 	"github.com/weaveplatform/infraweave/internal/agent/executor/kubernetes"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // chartPath is the infraweave-workers chart, relative to the module root.
@@ -820,7 +820,7 @@ func (c *controllerSteps) uninstallCharts(ctx context.Context) error {
 }
 
 // workerChart loads the infraweave-workers chart from its files, each read
-// through test/repofiles under tb.
+// through internal/platform/testkit/repofiles under tb.
 func workerChart(tb testing.TB) (*helmchart.Chart, error) {
 	tb.Helper()
 	var files []*archive.BufferedFile

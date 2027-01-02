@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // makefile is the Makefile's variables and recipes, enough of make to

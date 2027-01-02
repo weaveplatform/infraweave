@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // ErrPodNetwork is a lab cluster whose run Pods have no route to the host

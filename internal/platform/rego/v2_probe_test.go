@@ -20,7 +20,7 @@ import (
 	oparego "github.com/open-policy-agent/opa/v1/rego"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // v2Capabilities is a research-only variant. It changes released language

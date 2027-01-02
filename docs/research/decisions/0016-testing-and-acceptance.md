@@ -68,7 +68,7 @@ The sections below apply them; a section cites a decision by its label.
 | D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. A release pull request changes only `CHANGELOG.md` and `.release-please-manifest.json`, neither a test input, so it runs the plan, the docs check and the gate: publishing stamps the release's version into the worker chart when it packages it, so release-please leaves the chart alone. |
 | D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
 | D8 | A missing prerequisite fails a platform capability profile, with two exceptions: a version control provider that its capability profile file declares optional, of which `bitbucket-data-center` is the only one, and a chat service whose licence is missing or has ended. Such a run is reported as skipped, never as passed, and posts no commit status. |
-| D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
+| D9 | Tests read repository files only through `internal/platform/testkit/repofiles`, which records each read for the read map. |
 | D10 | Selection has no report-only period. Every confirmed miss is a selector bug. |
 | D11 | The unit tests run on Linux, macOS and Windows. |
 | D13 | Product gherkin feature scenarios are selected by parallel job partition: a changed feature file selects the parallel job partitions that place it; a change the features' test binary or a shipped binary under `cmd/` links or the features' test binary read selects every one. A selected parallel job partition runs whole, and one with nothing selected does not start. |
@@ -348,7 +348,7 @@ where the contract checks it instead.
   database, tokens, answers and the settings sections its servers start
   with. The areas share a gherkin feature scenario only through the
   `World`. No area imports another, and the harness imports none;
-  depguard's `acceptance-areas` rule holds both. The containers come from
+  `internal/layout`'s import rules hold both. The containers come from
   `test/deps`, which the tests beside the code share and which imports
   nothing of the acceptance harness (`test-deps`).
 - **Layering.** `test/deps` only starts dependencies and does not import
@@ -358,8 +358,8 @@ where the contract checks it instead.
   `test/lab/deployment`, which `infraweave-lab` writes through and the
   harness reads through. `internal/devtools/lab` may import packages under
   `test/`; no package under `test/` imports `internal/devtools`, and the
-  GitHub App client both use is `test/lab/githubapp` (D-U). depguard
-  enforces both rules.
+  GitHub App client both use is `test/lab/githubapp` (D-U).
+  `internal/layout`'s import rules hold both.
 - **The binary under test.** The harness builds `cmd/infraweave` once with
   `-cover -covermode=atomic` and runs it as a subprocess with `GOCOVERDIR`
   set to `cover/accept`, so `infraweave serve`, `scheduler`, `launcher` and `runner` all
@@ -802,7 +802,7 @@ rules. A test whose inputs did not change is not run again.
     package's directory; mode `none` otherwise;
   - `build` (the cross-compile and govulncheck): a package's source;
   - `lint` (golangci-lint, its fixtures, the signatures and the Terraform
-    roots' validation): a Go file, `test/depguard/`, `test/terraform/` or
+    roots' validation): a Go file, `test/bannedcalls/`, `test/terraform/` or
     the pinned linter version.
 
   The images are selected one by one, each by its own inputs: the
@@ -851,7 +851,7 @@ rules. A test whose inputs did not change is not run again.
   selected every feature at feature grain too
   ([the selection measurement](../../implementation/selection-measurement.md)).
 - **Other files (D6, D9).** Tests read repository files only through
-  `test/repofiles`, which records each read; forbidigo rejects
+  `internal/platform/testkit/repofiles`, which records each read; forbidigo rejects
   `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
   tests read a changed file runs again through the cache. A file the
   acceptance test binary read, step code's reads included, selects every
@@ -1528,7 +1528,7 @@ keeps fixes in one open PR through acceptance.
   the baseline is replaced by an empty one.
 - `TestAccFeatures` fails before the first gherkin feature scenario when
   `INFRAWEAVE_LAB_MANIFEST` is set.
-- depguard fails a package under `test/` that imports
+- `TestUnitImports` fails a package under `test/` that imports
   `internal/devtools`, and `test/deps` importing `test/lab/capabilityprofile`.
 - `TestUnitObjectstoreGaps` ties each emulator skip to a check of
   `object-storage-drivers`.

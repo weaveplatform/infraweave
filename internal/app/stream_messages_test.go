@@ -9,10 +9,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // shape is what a JSON Schema and an OpenAPI schema say alike.

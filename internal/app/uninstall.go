@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
 	"github.com/weaveplatform/infraweave/pkg/client/operator"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 )
@@ -67,10 +67,10 @@ func Uninstall(ctx context.Context, c config.Config, key OperatorKey, out io.Wri
 	}
 	settings, skipped := c.Cloud, []string(nil)
 	if settings.AzureSignsInAsPlatform() {
-		settings.Azure = cloudassembly.Settings{}.Azure
+		settings.Azure = clouddomain.Settings{}.Azure
 		skipped = append(skipped, entraSweepSkipped)
 	}
-	principals, err := cloudassembly.Principals(cloudassembly.PrincipalsDeps{Settings: settings})
+	principals, err := clouddomain.Principals(clouddomain.PrincipalsDeps{Settings: settings})
 	if err != nil {
 		return err //nolint:wrapcheck // names the setting
 	}

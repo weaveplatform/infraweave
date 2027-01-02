@@ -28,12 +28,12 @@ test/fixtures/vendor-documents/** text eol=lf
 # Release files are checked against their vendors' signatures byte for byte;
 # a CRLF checkout on Windows fails the signature.
 internal/agent/tools/testdata/** -text
-internal/registry/internal/core/provider/testdata/verify/** -text
+internal/registry/core/provider/testdata/verify/** -text
 
 # Pinned MIT policy/notice bytes are hash-verified on every OS.
 test/fixtures/rego-compatibility/** text eol=lf
-internal/policies/internal/catalogue/upstream/** -text
-internal/policies/internal/catalogue/own/** -text
+internal/policies/core/catalogue/upstream/** -text
+internal/policies/core/catalogue/own/** -text
 
 # Recorded tool JSON/provenance has byte-exact NONE and checksum assertions.
 test/fixtures/plan-payloads/** text eol=lf

@@ -22,8 +22,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 type suiteCatalog = capabilityprofile.Catalog

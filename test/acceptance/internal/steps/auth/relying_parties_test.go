@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const testCA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"

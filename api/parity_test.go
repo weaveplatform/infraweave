@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/api"
 	"github.com/weaveplatform/infraweave/internal/devtools/apiusage"
 	"github.com/weaveplatform/infraweave/internal/devtools/specref"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // parityProduct is one product's parity inputs: its reference, embedded,

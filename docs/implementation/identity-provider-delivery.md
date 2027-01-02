@@ -133,9 +133,9 @@ acceptance partition against the certified-FIPS build.
 
 | Requirement | Evidence |
 | --- | --- |
-| A JWKS with `x5c` parses | `TestUnitJWKSCertificateMembers` (`internal/access/internal/adapters/oidc`): keys publishing `x5c`, `x5t` and `x5t#S256` verify tokens; the in-process issuer's JWKS always carries `x5c`, so every OIDC sign-in scenario repeats it under certified FIPS |
-| SAML SHA-1 is refused | `TestUnitRefusals` refuses a Response signed or digested with SHA-1 and `TestUnitIdentityProvider` refuses metadata offering SHA-1 alone (`internal/access/internal/adapters/saml`); `auth/saml.feature`'s `sha1` fault example refuses the sign-in |
-| Security-key ceremonies pass with FIPS-allowed algorithms | `TestUnitRelyingParty` registers and asserts P-256 and RSA-2048 keys, `TestUnitRelyingPartyRefusals` refuses an `RS1` attestation and `TestUnitCheckAttestation` refuses algorithms outside EdDSA, ES256 and RS256 (`internal/access/internal/core/mfa`); `auth/mfa.feature` runs the ceremonies with `virtualwebauthn` |
+| A JWKS with `x5c` parses | `TestUnitJWKSCertificateMembers` (`internal/access/adapters/oidc`): keys publishing `x5c`, `x5t` and `x5t#S256` verify tokens; the in-process issuer's JWKS always carries `x5c`, so every OIDC sign-in scenario repeats it under certified FIPS |
+| SAML SHA-1 is refused | `TestUnitRefusals` refuses a Response signed or digested with SHA-1 and `TestUnitIdentityProvider` refuses metadata offering SHA-1 alone (`internal/access/adapters/saml`); `auth/saml.feature`'s `sha1` fault example refuses the sign-in |
+| Security-key ceremonies pass with FIPS-allowed algorithms | `TestUnitRelyingParty` registers and asserts P-256 and RSA-2048 keys, `TestUnitRelyingPartyRefusals` refuses an `RS1` attestation and `TestUnitCheckAttestation` refuses algorithms outside EdDSA, ES256 and RS256 (`internal/access/core/mfa`); `auth/mfa.feature` runs the ceremonies with `virtualwebauthn` |
 
 ## `scim2-tester`
 

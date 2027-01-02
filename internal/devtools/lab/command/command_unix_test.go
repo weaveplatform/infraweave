@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // pidEnv names the file a helper writes its child's process ID to.

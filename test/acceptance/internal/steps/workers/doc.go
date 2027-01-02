@@ -17,12 +17,12 @@
 // kubectl, which PATH finds, through the same kubeconfig, scaling every
 // Deployment of the workers namespace, and an After hook starts any it
 // left stopped. It reads the chart's files, the CRDs and the CA
-// bundles through test/repofiles under the features' test.
+// bundles through internal/platform/testkit/repofiles under the features' test.
 //
 // # Dependencies
 //
 // It builds on harness.World, harness.Launchers, test/deps and
-// test/repofiles, on Helm's action and chart loader packages, and on
+// internal/platform/testkit/repofiles, on Helm's action and chart loader packages, and on
 // client-go's dynamic client and clientcmd for the attached pools. go-jose
 // signs as a worker and agent/wire is the worker API's client;
 // agent/executor/docker labels the containers a launcher starts, and

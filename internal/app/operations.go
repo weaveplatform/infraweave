@@ -24,8 +24,8 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	"github.com/weaveplatform/infraweave/internal/features"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -36,12 +36,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
-	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
+	policiesdomain "github.com/weaveplatform/infraweave/internal/policies"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
 )
 
 // Operation is what the controls in front of the router need to know about
@@ -438,7 +438,7 @@ var errFeature = errors.New("names no feature of its kind")
 // of nested objects, where no value means any value but null.
 func gateOf(op *openapi3.Operation, mt *bodyMedia) (featuresapi.Gate, error) {
 	name, _ := op.Extensions["x-infraweave-feature"].(string)
-	if f, ok := features.Lookup(name); !ok || f.Kind != features.Capability {
+	if !featuresdomain.IsCapability(name) {
 		return featuresapi.Gate{}, fmt.Errorf("x-infraweave-feature %q %w", name, errFeature)
 	}
 	g := featuresapi.Gate{Feature: name}
@@ -475,7 +475,7 @@ func optionsOf(at string, s *openapi3.Schema, open map[*openapi3.Schema]bool, ou
 		}
 		if ok {
 			option, _ := ext["feature"].(string)
-			if f, ok := features.Lookup(option); !ok || f.Kind != features.Option {
+			if !featuresdomain.IsOption(option) {
 				return nil, fmt.Errorf("property %s's x-infraweave-feature %q %w",
 					pointer, option, errFeature)
 			}
@@ -692,7 +692,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Root discovery is an authenticated account read on the same listener,
 	// with the policies capability and all ordinary shared controls.
 	// ref: decisions 0003 and 0009; api/src/api/paths-policy-contract.yaml
-	ops[http.MethodGet+" "+policiesassembly.ContractPattern] = Operation{
+	ops[http.MethodGet+" "+policiesdomain.ContractPattern] = Operation{
 		Cost:     ratelimit.Standard,
 		Gate:     featuresapi.Gate{Feature: "policies"},
 		Required: &accessapi.Required{Action: accessapi.ActionAuthenticated, Subject: accessapi.Subject{Kind: accessapi.SubjectAccount}},
@@ -709,7 +709,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Every request is an expensive draw on its client's address, regardless
 	// of verification; all other shared controls remain in effect.
 	// ref: decision 0003 § "API surfaces"; decision 0012
-	ops[http.MethodPost+" "+vcsassembly.WebhookPattern] = Operation{
+	ops[http.MethodPost+" "+vcsdomain.WebhookPattern] = Operation{
 		Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Expensive,
 	}
 	// What Slack sends is as a provider's webhook is: the signature of the app
@@ -718,14 +718,14 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// addresses, so it is a standard draw on them, not an expensive one. What
 	// Teams sends is the same with a token of Microsoft's as the credential.
 	// ref: decision 0015 § "Slack, Teams and pull requests"
-	for _, pattern := range []string{eventsassembly.SlackInboundPattern, eventsassembly.TeamsInboundPattern} {
+	for _, pattern := range []string{eventsdomain.SlackInboundPattern, eventsdomain.TeamsInboundPattern} {
 		ops[http.MethodPost+" "+pattern] = Operation{
 			Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Standard,
 		}
 	}
 	// The usage export is a CSV file, not an operation of the API, for the
 	// same callers as the usage the API answers.
-	ops[http.MethodGet+" "+runsassembly.UsageExportPattern] = Operation{
+	ops[http.MethodGet+" "+runsdomain.UsageExportPattern] = Operation{
 		Cost:     ratelimit.Expensive,
 		Gate:     featuresapi.Gate{Feature: "usage"},
 		Required: &accessapi.Required{Action: accessapi.ActionAccountAdmin, Subject: accessapi.Subject{Kind: accessapi.SubjectAccount}},
@@ -733,7 +733,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Slack sends the browser of the admin who connects a workspace back here,
 	// so the page needs the session that slackOauthRedirect was called with and
 	// the same access.
-	ops[http.MethodGet+" "+eventsassembly.SlackCallbackPattern] = Operation{
+	ops[http.MethodGet+" "+eventsdomain.SlackCallbackPattern] = Operation{
 		Cost:     ratelimit.Standard,
 		Gate:     featuresapi.Gate{Feature: "slack"},
 		Required: &accessapi.Required{Action: accessapi.ActionAccountAdmin, Subject: accessapi.Subject{Kind: accessapi.SubjectAccount}},
@@ -858,12 +858,12 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// They have no Gate either: the shared middleware would answer a problem.
 	// Each request is a standard draw on its caller's budget.
 	// ref: decision 0003 § "API surfaces"; decision 0014 § "Authentication and authorization"
-	ops[http.MethodGet+" "+registryassembly.VersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
-	ops[http.MethodGet+" "+registryassembly.DownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
-	ops[http.MethodGet+" "+registryassembly.OtherPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
-	ops[http.MethodGet+" "+registryassembly.ProviderVersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
-	ops[http.MethodGet+" "+registryassembly.ProviderDownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
-	ops[http.MethodGet+" "+registryassembly.OtherProvidersPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.VersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.DownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.OtherPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.ProviderVersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.ProviderDownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.OtherProvidersPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	// A signed file download carries its credential in the token, which the
 	// handler opens, so it departs from the shared controls:
 	//   - Authentication: none; a bearer check in front would answer 401 to
@@ -877,7 +877,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// outside proxy mode. Each request is a standard draw on the budget of
 	// the client's address.
 	// ref: decision 0003 § "API surfaces"; decision 0014 § "Signed file URLs"
-	ops[http.MethodGet+" "+registryassembly.FilesPattern] = Operation{Public: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registrydomain.FilesPattern] = Operation{Public: true, Cost: ratelimit.Standard}
 	// The fs driver's signed URLs carry their credential in the token,
 	// which the driver verifies; a bearer check in front would answer 401
 	// to every one. Each draws on the standard budget of the client's
@@ -939,7 +939,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Basic check in front would answer 401 to every one. Each draws on
 	// the standard budget of the client's address and names no feature,
 	// since stateUploadUrl or stateDownloadUrl signed it under its gate. A
-	// PUT's body is bounded at core.MaxUpload by its handler, not by the
+	// PUT's body is bounded at imports.MaxUpload by its handler, not by the
 	// API's bound, since a state file exceeds any API body, and once its
 	// token verifies each transfer's deadlines move as the backend's do.
 	// ref: decision 0003 § "API surfaces"; decision 0010

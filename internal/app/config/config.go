@@ -11,10 +11,10 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
-	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
-	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
+	clouddomain "github.com/weaveplatform/infraweave/internal/cloud"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
@@ -26,12 +26,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
-	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
-	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
-	vendorsassembly "github.com/weaveplatform/infraweave/internal/vendors/assembly"
-	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
+	registrydomain "github.com/weaveplatform/infraweave/internal/registry"
+	runsdomain "github.com/weaveplatform/infraweave/internal/runs"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
+	vendorsdomain "github.com/weaveplatform/infraweave/internal/vendors"
+	workersdomain "github.com/weaveplatform/infraweave/internal/workers"
 )
 
 // Config is every setting, keyed as in the YAML file.
@@ -48,8 +48,8 @@ type Config struct {
 	// Audit is how long the audit trail is kept.
 	//
 	// ref: decision 0015
-	Audit   eventsassembly.AuditSettings `mapstructure:"audit"`
-	Secrets crypt.Config                 `mapstructure:"secrets"`
+	Audit   eventsdomain.AuditSettings `mapstructure:"audit"`
+	Secrets crypt.Config               `mapstructure:"secrets"`
 	// Expressions are the limits every expression evaluation runs under.
 	//
 	// ref: decision 0024
@@ -64,62 +64,62 @@ type Config struct {
 	// signing keys.
 	//
 	// ref: decision 0006
-	Auth accessassembly.Settings `mapstructure:"auth"`
+	Auth accessdomain.Settings `mapstructure:"auth"`
 	// Features is the features domain's: the features switched off for
 	// the whole installation.
 	//
 	// ref: decision 0021
-	Features featuresassembly.Settings `mapstructure:"features"`
+	Features featuresdomain.Settings `mapstructure:"features"`
 	// Vendors is the vendors domain's: the release indexes the version
 	// catalogue refreshes from.
 	//
 	// ref: decision 0011
-	Vendors vendorsassembly.Settings `mapstructure:"vendors"`
+	Vendors vendorsdomain.Settings `mapstructure:"vendors"`
 	// VCS is the vcs domain's: the certificate authorities trusted for a
 	// repository's host and provider API locations.
 	//
 	// ref: decision 0012
-	VCS vcsassembly.Settings `mapstructure:"vcs"`
+	VCS vcsdomain.Settings `mapstructure:"vcs"`
 	// Slack is the events domain's: the Slack apps of the installation, which
 	// accounts without an app of their own use, and where Slack is.
 	//
 	// ref: decision 0015
-	Slack eventsassembly.SlackSettings `mapstructure:"slack"`
+	Slack eventsdomain.SlackSettings `mapstructure:"slack"`
 	// Teams is the events domain's: the Teams bot of the installation, which
 	// accounts without a bot of their own use, and where Microsoft's login is.
 	//
 	// ref: decision 0015
-	Teams  eventsassembly.TeamsSettings `mapstructure:"teams"`
-	Policy PolicySettings               `mapstructure:"policy"`
+	Teams  eventsdomain.TeamsSettings `mapstructure:"teams"`
+	Policy PolicySettings             `mapstructure:"policy"`
 	// Worker is the workers domain's: the longest a worker's poll is
 	// held, and how long a worker goes unseen before it is offline.
 	//
 	// ref: decision 0008
-	Worker workersassembly.Settings `mapstructure:"worker"`
+	Worker workersdomain.Settings `mapstructure:"worker"`
 	// Run is the runs domain's: how long a worker goes unseen before its
 	// run is lost, and the preparing timeout of a pool that sets none.
 	//
 	// ref: decision 0008
-	Run runsassembly.Settings `mapstructure:"run"`
+	Run runsdomain.Settings `mapstructure:"run"`
 	// Runs controls repository runtime configuration validation.
-	Runs runsassembly.RuntimeSettings `mapstructure:"runs"`
+	Runs runsdomain.RuntimeSettings `mapstructure:"runs"`
 	// Registry is the registry domain's: the largest archive of a module
 	// version.
 	//
 	// ref: decision 0014
-	Registry registryassembly.Settings `mapstructure:"registry"`
+	Registry registrydomain.Settings `mapstructure:"registry"`
 	// State is the state domain's: the largest state version a write may
 	// carry, and how long a version is kept once a newer one replaces it.
 	//
 	// ref: decision 0010
-	State stateassembly.Settings `mapstructure:"state"`
+	State statedomain.Settings `mapstructure:"state"`
 	// Cloud is the cloud domain's: where the server reaches AWS STS to
 	// assume AWS integrations' roles, and the operator's Entra application
 	// that creates Azure integrations' applications, which needs Microsoft
 	// Graph's Application.ReadWrite.OwnedBy application permission.
 	//
 	// ref: decision 0006 "AWS external ID and session name"
-	Cloud cloudassembly.Settings `mapstructure:"cloud"`
+	Cloud clouddomain.Settings `mapstructure:"cloud"`
 }
 
 // Server holds the server settings: the listeners under server.listen,
@@ -164,21 +164,21 @@ func Defaults() Config {
 		Queue:       queue.Defaults(),
 		Telemetry:   observe.TelemetryDefaults(),
 		Events:      defaultEventsSettings(),
-		Audit:       eventsassembly.DefaultAudit(),
-		Slack:       eventsassembly.DefaultSlack(),
-		Teams:       eventsassembly.DefaultTeams(),
+		Audit:       eventsdomain.DefaultAudit(),
+		Slack:       eventsdomain.DefaultSlack(),
+		Teams:       eventsdomain.DefaultTeams(),
 		Secrets:     crypt.Defaults(),
 		Expressions: expr.Defaults(),
 
 		ObjectStore: objectstore.Defaults(),
-		Auth:        accessassembly.DefaultSettings(),
-		Vendors:     vendorsassembly.DefaultSettings(),
-		Worker:      workersassembly.DefaultSettings(),
-		Run:         runsassembly.DefaultSettings(),
-		Runs:        runsassembly.DefaultRuntimeSettings(),
-		Registry:    registryassembly.DefaultSettings(),
-		State:       stateassembly.DefaultSettings(),
-		VCS:         vcsassembly.DefaultSettings(),
+		Auth:        accessdomain.DefaultSettings(),
+		Vendors:     vendorsdomain.DefaultSettings(),
+		Worker:      workersdomain.DefaultSettings(),
+		Run:         runsdomain.DefaultSettings(),
+		Runs:        runsdomain.DefaultRuntimeSettings(),
+		Registry:    registrydomain.DefaultSettings(),
+		State:       statedomain.DefaultSettings(),
+		VCS:         vcsdomain.DefaultSettings(),
 		Policy:      defaultPolicy(),
 	}
 }
@@ -349,7 +349,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 func (c Config) liveness() error {
 	if c.Run.LostAfter <= c.Worker.OfflineAfter {
 		return fmt.Errorf("%w: run.lost_after %s is not greater than worker.offline_after %s",
-			runsassembly.ErrConfig, c.Run.LostAfter, c.Worker.OfflineAfter)
+			runsdomain.ErrConfig, c.Run.LostAfter, c.Worker.OfflineAfter)
 	}
 	return nil
 }

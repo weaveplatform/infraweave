@@ -21,10 +21,10 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/buildinputs"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/releases"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 	"github.com/weaveplatform/infraweave/test/slackapi"
 	"github.com/weaveplatform/infraweave/test/teamsapi"
 )

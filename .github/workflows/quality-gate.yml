@@ -420,7 +420,7 @@ jobs:
   # A gherkin feature scenario runs in the first parallel job partition of
   # terraform-selects, terraform-vcs, terraform, run-credentials, runs,
   # integrations, identity and core that lists one of its tags;
-  # TestUnitFeaturePartitions fails a tag no parallel job partition lists. A
+  # TestUnitEveryGherkinTagIsPlaced fails a tag no parallel job partition lists. A
   # parallel job partition near its timeout splits by tag into two jobs;
   # gherkin feature scenarios are never dropped to fit. The test selection starts
   # only the parallel job partitions it selects, and each runs whole.
@@ -1365,7 +1365,7 @@ jobs:
           version: ${{ steps.lintver.outputs.version }}
           args: --config=.golangci.yml --new=false --fix=false
 
-      # The fixtures prove each depguard rule and the time.Sleep ban fire;
+      # The fixtures prove the linter's bans on calls fire;
       # the action above put golangci-lint on PATH.
       - name: Lint fixtures
         run: make lint-fixtures

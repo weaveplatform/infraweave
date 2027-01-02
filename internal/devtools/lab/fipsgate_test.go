@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 func TestUnitFIPSGateRecordsTheRunAndTheCheckoutGitNames(t *testing.T) {

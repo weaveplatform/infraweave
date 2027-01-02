@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // Mirror receives the journal at once and after every write, without

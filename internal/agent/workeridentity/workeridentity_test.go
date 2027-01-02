@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
 )
 
 const (

@@ -15,7 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // gate runs fips-gate with args, flags read as the settings, in a checkout

@@ -15,8 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
 )
 
 // stateChallenge is the challenge basicRuns answers a refused request
@@ -98,8 +98,8 @@ func TestUnitStateSurface(t *testing.T) {
 	h := API(discard(), c, memory(c), Domains{
 		Auth:      byAddress{},
 		StateAuth: basicRuns{},
-		State: stateassembly.New(stateassembly.Deps{
-			Stacks: w, Access: w, Settings: stateassembly.Settings{MaxSize: 4},
+		State: statedomain.New(statedomain.Deps{
+			Stacks: w, Access: w, Settings: statedomain.Settings{MaxSize: 4},
 		}),
 	}, Platform{}, Blobs{})
 	stack := stateapi.BaseURL + "/stacks/one"

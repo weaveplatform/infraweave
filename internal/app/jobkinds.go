@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	"github.com/weaveplatform/infraweave/internal/app/config"
 )
 
@@ -67,8 +67,8 @@ var allJobKinds = []string{
 // jobKinds are the kinds a scheduler with c must handle: no job rotates signing
 // keys that are rotated by hand.
 func jobKinds(c config.Config) []string {
-	if c.Auth.Signing.Rotation != accessassembly.RotationManual {
+	if c.Auth.Signing.Rotation != accessdomain.RotationManual {
 		return allJobKinds
 	}
-	return slices.DeleteFunc(slices.Clone(allJobKinds), func(k string) bool { return k == accessassembly.RotateKeys.Name })
+	return slices.DeleteFunc(slices.Clone(allJobKinds), func(k string) bool { return k == accessdomain.RotateKeys.Name })
 }

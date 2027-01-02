@@ -18,7 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/oauth2"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )

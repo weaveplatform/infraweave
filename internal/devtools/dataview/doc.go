@@ -2,7 +2,7 @@
 // docs/data registers that readers want as tables: every feature of the
 // catalogue against the four seeded tiers, with each preview marked, the
 // seeded limits, and how many reference rows each phase of the plan owns.
-// It also compiles the catalogue into internal/features/catalogue.gen.go:
+// It also compiles the catalogue into internal/features/core/catalogue/catalogue.gen.go:
 // every feature with its kind, lowest seeded tier, requirements, limit
 // values, covered BillingTierFeature values and preview marker. The
 // registers are the only copy of that data, so both files are generated
@@ -21,7 +21,7 @@
 // Write and WriteCatalogue read features.json and capabilities.json from
 // the data directory they are given (docs/data) and write the file they are
 // given (docs/implementation/tiers.md and
-// internal/features/catalogue.gen.go). Render and Catalogue do no I/O.
+// internal/features/core/catalogue/catalogue.gen.go). Render and Catalogue do no I/O.
 //
 // # Dependencies
 //

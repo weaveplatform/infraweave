@@ -315,7 +315,7 @@ runs the same command locally.
     packages alone, on Linux, with native when one of them has `TestAcc`
     tests; `none` otherwise;
   - `build` (cross-compile, govulncheck): a package's source;
-  - `lint`: a Go file, `test/depguard/`, `test/terraform/`,
+  - `lint`: a Go file, `test/bannedcalls/`, `test/terraform/`,
     `.github/golangci-lint-version` or `.golangci.yml`.
 
   In mode `all`, unit and native run together, every package on the
@@ -338,7 +338,7 @@ runs the same command locally.
   writes: under `api/`, `docs/data/`, `internal/platform/gen/`,
   `internal/agent/wire/`, `pkg/client/` or
   `internal/platform/runnerimages/`; `docs/implementation/tiers.md`,
-  `internal/features/catalogue.gen.go`, `internal/access/api/actions.yaml`
+  `internal/features/core/catalogue/catalogue.gen.go`, `internal/access/api/actions.yaml`
   and `actions.gen.go`; the worker chart's `crds/workerpools.yaml`,
   `values.yaml` and `values.schema.json`; and `deploy/images/versions.json`,
   `images.lock.json`, `runner-ansible/requirements.lock` and each runner
@@ -350,7 +350,7 @@ runs the same command locally.
   Tests in `internal/devtools/lab/testselection` hold the lists to the `Makefile`'s
   recipes, to `specref`'s products and to the tree.
 - **Non-Go files.** Tests read repository files only through
-  `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
+  `internal/platform/testkit/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
   acceptance test binary read, step code's reads included, selects every
   parallel job partition, as main's read map records. The read map keeps

@@ -187,6 +187,6 @@
 // trace and tunnel for their commands, test/deps for the
 // deployment manifest, and internal/platform/buildinfo for the version.
 // tools/infraweave-lab runs Execute. It may import test/deps,
-// test/repofiles and the packages under test/lab, and nothing else under
+// internal/platform/testkit/repofiles and the packages under test/lab, and nothing else under
 // test/.
 package lab

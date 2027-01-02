@@ -15,6 +15,6 @@
 //
 // # Dependencies
 //
-// Its tests import test/instruments, test/repofiles and Prometheus' own parsers
+// Its tests import test/instruments, internal/platform/testkit/repofiles and Prometheus' own parsers
 // of queries and rule files.
 package monitoringfiles

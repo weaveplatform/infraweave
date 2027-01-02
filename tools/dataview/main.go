@@ -1,5 +1,5 @@
 // Command dataview writes docs/implementation/tiers.md and
-// internal/features/catalogue.gen.go from the docs/data registers (make
+// internal/features/core/catalogue/catalogue.gen.go from the docs/data registers (make
 // generate). Logic lives in internal/devtools/dataview.
 package main
 

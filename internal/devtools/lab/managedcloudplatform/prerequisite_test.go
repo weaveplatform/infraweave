@@ -12,9 +12,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (

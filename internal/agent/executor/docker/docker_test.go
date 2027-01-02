@@ -21,8 +21,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/docker"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/buildinputs"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // output is a writer the copy goroutine and the test share.

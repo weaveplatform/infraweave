@@ -12,7 +12,7 @@
 //
 // Run sends GET requests to each source's index and writes
 // <name>.json to the directory it is given
-// (internal/vendors/internal/index/testdata).
+// (internal/vendors/adapters/index/testdata).
 //
 // # Dependencies
 //

@@ -54,12 +54,12 @@ const (
 
 // What the Go jobs read beyond the main module's packages.
 var (
-	// lintDirs are the lint job's other inputs: the depguard fixtures, a
+	// lintDirs are the lint job's other inputs: the banned calls, a
 	// module of their own that make lint-fixtures lints, the provisioned
 	// test infrastructure roots
 	// make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers validate,
 	// and the product modules make terraform-test-deploy-modules tests.
-	lintDirs = []string{"deploy/terraform", "test/depguard", "test/terraform"}
+	lintDirs = []string{"deploy/terraform", "test/bannedcalls", "test/terraform"}
 	// lintFiles are the version of the golangci-lint the lint job
 	// installs and its configuration.
 	lintFiles = []string{".github/golangci-lint-version", ".golangci.yml"}
@@ -83,7 +83,7 @@ var (
 	// the image lock, the Ansible dependency lock) and renders (each runner
 	// Dockerfile).
 	generatedFiles = []string{
-		"docs/implementation/tiers.md", "internal/features/catalogue.gen.go",
+		"docs/implementation/tiers.md", "internal/features/core/catalogue/catalogue.gen.go",
 		"internal/access/api/actions.yaml", "internal/access/api/actions.gen.go",
 		"internal/platform/audit/actions.gen.go",
 		"deploy/helm/infraweave-workers/crds/workerpools.yaml", "deploy/helm/infraweave-workers/values.yaml",

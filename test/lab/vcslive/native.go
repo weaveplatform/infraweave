@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // ErrNative reports the operation and, for a refused request, the status, the

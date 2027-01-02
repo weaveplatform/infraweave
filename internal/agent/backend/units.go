@@ -30,7 +30,7 @@ const (
 )
 
 // MaxWorkspaceName is the longest workspace name, in bytes, the state
-// backend takes; it is internal/state's core.MaxWorkspaceName, which the
+// backend takes; it is internal/state's workspace.MaxWorkspaceName, which the
 // agent cannot import.
 const MaxWorkspaceName = 512
 

@@ -193,7 +193,7 @@ behaviour, it replaces infraweave's choice through the lifecycle above.
 Every feature of infraweave is an entry in one catalogue, the register
 [docs/data/features.json](../../data/features.json), its one source. The
 `features` domain (decision 0004 places it) compiles it in:
-`make generate` writes `internal/features/catalogue.gen.go` from the
+`make generate` writes `internal/features/core/catalogue/catalogue.gen.go` from the
 register, and `make verify-generate` fails when that file is stale. An
 entry has a name, a kind, a description, the features it requires, the
 lowest seeded tier that includes it, its owning phase and, for a feature

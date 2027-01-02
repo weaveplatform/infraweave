@@ -34,9 +34,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // host stands in for Terraform, the Docker CLI and kubectl. Terraform

@@ -9,7 +9,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/awsfake"
+	"github.com/weaveplatform/infraweave/internal/cloud/adapters/aws/awsfake"
 )
 
 const workerRole = "arn:aws:iam::444444444444:user/workers"

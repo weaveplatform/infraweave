@@ -22,10 +22,10 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/features"
+	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // run onboards against f into a fresh directory and keeps every journaled
@@ -250,10 +250,10 @@ func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegratio
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	entitlement := func(slug string) features.Tier {
+	entitlement := func(slug string) catalogue.Tier {
 		t.Helper()
 		org := f.orgs[slug]
-		tier, ok := features.Seed(org.tier)
+		tier, ok := catalogue.Seed(org.tier)
 		if !ok {
 			t.Fatalf("%s is on %q, no seeded tier", slug, org.tier)
 		}
@@ -263,7 +263,7 @@ func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegratio
 		return tier
 	}
 	lab, other := entitlement(OrganizationSlug(testOwner)), entitlement(OtherOrganizationSlug(testOwner))
-	for _, e := range []features.Tier{lab, other} {
+	for _, e := range []catalogue.Tier{lab, other} {
 		if !slices.Contains(e.Features, "multiple-vcs-integrations") || !slices.Contains(e.Features, "vcs-integrations") {
 			t.Errorf("%s holds %v; want multiple-vcs-integrations and vcs-integrations", e.Name, e.Features)
 		}

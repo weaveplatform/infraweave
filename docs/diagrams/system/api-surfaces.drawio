@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="api-surfaces" name="API surfaces">
-    <mxGraphModel dx="1087" dy="825" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1010" pageHeight="790" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1482" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1010" pageHeight="790" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -253,7 +253,7 @@
         <mxCell id="st-contract-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Terraform http backend" vertex="1">
           <mxGeometry height="22" width="132" x="749" y="724" as="geometry" />
         </mxCell>
-        <mxCell id="st-contract-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="no OpenAPI document: Terraform&#39;s own protocol, served by internal/state/internal/backend" vertex="1">
+        <mxCell id="st-contract-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="no OpenAPI document: Terraform&#39;s own protocol, served by internal/state/adapters/backend" vertex="1">
           <mxGeometry height="44" width="200" x="715" y="752" as="geometry" />
         </mxCell>
         <mxCell id="st-in" edge="1" parent="1" source="st-caller" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="st-surface" value="run token, HTTP Basic">

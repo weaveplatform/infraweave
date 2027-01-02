@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/sanitize"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // This document is emitted by the recorded public experimental build, not by

@@ -16,6 +16,6 @@
 // # Dependencies
 //
 // It imports the standard library, internal/kernel and platform/outbox. The vcs domain's
-// assembly implements Sources; runs calls it through a back edge that
+// root implements Sources; runs calls it through a back edge that
 // internal/app binds.
 package api

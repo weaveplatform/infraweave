@@ -23,6 +23,6 @@
 // # Dependencies
 //
 // cobra for the commands, test/lab/githubapp for the App,
-// internal/devtools/lab/evidence to scrub errors and internal/vcs/labrepo
+// internal/devtools/lab/evidence to scrub errors and internal/vcs/vcstest/labrepo
 // for the variables that name the provider to the tests.
 package app

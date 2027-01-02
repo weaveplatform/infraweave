@@ -4,7 +4,7 @@
 // entry, every parallel job partition.
 //
 // NewCommand is infraweave-lab maps. Its reads subcommand merges the
-// recordings test/repofiles writes under INFRAWEAVE_TEST_READS, one
+// recordings internal/platform/testkit/repofiles writes under INFRAWEAVE_TEST_READS, one
 // directory per recording job's reads- artifact, into the read map for
 // --commit, each job kept as a source of its own: for every tested package
 // and source, the run's recording, or main's entry for a source that
@@ -44,5 +44,5 @@
 // internal/devtools/lab's evidence and testselection/maps for owner-only
 // files and the read map's format, which the test selection reads, and
 // gocache for the Actions client and its poll interval; and
-// test/repofiles to merge the recorded reads.
+// internal/platform/testkit/repofiles to merge the recorded reads.
 package readmap

@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
+	accessdomain "github.com/weaveplatform/infraweave/internal/access"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek/vault"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
@@ -53,7 +53,7 @@ func transit(t *testing.T, keys map[string]struct {
 // federation keys for auth.federation.algorithm, and that the vault keys
 // reach secrets.kek.vault's Vault.
 func TestUnitOpenSigners(t *testing.T) {
-	keys, closeKMS, err := openSigners(t.Context(), accessassembly.DefaultSettings(), kek.VaultConfig{})
+	keys, closeKMS, err := openSigners(t.Context(), accessdomain.DefaultSettings(), kek.VaultConfig{})
 	if err != nil || len(keys) != 0 {
 		t.Fatalf("local: %v, %v", keys, err)
 	}
@@ -67,12 +67,12 @@ func TestUnitOpenSigners(t *testing.T) {
 		"federation": {"rsa-3072", signertest.NewRSAFake(t, false)},
 		"short":      {"rsa-2048", signertest.NewRSA2048Fake(t)},
 	})
-	a := accessassembly.DefaultSettings()
-	a.Signing = accessassembly.SigningSettings{
-		Backend: accessassembly.BackendKMS,
-		KMSKeys: []accessassembly.KMSKey{{Provider: kek.Vault, Ref: "transit/signing/1"}},
+	a := accessdomain.DefaultSettings()
+	a.Signing = accessdomain.SigningSettings{
+		Backend: accessdomain.BackendKMS,
+		KMSKeys: []accessdomain.KMSKey{{Provider: kek.Vault, Ref: "transit/signing/1"}},
 	}
-	a.Federation.KMSKeys = []accessassembly.KMSKey{{Provider: kek.Vault, Ref: "transit/federation/1"}}
+	a.Federation.KMSKeys = []accessdomain.KMSKey{{Provider: kek.Vault, Ref: "transit/federation/1"}}
 	for _, alg := range []string{"RS256", "PS256"} {
 		a.Federation.Algorithm = alg
 		keys, closeKMS, err = openSigners(t.Context(), a, v)
@@ -90,7 +90,7 @@ func TestUnitOpenSigners(t *testing.T) {
 		f := a
 		f.Signing.KMSKeys = nil
 		f.Federation.Algorithm = alg
-		f.Federation.KMSKeys = []accessassembly.KMSKey{{Provider: kek.Vault, Ref: ref}}
+		f.Federation.KMSKeys = []accessdomain.KMSKey{{Provider: kek.Vault, Ref: ref}}
 		if _, _, err := openSigners(t.Context(), f, v); !errors.Is(err, signer.ErrKey) ||
 			!strings.Contains(err.Error(), "vault:"+ref) {
 			t.Errorf("%s under %s: %v", ref, alg, err)
@@ -98,7 +98,7 @@ func TestUnitOpenSigners(t *testing.T) {
 	}
 	// An api-token key that cannot sign ES256 does too.
 	f := a
-	f.Signing.KMSKeys = []accessassembly.KMSKey{{Provider: kek.Vault, Ref: "transit/federation/1"}}
+	f.Signing.KMSKeys = []accessdomain.KMSKey{{Provider: kek.Vault, Ref: "transit/federation/1"}}
 	if _, _, err := openSigners(t.Context(), f, v); !errors.Is(err, signer.ErrKey) ||
 		!strings.Contains(err.Error(), "vault:transit/federation/1") {
 		t.Errorf("rsa-3072 as an api-token key: %v", err)
@@ -110,7 +110,7 @@ func TestUnitOpenSigners(t *testing.T) {
 		kek.AzureKV: "https://kv.vault.azure.net/keys/k",
 		kek.Vault:   "transit/signing",
 	} {
-		a.Federation.KMSKeys = []accessassembly.KMSKey{
+		a.Federation.KMSKeys = []accessdomain.KMSKey{
 			{Provider: kek.Vault, Ref: "transit/federation/1"},
 			{Provider: provider, Ref: ref},
 		}

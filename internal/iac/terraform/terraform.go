@@ -3,7 +3,7 @@ package terraform
 import (
 	"encoding/json"
 
-	"github.com/weaveplatform/infraweave/internal/iac/internal/settings"
+	"github.com/weaveplatform/infraweave/internal/iac/settings"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 

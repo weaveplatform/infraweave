@@ -62,20 +62,15 @@ sig-check:
 sig-join:
 	$(GO) run ./tools/sigcheck -w .
 
-# The compiler's internal/ rule stops type-checking, and golangci-lint then
-# reports nothing else, so the package that breaks it is linted on its own.
-DEPGUARD_FIXTURES := test/depguard
-FIXTURE_LINT = $(GOLANGCI_LINT) run --config $(CURDIR)/.golangci.yml --fix=false --issues-exit-code=0 \
-	--show-stats=false --output.text.path=stdout --output.text.colors=false \
-	--output.text.print-issued-lines=false --output.sarif.path=/dev/null
+BANNED_CALLS := test/bannedcalls
 
-## lint-fixtures: prove each depguard rule, the time.Sleep ban and the read ban fire, on the test/depguard module
+## lint-fixtures: prove the bans of .golangci.yml on time.Sleep, direct file reads and changes of directory fire, on the test/bannedcalls module
 lint-fixtures:
-	@cd $(DEPGUARD_FIXTURES) && { \
-		$(FIXTURE_LINT) $$($(GO) list -e ./... | grep -v '/leak$$' | sed 's|^$(MODULE)|.|'); \
-		$(FIXTURE_LINT) ./internal/stacks/leak; \
-	} 2>&1 | grep -v '^level=' | sed -E -f normalize.sed | sort | diff -u expected.txt - \
-		&& echo "lint-fixtures: every rule fired as expected.txt says"
+	@cd $(BANNED_CALLS) && $(GOLANGCI_LINT) run --config $(CURDIR)/.golangci.yml --fix=false --issues-exit-code=0 \
+		--show-stats=false --output.text.path=stdout --output.text.colors=false \
+		--output.text.print-issued-lines=false --output.sarif.path=/dev/null 2>&1 \
+		| grep -v '^level=' | sed -E -f normalize.sed | sort | diff -u expected.txt - \
+		&& echo "lint-fixtures: every ban fired as expected.txt says"
 
 ## vet: go vet
 vet:
@@ -200,7 +195,7 @@ reference-fetch:
 
 ## vendors-fixtures: record the vendors' release indexes as the index readers' test fixtures (reaches the internet)
 vendors-fixtures:
-	$(GO) run ./tools/vendorsfixtures internal/vendors/internal/index/testdata
+	$(GO) run ./tools/vendorsfixtures internal/vendors/adapters/index/testdata
 
 ## iac-fixtures: record Terraform's and OpenTofu's plans as the plan parser's test fixtures (runs Docker; reaches the releases' download sites on a cold cache)
 iac-fixtures:
@@ -235,7 +230,7 @@ GO_RUN_TOOLS := $(OAPI_CODEGEN) $(ACTIONLINT)
 SPECS := $(filter-out registry,$(patsubst api/src/%/info.yaml,%,$(wildcard api/src/*/info.yaml)))
 
 DATA_VIEW := docs/implementation/tiers.md
-CATALOGUE := internal/features/catalogue.gen.go
+CATALOGUE := internal/features/core/catalogue/catalogue.gen.go
 ACTIONS := internal/access/api/actions.gen.go
 AUDIT_ACTIONS := internal/platform/audit/actions.gen.go
 

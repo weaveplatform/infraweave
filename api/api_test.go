@@ -15,8 +15,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/api"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/openapibundle"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // problems is the register of problem types, the one complete list of

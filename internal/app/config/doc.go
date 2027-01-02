@@ -7,7 +7,7 @@
 // idempotency keys under server.rate_limit and server.idempotency and the
 // public origin under server.public_url, which RequirePublicURL demands of
 // the modes that serve the API; Auth holds the auth.* token and signing-key
-// settings, the access domain's assembly Settings; Database holds the
+// settings, the access domain's Settings; Database holds the
 // PostgreSQL database.* settings of platform/sql; Log holds the log.*
 // settings of platform/observe; Queue holds the work queue's queue.*
 // settings of platform/queue; Events composes the events.* settings of
@@ -21,15 +21,15 @@
 // whose per-store keys are the stores' hyphenated names, as in
 // objectstore.retention.run-logs and INFRAWEAVE_OBJECTSTORE_RETENTION_RUN_LOGS;
 // Vendors holds the vendors.* release indexes the version catalogue
-// refreshes from, the vendors domain's assembly Settings; Worker holds
+// refreshes from, the vendors domain's Settings; Worker holds
 // worker.poll_timeout_max, worker.offline_after, worker.samples.retention
-// and the worker.public_pool.* settings, the workers domain's assembly Settings; Run holds run.lost_after,
-// run.preparing_timeout_default and run.timers.*, the runs domain's assembly Settings, and
+// and the worker.public_pool.* settings, the workers domain's Settings; Run holds run.lost_after,
+// run.preparing_timeout_default and run.timers.*, the runs domain's Settings, and
 // Load rejects a run.lost_after no greater than worker.offline_after;
 // Runs holds runs.runtime_config.unknown_keys, warn by default or reject,
 // without changing the singular run.* scheduling settings;
 // State holds state.max_size and state.noncurrent_retention, the state
-// domain's assembly Settings, where a retention of 0 keeps every version.
+// domain's Settings, where a retention of 0 keeps every version.
 // Defaults are what an empty configuration
 // means, Validate rejects a setting the server could not start with,
 // ServeFlags declares the flags of the modes that serve the API, AdminFlags

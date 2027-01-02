@@ -21,16 +21,16 @@ Conventions in the trees:
 ## Summary
 
 The tree is organised by business domain first. Each domain is a directory
-under `internal/<domain>/` with the same four parts: a published `api/`
-package (interfaces, input and output types, events), an `assembly/` package
-holding the constructor and the domain's contributions to each process mode,
-an `internal/` directory with everything else, and one migration stream.
+under `internal/<domain>/` with the same parts: its root package, which holds
+the constructor and the domain's contributions to each process mode, a
+published `api/` package (interfaces, input and output types, events), its
+rules in `core/`, and what they reach the outside through in `adapters/`, one
+migration stream among them.
 Domains talk to each other only through `api/` packages: synchronously for
 queries, authorisation and policy decisions, and asynchronously through
 events appended to a transactional outbox in the producer's own transaction.
-The Go compiler enforces most of the boundary, because a domain's
-`internal/<domain>/internal/...` packages are importable only from inside
-`internal/<domain>/`.
+`internal/layout` enforces the boundary: its tests judge every import in the
+repository, and hold every domain to this one shape.
 
 Domain boundaries are drawn by consistency. A run transition changes the run
 row, its transition record, the stack's run lock and run state, the queue item
@@ -38,9 +38,8 @@ that moves it on, the policy receipts that justified it and the event other
 domains hear, and all of that commits or none of it does. So the `runs`
 domain owns every one of those tables: the run lock and the stack's
 `StackState` mirror live in `runs`, not in `stacks`, and `stacks` reads them
-through `runs/api`. The large domains (`runs`, `vcs`, `workers`, `access`,
-`registry`, `events`, `intelligence`, `flows`) are hexagons inside, with
-`internal/core/` and `internal/adapters/`; the small ones are flat.
+through `stacks/api`, as `runs` implements it. Every domain is a hexagon
+inside: its `core/` never imports its `adapters/`.
 
 Shared infrastructure with no business rules lives in `internal/platform/`:
 PostgreSQL access, the context-carried unit of work, the outbox, decision
@@ -64,21 +63,19 @@ the provider reach all of it only through the public API.
 
 Dependency rules:
 
-1. Nothing outside `internal/<domain>/` imports
-   `internal/<domain>/internal/...`. The Go compiler enforces this; depguard
-   does not need to.
+1. Nothing outside `internal/<domain>/` imports its `core/` or `adapters/`. Tests
+   and developer tools may import its fakes and its test kit.
 2. A package under `internal/<domain>/` imports only `internal/platform/...`,
    `internal/kernel/...`, `internal/iac/...`, its own domain, the `api/`
    packages of the domains its entry in the declared graph lists, and
-   third-party libraries. The graph is one depguard rule per domain and is
-   acyclic; back edges are bound in `internal/app`, not imported.
+   third-party libraries. The graph is one Go table and is acyclic; back edges are bound in `internal/app`, not imported.
 3. An `internal/<domain>/api/` package imports only `internal/kernel/...`,
    `internal/platform/outbox` (for the event envelope) and the standard
    library, so `api/` packages can never form a cycle.
-4. Only `internal/app/...` and `cmd/...` import `internal/<domain>/assembly`,
-   the constructor packages.
-5. Inside a domain, `internal/<domain>/internal/core/...` never imports
-   `internal/<domain>/internal/adapters/...`.
+4. Only `internal/app/...` and `cmd/...` import `internal/<domain>` itself, the
+   constructor package.
+5. Inside a domain, `internal/<domain>/core/...` never imports
+   `internal/<domain>/adapters/...`.
 6. `internal/platform/...`, `internal/kernel/...` and `internal/iac/...`
    import no domain, no `internal/agent/...` and no `internal/app/...`.
 7. `internal/agent/...` imports only `internal/kernel/...`,
@@ -91,9 +88,8 @@ Dependency rules:
 9. `pkg/...` imports nothing under `internal/`, so other repositories can
    depend on the SDK and the app SDK without server code (decision 0001).
 
-Rules 2 to 9 are depguard rules in `.golangci.yml`; rule 1 is the compiler's
-`internal` rule. The section
-[Tests and enforcement](#tests-and-enforcement) lists every depguard entry.
+The tests of `internal/layout` hold all nine; the section
+[Tests and enforcement](#tests-and-enforcement) says how.
 
 The schema has no edges between domains. A domain's tables reference its
 own tables and the platform's, and hold another domain's IDs as plain
@@ -149,7 +145,7 @@ infraweave/
 ├── docs/                       research, decisions, the implementation plan
 ├── Makefile                    generate writes to internal/platform/gen, internal/agent/wire,
 │                               pkg/client, the App stubs and the console's client
-├── .golangci.yml               depguard enabled with the rules in "Tests and enforcement"
+├── .golangci.yml               the linters, and the calls they ban
 ├── .testcoverage.yml           exclusions follow the generated paths
 └── go.mod                      one Go module
 ```
@@ -181,7 +177,7 @@ What changes at the root and why:
   holds the contract to protobuf's compatibility rules (decision 0018).
 - `web/console/` is a TypeScript project with its own gate. Its build output
   is not committed; Vite writes it into the directory that
-  `internal/platform/httpkit/console` embeds (see
+  `internal/gateway/console` embeds (see
   [Console and clients](#console-and-clients)).
 - `deploy/` arrives with packaging (P27); runner images arrive earlier,
   with the first run (P9) and the other vendors (P20). Flows apps are OCI
@@ -217,23 +213,20 @@ What changes at the root and why:
 | `intelligence` | absent | P25 |
 | `web/console`, `pkg/sdk`, `cmd/infraweavectl` | absent | SDK P24, CLI P24b, console P24c |
 
-Every domain has the same skeleton. A flat domain has one logic package and
-one store package under its `internal/`; a hexagon splits `core/` from
-`adapters/`.
+Every domain has the same skeleton:
 
 ```text
 internal/<domain>/
+├── domain.go                  New(Deps) *Domain; Routes(); Jobs(); Cron(); Subscribe(); Surfaces(); Purge()
 ├── api/                       PUBLISHED: interfaces other domains call, input and output types, events
-├── assembly/                  New(Deps) (*Assembly, error); Routes(); Consumers(); Cron(); Surfaces(); Close()
-└── internal/
-    ├── core/                  hexagon only: domain types, services, ports; no adapters import
-    │   └── port/              driven ports: store, object storage, clocks, outbound clients
-    ├── adapters/              hexagon only
-    │   ├── http/              strict-server partial implementation and hand-written chi routes
-    │   ├── pg/                PostgreSQL store; migrations/ embedded, one stream per domain
-    │   └── <outbound>/        provider clients, protocol gateways
-    ├── <domain>/              flat only: logic, ports and handlers in one package
-    └── pg/                    flat only: the store
+├── core/
+│   ├── <area>/                domain types, rules and transactions; no adapters import
+│   └── port/                  driven ports several areas share: store, object storage, outbound clients
+├── adapters/
+│   ├── http/                  strict-server partial implementation and hand-written chi routes
+│   ├── postgres/              PostgreSQL store; migrations/ embedded, one stream per domain
+│   └── <outbound>/            provider clients, protocol gateways
+└── <domain>test/              its test kit, where there is one
 ```
 
 ### The tree
@@ -317,8 +310,6 @@ internal/
 │   │   ├── page/                         cursor encode and decode for list operations
 │   │   ├── sse/                          text/event-stream writer: retry, keepalive comments, Last-Event-ID
 │   │   │                                 resume, slow-consumer and shutdown `end` (P9)
-│   │   ├── console/                      the console's build embedded through embed.FS, index.html fallback,
-│   │   │                                 cache headers, CSP with a per-response style nonce (P24c)
 │   │   ├── client/                       outbound HTTP with retries, used by agent and adapters
 │   │   ├── serve/                        listener lifecycle and drain for the API and admin listeners, used by
 │   │   │                                 every process mode
@@ -373,27 +364,28 @@ internal/
 │   │                                     mutual TLS and a NetworkPolicy, or a local process for development
 │   └── agenttest/                        fake server over the generated worker spec; fake Flows gateway
 │
-├── features/                             flat: the feature catalogue, tiers, organization tiers, grants, pooled
+├── features/                             the feature catalogue, tiers, organization tiers, grants, pooled
 │   │                                     limits and account limits, billing (P3b)
 │   ├── api/                              Entitlement.For(organization) → Has(feature), Limit(name); Limits.Check(ctx,
 │   │                                     account, limit, count) against the pool and the account limit;
 │   │                                     Gate(feature) for the queue and cron;
 │   │                                     events: EntitlementChanged
-│   ├── assembly/                         Middleware() for app/router.go; operator API partial; Consumers()
-│   └── internal/
-│       ├── catalogue/                    catalogue.gen.go, generated: capabilities, options, limits, requirements,
-│       │                                 seeded tiers; a test fails on an operation or gated field without one
-│       ├── features/                     entitlement: tier plus grants, minus features.disabled, minus unmet
-│       │                                 requirements; per-organization snapshot rebuilt on infraweave_invalidate
-│       ├── middleware/                   chi middleware after authentication: capability of the route, then
-│       │                                 feature-disabled or feature-not-in-tier
+│   ├── domain.go                         Middleware() for app/router.go; operator API partial; Consumers()
+│   ├── core/
+│   │   ├── catalogue/                    catalogue.gen.go, generated: capabilities, options, limits, requirements,
+│   │   │                                 seeded tiers; a test fails on an operation or gated field without one
+│   │   ├── features/                     entitlement: tier plus grants, minus features.disabled, minus unmet
+│   │   │                                 requirements; per-organization snapshot rebuilt on infraweave_invalidate
+│   │   └── middleware/                   chi middleware after authentication: capability of the route, then
+│   │                                     feature-disabled or feature-not-in-tier
+│   └── adapters/
 │       ├── http/                         operator partial: tiers, organization tiers, grants, billing; the
 │       │                                 Organization tag's account limits and usage
-│       └── pg/                           tiers, tier_features, tier_limits, organization_grants, account_limits,
+│       └── postgres/                     tiers, tier_features, tier_limits, organization_grants, account_limits,
 │                                         installation_billing
 │
 ├── access/                               organizations, accounts, members, groups, API keys, sessions, tokens,
-│                                         the OAuth authorization server, spaces, RBAC
+│   │                                     the OAuth authorization server, spaces, RBAC
 │   ├── api/
 │   │   ├── authn.go                      Authenticator → kernel.Principal, operator principals included
 │   │   ├── authz.go                      Authorizer.For(ctx, Principal) → Decider: Can, ReachableSpaces, Allowed
@@ -401,39 +393,36 @@ internal/
 │   │   ├── tokens.go                     Tokens: IssueRunToken, IssueWorkerToken, Introspect, JWKS
 │   │   ├── identity.go                   Organizations, Accounts, Members, Groups, APIKeys (reads)
 │   │   └── events.go                     UserCreated, APIKeyRevoked, SpaceChanged, RoleBindingChanged
-│   ├── assembly/
-│   └── internal/
-│       ├── core/
-│       │   ├── organization/ account/ member/ apikey/ session/ token/   (P3)
-│       │   ├── user/ group/ oauth/       (P3b) seats checked through featuresapi.Limits
-│       │   ├── space/ role/ binding/ authz/                     (P4) action catalogue, inheritance walks
-│       │   ├── login/                    entering an account: its LOGIN policies through policies/api (P13b)
-│       │   ├── sso/ scim/ mfa/ linking/  the organization's identity providers (P23)
-│       │   └── port/
-│       └── adapters/
-│           ├── http/                     strict partial: users, API keys, spaces, roles, bindings, the
-│           │                             Organization tag; operator partial: organizations; authn middleware;
-│           │                             OAuth metadata, registration, authorization and token; login.v1 (P17)
-│           ├── pg/                       migrations: organizations (tier references features' tiers, RESTRICT),
-│           │                             accounts, members, member_identities, spaces, roles, role_actions,
-│           │                             api_keys, organization_keys, role_bindings, sessions, oauth_clients,
-│           │                             identity_providers, scim_clients
-│           └── saml/ oidc/               (P23)
+│   ├── core/
+│   │   ├── organization/ account/ member/ apikey/ session/ token/       (P3)
+│   │   ├── user/ group/ oauth/           (P3b) seats checked through featuresapi.Limits
+│   │   ├── space/ role/ binding/ authz/                         (P4) action catalogue, inheritance walks
+│   │   ├── login/                        entering an account: its LOGIN policies through policies/api (P13b)
+│   │   ├── sso/ scim/ mfa/ linking/      the organization's identity providers (P23)
+│   │   └── port/
+│   └── adapters/
+│       ├── http/                         strict partial: users, API keys, spaces, roles, bindings, the
+│       │                                 Organization tag; operator partial: organizations; authn middleware;
+│       │                                 OAuth metadata, registration, authorization and token; login.v1 (P17)
+│       ├── postgres/                     migrations: organizations (tier references features' tiers, RESTRICT),
+│       │                                 accounts, members, member_identities, spaces, roles, role_actions,
+│       │                                 api_keys, organization_keys, role_bindings, sessions, oauth_clients,
+│       │                                 identity_providers, scim_clients
+│       └── saml/ oidc/                   (P23)
 │
-├── stacks/                               flat: stacks, settings, hooks, labels, human lock, enable and disable
+├── stacks/                               stacks, settings, hooks, labels, human lock, enable and disable
 │   ├── api/                              Stacks: Get, ByRepository, LockForRun, Settings; events: StackChanged
-│   ├── assembly/
-│   └── internal/
-│       ├── stacks/                       service, validation through iac.ValidateSettings, hooks, reslug
-│       ├── dependency/                   stack dependency DAG, references, cycle rejection (P16)
+│   ├── core/
+│   │   ├── stacks/                       service, validation through iac.ValidateSettings, hooks, reslug
+│   │   └── dependency/                   stack dependency DAG, references, cycle rejection (P16)
+│   └── adapters/
 │       ├── http/                         strict partial for the Stacks tag
-│       └── pg/                           stacks, stack_hooks, stack_dependencies, references
+│       └── postgres/                     stacks, stack_hooks, stack_dependencies, references
 │
-├── configuration/                        flat: config elements, contexts, attachments, auto-attach (P6)
+├── configuration/                        config elements, contexts, attachments, auto-attach (P6)
 │   ├── api/                              Environment.Resolve(target) → ordered elements and hooks
-│   ├── assembly/
-│   └── internal/{configuration,http,pg}/ config_elements, contexts, context_attachments
-│
+│   ├── core/configuration/
+│   └── adapters/{http,postgres}/         config_elements, contexts, context_attachments
 ├── runs/                                 the run engine; owns every table a transition touches
 │   ├── api/
 │   │   ├── runs.go                       Runs: Create, Get, ListByStack, Act (confirm, discard, retry, stop)
@@ -442,97 +431,85 @@ internal/
 │   │   ├── stackstatus.go                StackStatus: State, Blocker, IsLocked for the Stacks API
 │   │   ├── access.go                     StateAccess(run, stack) → read, write, lock (P11)
 │   │   └── events.go                     RunCreated, RunStateChanged, RunFinished, PlanReady
-│   ├── assembly/
-│   └── internal/
-│       ├── core/
-│       │   ├── machine/                  T1 to T44: report 08's 43 transitions and decision 0008's T44; guards
-│       │   ├── lifecycle/                Create, Transition, Act: one tx per transition
-│       │   ├── gates/                    policy evaluation at each state point through policies/api
-│       │   ├── queuegate/                stack lock, approval hold, upstream and external dependencies
-│       │   ├── schedule/                 pool queue order: 3 presets, 7 tiers, FIFO in a tier (P7)
-│       │   ├── handover/                 job payload: settings, environment, credentials, URLs (P8)
-│       │   ├── timers/                   2, 7 and 30 day rules; notification rules (P10)
-│       │   ├── promote/ replan/ forceapply/   (P10)
-│       │   ├── dependencies/             dependent runs, skip on unchanged outputs (P16)
-│       │   └── port/                     store, objectstore, clock
-│       └── adapters/
-│           ├── http/                     strict partial for the Runs tag; run log, run state and stack run
-│           │                             streams over platform/httpkit/sse (P9)
-│           └── pg/                       runs, run_state_transitions, run_reviews, run_comments,
+│   ├── core/
+│   │   ├── machine/                      T1 to T44: report 08's 43 transitions and decision 0008's T44; guards
+│   │   ├── lifecycle/                    Create, Transition, Act: one tx per transition
+│   │   ├── gates/                        policy evaluation at each state point through policies/api
+│   │   ├── queuegate/                    stack lock, approval hold, upstream and external dependencies
+│   │   ├── schedule/                     pool queue order: 3 presets, 7 tiers, FIFO in a tier (P7)
+│   │   ├── handover/                     job payload: settings, environment, credentials, URLs (P8)
+│   │   ├── timers/                       2, 7 and 30 day rules; notification rules (P10)
+│   │   ├── promote/ replan/ forceapply/       (P10)
+│   │   ├── dependencies/                 dependent runs, skip on unchanged outputs (P16)
+│   │   └── port/                         store, objectstore, clock
+│   └── adapters/
+│       ├── http/                         strict partial for the Runs tag; run log, run state and stack run
+│       │                                 streams over platform/httpkit/sse (P9)
+│       └── postgres/                     runs, run_state_transitions, run_reviews, run_comments,
 │                                         run_policy_receipts, run_flags, run_dependencies,
 │                                         run_external_dependencies, run_assignments, stack_run_locks,
 │                                         stack_run_state, stack_outputs
 │
 ├── workers/                              pools, workers, credentials, the worker protocol endpoints (P8, P14)
 │   ├── api/                              Pools: Get, ForStack; Workers: Busy, Drain; events: WorkerChanged
-│   ├── assembly/
-│   └── internal/
-│       ├── core/{pool,worker,credential,drain,waiter,port}/
-│       └── adapters/
-│           ├── http/                     strict partial: pools, workers (api spec); pool queue streams
-│           ├── protocol/                 worker spec server: register, jobs long-poll, signals, heartbeat
-│           └── pg/                       worker_pools, workers, public_pool; private-workers checked through
+│   ├── core/{pool,worker,credential,drain,waiter,port}/
+│   └── adapters/
+│       ├── http/                         strict partial: pools, workers (api spec); pool queue streams
+│       ├── protocol/                     worker spec server: register, jobs long-poll, signals, heartbeat
+│       └── postgres/                     worker_pools, workers, public_pool; private-workers checked through
 │                                         featuresapi.Limits
 │
-├── vendors/                              flat: version catalogue for Terraform, OpenTofu, kubectl (P9, P20)
-│   └── api/ assembly/ internal/{vendors,http,pg}/
+├── vendors/                              version catalogue for Terraform, OpenTofu, kubectl (P9, P20)
+│   └── api/ core/vendors/ adapters/{http,postgres}/
 ├── state/                                Terraform http backend, versions, locks, import, rollback (P11)
 │   ├── api/                              Versions: Latest, Outputs; events: StateVersionCreated
-│   ├── assembly/
-│   └── internal/{state,backend,tfe,http,pg}/
+│   ├── core/state/
+│   └── adapters/{backend,http,postgres}/
 ├── vcs/                                  integrations, webhooks, routing, feedback (P12, P19)
 │   ├── api/                              Integrations, Sources (archive URL, checkout spec), Feedback, PullRequests
-│   ├── assembly/
-│   └── internal/
-│       ├── core/{integration,intake,normalize,route,feedback,pullrequest,port}/
-│       └── adapters/
-│           ├── http/                     strict partial; webhook receivers (hand-written)
-│           ├── github/                   (P12) App auth, signatures, checks, comments, deployments
-│           ├── gitlab/ bitbucketcloud/ bitbucketdc/ azuredevops/ rawgit/   (P19)
-│           ├── agentgateway/             (P19) long-poll endpoints for VCS agents (decision 0012)
-│           └── pg/                       vcs_integrations, vcs_deliveries, pull_requests, vcs_agent_pools
+│   ├── core/{integration,intake,normalize,route,feedback,pullrequest,port}/
+│   └── adapters/
+│       ├── http/                         strict partial; webhook receivers (hand-written)
+│       ├── github/                       (P12) App auth, signatures, checks, comments, deployments
+│       ├── gitlab/ bitbucketcloud/ bitbucketdc/ azuredevops/ rawgit/       (P19)
+│       ├── agentgateway/                 (P19) long-poll endpoints for VCS agents (decision 0012)
+│       └── postgres/                     vcs_integrations, vcs_deliveries, pull_requests, vcs_agent_pools
 ├── policies/                             policy objects, attachments, evaluation, samples, simulation (P13)
 │   ├── api/                              Evaluator and the input contract per type; events: PolicyChanged
-│   ├── assembly/
-│   └── internal/{policies,inputs,combine,sample,http,pg}/
+│   ├── core/{policies,inputs,combine,sample}/
+│   └── adapters/{http,postgres}/
 ├── cloud/                                AWS, Azure, GCP integrations, attachments, OIDC run tokens (P15)
-│   └── api/ assembly/ internal/{cloud,oidc,aws,azure,gcp,http,pg}/
+│   └── api/ core/{cloud,oidc}/ adapters/{aws,azure,gcp,http,postgres}/
 ├── schedules/                            scheduled runs, tasks, deletes, drift detection (P16)
-│   └── api/ assembly/ internal/{schedules,http,pg}/
+│   └── api/ core/schedules/ adapters/{http,postgres}/
 ├── registry/                             modules, versions, test cases, providers, GPG keys (P17)
 │   ├── api/                              Modules: ByRepository, CreateVersion; Providers; events
-│   ├── assembly/
-│   └── internal/
-│       ├── core/{module,version,testcase,provider,gpg,sharing,port}/
-│       └── adapters/{http,protocol,pg}/
+│   ├── core/{module,version,testcase,provider,gpg,sharing,port}/
+│   └── adapters/{http,protocol,postgres}/
 ├── events/                               sinks of the shared event model: inbox, named and stack webhooks, audit
 │   │                                     trail, Slack, Teams (P18)
 │   ├── api/                              Router (notification policy sink choice), Inbox; audit query
-│   ├── assembly/                         Surfaces(): notification text
-│   └── internal/
-│       ├── core/{catalogue,inbox,webhook,delivery,audit,metrics,port}/   delivery renders text templates
-│       └── adapters/{http,slack,pg}/
-├── expressions/                          flat: the editor endpoints of decision 0024; owns no tables (P9)
-│   ├── assembly/                         New(Deps{Surfaces}): every domain's surfaces, collected by internal/app;
-│   │                                     no api/ package, because no domain calls it
-│   └── internal/
-│       ├── expressions/                  look up a surface by name, authorize through it, run platform/expr/editor
-│       └── http/                         strict partial for /expressions/check, complete and evaluate
+│   ├── domain.go                         Surfaces(): notification text
+│   ├── core/{catalogue,inbox,webhook,delivery,audit,metrics,port}/   delivery renders text templates
+│   └── adapters/{http,slack,postgres}/
+├── gateway/                              HTTP surfaces that own no tables and that no domain calls
+│   ├── expressions/                      the editor endpoints of decision 0024 over every domain's surfaces,
+│   │                                     collected by internal/app: look up a surface by name, authorize
+│   │                                     through it, run platform/expr/editor (P9)
+│   └── console/                          the console's embedded build (P24c)
 ├── templates/                            blueprints, templates, versions, deployments (P21)
-│   └── api/ assembly/ internal/{templates,http,pg}/   bodies rendered through platform/expr
+│   └── api/ core/templates/ adapters/{http,postgres}/   bodies rendered through platform/expr
 ├── resources/                            managed entities, scans, generic search (P22)
-│   └── api/ assembly/ internal/{resources,search,http,pg}/
+│   └── api/ core/{resources,search}/ adapters/{http,postgres}/
 ├── intelligence/                         AI integrations, Infra Assistant, Intent, MCP (P25)
-│   ├── api/ assembly/
-│   └── internal/
-│       ├── core/{aiintegration,assistant,intent,tools,port}/
-│       └── adapters/{http,mcp,providers,pg}/
+│   ├── api/
+│   ├── core/{aiintegration,assistant,intent,tools,port}/
+│   └── adapters/{http,mcp,providers,postgres}/
 └── flows/                                the Flows engine: the account's projects, flows, events, apps (Flows)
-    ├── api/ assembly/
-    └── internal/
-        ├── core/{org,project,flow,block,delivery,invocation,timer,app,agentpool,secret,named,datatable,
-        │        form,deploy,widget,port}/
-        └── adapters/{http,trigger,gateway,registry,mcp,endpoint,pg}/
+    ├── api/
+    ├── core/{org,project,flow,block,delivery,invocation,timer,app,agentpool,secret,named,datatable,
+    │        form,deploy,widget,port}/
+    └── adapters/{http,trigger,gateway,registry,mcp,endpoint,postgres}/
 
 pkg/
 ├── sdk/                                  (P24) wraps the generated clients below
@@ -550,27 +527,28 @@ pkg/
 internal/stacks/
 ├── api/stacks.go          Stacks: Get, Search, ByRepository(integration, repo, branch), LockForRun
 ├── api/events.go          StackCreated, StackUpdated, StackDeleted, StackLocked
-├── assembly/assembly.go   New(Deps{Tx, SQL, Outbox, Audit, Authz accessapi.Authorizer, Spaces accessapi.Spaces,
-│                          Status runsapi.StackStatus, Pools workersapi.Pools, Vendors iac.Registry})
-└── internal/
-    ├── stacks/
-    │   ├── service.go     Create, Update, Delete, Enable, Disable, Lock, Unlock, Reslug
-    │   ├── settings.go    the settings model of report 07; vendor union validated by internal/iac
-    │   ├── hooks.go       before and after lists per phase
-    │   ├── labels.go      label rules, autoattach: labels kept as data
-    │   └── *_test.go      service tests with fake api dependencies
+├── domain.go              New(Deps{Tx, SQL, Outbox, Audit, Authz accessapi.Authorizer, Spaces accessapi.Spaces,
+│                          Pools workersapi.Pools, Vendors iac.Registry}); BindStatus(stacksapi.StackStatus)
+├── core/
+│   └── stacks/
+│       ├── service.go     Create, Update, Delete, Enable, Disable, Lock, Unlock, Reslug
+│       ├── settings.go    the settings model of report 07; vendor union validated by internal/iac
+│       ├── hooks.go       before and after lists per phase
+│       ├── labels.go      label rules, autoattach: labels kept as data
+│       └── *_test.go      service tests with fake api dependencies
+└── adapters/
     ├── http/
     │   ├── strict.go      API: the 69 Stacks operations, embedded in app/router.go
     │   └── convert.go     generated request types ↔ settings model
-    └── pg/
+    └── postgres/
         ├── store.go       stacks, stack_hooks
         └── migrations/    0001_stacks.sql 0002_stack_hooks.sql (P5); 0003_stack_dependencies.sql (P16)
-internal/configuration/internal/configuration/   attach, detach, auto-attach on label change (P6)
+internal/configuration/core/configuration/   attach, detach, auto-attach on label change (P6)
 ```
 
 A `PATCH /stacks/{id}` passes through `platform/httpkit/middleware`
 (idempotency key, rate limit), the access domain's authn middleware, then
-`stacks/internal/http/strict.go`, which converts the generated request type
+`stacks/adapters/http/strict.go`, which converts the generated request type
 and calls the service. The service checks `stack:update` (the action name is
 decision 0007's) on the stack's space through `accessapi.Decider`, validates
 the vendor block through `internal/iac`, and writes in one transaction
@@ -612,7 +590,7 @@ A stack's response carries `state`, `blocked`, `blocker` and `lockedBy`. The
 first three are runs-owned; `lockedBy` (the human lock) is a stacks
 column. Each run transition writes the stack's `state` and `blocked`
 through `stacksapi` in its transaction, so a list filtered, sorted or
-counted by state reads `stacks`' own table, and `runsapi.StackStatus`
+counted by state reads `stacks`' own table, and `stacksapi.StackStatus`
 answers the blocker's details (see the friction list). Configuration elements and contexts are a separate domain
 because they attach to stacks and contexts alike, through polymorphic
 owners ([28, section 12.1](../reference/28-data-model.md#121-shapes-that-recur));
@@ -625,7 +603,7 @@ the precedence order of [report 13](../reference/13-configuration.md#5-contexts)
 ### Run execution path
 
 ```text
-internal/runs/internal/core/
+internal/runs/core/
 ├── machine/
 │   ├── machine.go         State, Event, Transition table: report 08's 43 rows and decision 0008's T44
 │   ├── guards.go          canConfirm, canDiscard, canRetry, canStop and the other guard fields
@@ -651,7 +629,7 @@ internal/runs/internal/core/
 The path from trigger to worker:
 
 1. **Trigger.** A VCS consumer, a user (`POST /stacks/{id}/runs`), a
-   schedule, a trigger policy or a dependency calls `runsapi.Runs.Create`.
+   schedule, a trigger policy or a dependency calls `runsapi.Creator.Create`.
    `lifecycle/create.go` takes `stacksapi.Stacks.LockForRun`, a
    `SELECT ... FOR SHARE` on the stack row inside the same transaction, so a
    human lock or a disable that commits first is seen
@@ -667,24 +645,24 @@ The path from trigger to worker:
    is re-gated by the event that unblocks it (`RunFinished` of the blocker,
    a review, an external dependency completion).
 3. **Scheduler.** A run in `READY` waits for a worker in its pool. There is
-   no push: the worker's long-poll calls `runsapi.Scheduler.Claim`, which
+   no push: the worker's long-poll calls `workersapi.Scheduler.Claim`, which
    picks the first run in the pool's order
    ([08, priority](../reference/08-run-lifecycle.md#priority)) with
    `FOR UPDATE SKIP LOCKED`, inserts a `run_assignments` row and moves the
    run to `PREPARING` in one transaction. The worker's busy flag is derived
    from the assignment row, so it cannot disagree with the run.
 4. **Worker.** The worker reports `INITIALIZING`, `PLANNING` and later
-   states through `runsapi.Reports.Phase`; each report is a transition with
+   states through `workersapi.Reports.Phase`; each report is a transition with
    a state-version check, so a stale or duplicated report is rejected.
 5. **State transitions.** Every transition, from any source, goes through
    one function:
 
 ```go
 // Transition moves a run from one state to the next. The policy decision
-// that justifies it is taken before the transaction, because an evaluation
-// may run for seconds and must not hold row locks; the state version check
-// rejects the transition if anything moved the run meanwhile, and the caller
-// re-evaluates.
+// that justifies it is taken in the same transaction, which the caller opens
+// and tx.Do joins, so the facts a policy saw, the decision and the state it
+// led to commit together (decision 0009). The state version check rejects a
+// request made for a state the run has left.
 func (l *Lifecycle) Transition(ctx context.Context, t machine.Request, d gates.Decision) (Run, error) {
 	return tx.Do(ctx, l.tx, func(ctx context.Context) (Run, error) {
 		run, err := l.store.GetForUpdate(ctx, t.Run)
@@ -739,14 +717,14 @@ internal/policies/
 │   ├── inputs.go      the input contract per type (report 09 section 4), built by the caller
 │   ├── decisions.go   PushDecision, ApprovalDecision, PlanDecision, ... each with []Receipt
 │   └── events.go      PolicyChanged, PolicyAttached
-├── assembly/
-└── internal/
-    ├── policies/      CRUD, attachment, auto-attach by label and space inheritance, aliases of 3 legacy types
-    ├── inputs/        JSON rendering of the contract; sanitized helper; custom inputs
-    ├── combine/       per-type combination: deny wins, all approvals, priorities must agree, lock keys agree
-    ├── sample/        sampled evaluations to the policy-inputs bucket, hourly quota, 7-day retention
+├── core/
+│   ├── policies/      CRUD, attachment, auto-attach by label and space inheritance, aliases of 3 legacy types
+│   ├── inputs/        JSON rendering of the contract; sanitized helper; custom inputs
+│   ├── combine/       per-type combination: deny wins, all approvals, priorities must agree, lock keys agree
+│   └── sample/        sampled evaluations to the policy-inputs bucket, hourly quota, 7-day retention
+└── adapters/
     ├── http/          strict partial for the Policies tag, simulate
-    └── pg/            policies, policy_attachments, policy_evaluations
+    └── postgres/      policies, policy_attachments, policy_evaluations
 ```
 
 The input contract belongs to `policies` because it is the published
@@ -759,21 +737,21 @@ map to callers:
 
 | Policy type | Caller | State point |
 | --- | --- | --- |
-| `GIT_PUSH` | `vcs/internal/core/route` | per stack and registry module for each event, before any run exists |
-| `APPROVAL` | `runs/internal/core/gates` | on entering `QUEUED`, `UNCONFIRMED`, `PENDING_REVIEW`, and on each review |
-| `PLAN` | `runs/internal/core/gates` | when the worker reports a successful plan; on each targeted replan |
-| `TRIGGER` | `runs/internal/core/gates` | when a tracked run or task reaches one of five terminal states; `registry` on module release |
-| `NOTIFICATION` | `events/internal/core/catalogue` | on every outbox event it routes |
-| `LOGIN` | `access/internal/core/login` | each login and API key exchange |
+| `GIT_PUSH` | `vcs/core/route` | per stack and registry module for each event, before any run exists |
+| `APPROVAL` | `runs/core/gates` | on entering `QUEUED`, `UNCONFIRMED`, `PENDING_REVIEW`, and on each review |
+| `PLAN` | `runs/core/gates` | when the worker reports a successful plan; on each targeted replan |
+| `TRIGGER` | `runs/core/gates` | when a tracked run or task reaches one of five terminal states; `registry` on module release |
+| `NOTIFICATION` | `events/core/catalogue` | on every outbox event it routes |
+| `LOGIN` | `access/core/login` | each login and API key exchange |
 | `INITIALIZATION` | `runs` (deprecated server side), `agent/initpolicy` (worker side) | before `INITIALIZING` |
-| `INTENT` | `intelligence/internal/core/intent` | each Intent operation |
+| `INTENT` | `intelligence/core/intent` | each Intent operation |
 
 ```go
-// internal/runs/internal/core/gates/plan.go
+// internal/runs/core/gates/plan.go
 //
-// Plan evaluates the plan policies attached to the run's stack. The
-// decision is applied by Transition, which writes the receipts in the same
-// transaction as the state it justifies; trigger decisions likewise come
+// Plan evaluates the plan policies attached to the run's stack. It
+// runs in the transaction of the transition it decides, and Transition
+// writes the receipts with the state they justify; trigger decisions likewise come
 // back as data (stacks to trigger), and runs creates those runs itself, so
 // policies never calls back into runs.
 func (g *Gates) Plan(ctx context.Context, r Run, plan PlanReport) (Decision, error) {
@@ -806,24 +784,22 @@ internal/agent/wire/                  generated client (oapi-client-worker.yaml 
 internal/workers/
 ├── api/pools.go                      Pools: Get, ForStack, Settings (drift limit, preparing timeout)
 ├── api/workers.go                    Workers: List, Drain, Undrain, Cycle; events: WorkerRegistered, WorkerGone
-├── assembly/
-└── internal/
-    ├── core/
-    │   ├── pool/                     public and private pools, credentials (CSR-signed certificate)
-    │   ├── worker/                   registration, metadata, status, heartbeats, status decay
-    │   ├── drain/                    drain, undrain, cycle; drain-safe scale-in fields
-    │   ├── waiter/                   in-process long-poll waiters woken by platform/sql/notify
-    │   └── port/
-    └── adapters/
-        ├── http/                     api-spec partial: WorkerPools tag
-        ├── protocol/
-        │   ├── register.go           POST /worker/v1/register (JWS over the pool key), deregister
-        │   ├── poll.go               POST /worker/v1/poll: heartbeat, held up to the poll timeout;
-        │   │                         runsapi.Scheduler.Claim; signals and the drain flag ride on the answer
-        │   ├── spec.go               GET /worker/v1/runs/{run}/spec and /workspace
-        │   ├── reports.go            POST /worker/v1/runs/{run}/reports: runsapi.Reports
-        │   └── uploads.go            upload-urls, log-chunks, artifacts (decision 0008's operations)
-        └── pg/
+├── core/
+│   ├── pool/                         public and private pools, credentials (CSR-signed certificate)
+│   ├── worker/                       registration, metadata, status, heartbeats, status decay
+│   ├── drain/                        drain, undrain, cycle; drain-safe scale-in fields
+│   ├── waiter/                       in-process long-poll waiters woken by platform/sql/notify
+│   └── port/
+└── adapters/
+    ├── http/                         api-spec partial: WorkerPools tag
+    ├── protocol/
+    │   ├── register.go               POST /worker/v1/register (JWS over the pool key), deregister
+    │   ├── poll.go                   POST /worker/v1/poll: heartbeat, held up to the poll timeout;
+    │   │                             workersapi.Scheduler.Claim; signals and the drain flag ride on the answer
+    │   ├── spec.go                   GET /worker/v1/runs/{run}/spec and /workspace
+    │   ├── reports.go                POST /worker/v1/runs/{run}/reports: workersapi.Reports
+    │   └── uploads.go                upload-urls, log-chunks, artifacts (decision 0008's operations)
+    └── postgres/
 internal/agent/
 ├── launcher/launcher.go              Run(ctx, cfg): register, then loop: poll, start executor, report
 ├── executor/docker/                  docker run <runner image> with the binary mounted at /opt/infraweave/bin/infraweave (decision 0008)
@@ -856,8 +832,8 @@ to the generated client, `internal/iac` and seven named platform packages. The p
 pool's encryption of run state to the pool key
 ([report 10, sections 1.1](../reference/10-workers-and-execution.md#11-public-and-private-pools-compared)
 and [2.3](../reference/10-workers-and-execution.md#23-credentials))
-splits the same way: `workers/internal/core/credential` signs the CSR,
-`runs/internal/core/handover` seals the spec's secret part to the pool's
+splits the same way: `workers/core/credential` signs the CSR,
+`runs/core/handover` seals the spec's secret part to the pool's
 P-256 public key, and `agent/launcher` holds the private key and opens it.
 Both sides call `platform/seal`, which holds only the sealed formats of
 decision 0013 (the pool envelope and object segments, each led by a version
@@ -875,20 +851,18 @@ internal/vcs/
 │   ├── feedback.go      Feedback: Check, Comment(key, body), Deployment
 │   ├── pullrequests.go  PullRequests: ForStack, Get
 │   └── events.go        PushReceived, PullRequestChanged, CommentCommand
-├── assembly/
-└── internal/
-    ├── core/
-    │   ├── intake/      Accept(delivery): store and enqueue in one tx; nothing else before the ack
-    │   ├── normalize/   provider payload → one push or pull request input (report 11 section 11.2)
-    │   ├── route/       targets: stacksapi.ByRepository, registryapi.Modules.ByRepository; push policy;
-    │   │                runsapi.Runs.Create; dedupe; superseded proposed runs; 10-minute event budget
-    │   ├── feedback/    subscribes to RunStateChanged: checks, aggregated checks, deployments
-    │   ├── pullrequest/ PR records for the stack's PR tab
-    │   └── port/        Provider: VerifySignature, Parse, Check, Comment, Archive
-    └── adapters/
-        ├── http/webhook.go   POST /webhooks/vcs/{integration}: hand-written chi route
-        ├── github/           signature.go appauth.go parse.go checks.go comments.go deployments.go
-        └── pg/               vcs_integrations, vcs_deliveries, pull_requests
+├── core/
+│   ├── intake/          Accept(delivery): store and enqueue in one tx; nothing else before the ack
+│   ├── normalize/       provider payload → one push or pull request input (report 11 section 11.2)
+│   ├── route/           targets: stacksapi.ByRepository, registryapi.Modules.ByRepository; push policy;
+│   │                    runsapi.Creator.Create; dedupe; superseded proposed runs; 10-minute event budget
+│   ├── feedback/        subscribes to RunStateChanged: checks, aggregated checks, deployments
+│   ├── pullrequest/ PR records for the stack's PR tab
+│   └── port/            Provider: VerifySignature, Parse, Check, Comment, Archive
+└── adapters/
+    ├── http/webhook.go       POST /webhooks/vcs/{integration}: hand-written chi route
+    ├── github/               signature.go appauth.go parse.go checks.go comments.go deployments.go
+    └── postgres/             vcs_integrations, vcs_deliveries, pull_requests
 ```
 
 Intake is durable from the moment the provider gets its answer, as
@@ -902,7 +876,7 @@ queue messages bucket does
 ([24, section 3.2](../reference/24-self-hosted-reference.md#32-object-storage-buckets)).
 The scheduler process mode consumes `vcs.process_delivery`: `normalize` builds the provider
 neutral input, `route` finds the targets and evaluates each one's push policy
-through `policiesapi.Evaluator.Push`, and calls `runsapi.Runs.Create` with a
+through `policiesapi.Evaluator.Push`, and calls `runsapi.Creator.Create` with a
 dedupe key of stack, commit SHA and run type
 ([11, section 11.2](../reference/11-vcs-integrations.md#112-what-an-event-becomes)).
 `vcs` depends on `runs/api`, `stacks/api`, `registry/api` and
@@ -910,7 +884,7 @@ dedupe key of stack, commit SHA and run type
 (`runs` asks `Sources` for the archive URL at handover), so the graph stays
 acyclic at the package level.
 
-VCS agent pools (P19) split the same way as workers. `vcs/internal/adapters/agentgateway`
+VCS agent pools (P19) split the same way as workers. `vcs/adapters/agentgateway`
 serves the `/vcs-agent/v1` long-poll inside `serve`, and the `vcs-agent`
 subcommand runs `internal/agent/vcsagent`, which imports no domain. The
 provider route tables that the agent's allowlist compiles in (decision 0012)
@@ -922,14 +896,13 @@ import, so the allowlist and the provider clients cannot drift.
 ```text
 internal/state/
 ├── api/versions.go       Versions: Latest(stack), Outputs(stack) for dependencies and templates
-├── assembly/
-└── internal/
+├── core/
+│   └── state/            versions, import (100 MB cap), rollback as a new version, 90-day non-current retention
+└── adapters/
     ├── backend/          Terraform http backend: GET, POST, LOCK, UNLOCK; lock ID checks
-    ├── state/            versions, import (100 MB cap), rollback as a new version, 90-day non-current retention
-    ├── tfe/              read-only Terraform Cloud state API subset for external access
     ├── http/             hand-written chi routes /state/v1/stacks/{stack}; chi.RegisterMethod("LOCK") and ("UNLOCK");
     │                     strict partial for state version operations
-    └── pg/               managed_state_versions, state_locks
+    └── postgres/         managed_state_versions, state_locks
 ```
 
 Runs reach the backend with the run token issued at handover. The handler
@@ -943,8 +916,8 @@ object format through `platform/crypt`; the `managed_state_versions` row
 records the key and SHA-256. History and rollback rest on those rows, not
 on bucket versioning, which decision 0005 does not use
 ([16, section 6](../reference/16-state-management.md#6-state-history-and-rollback)).
-The domain contributes `state.v2` and `tfe.v2*` to service discovery through
-`assembly.Discovery()`, which `app/discovery.go` merges.
+The domain lists no service in discovery: infraweave serves no Terraform Cloud
+API (decision 0010).
 
 ### Module and provider registry protocol
 
@@ -952,21 +925,19 @@ The domain contributes `state.v2` and `tfe.v2*` to service discovery through
 internal/registry/
 ├── api/modules.go        Modules: ByRepository, CreateVersion(from push policy), Consumers
 ├── api/events.go         ModuleVersionCreated, ModuleVersionFailed, ProviderVersionPublished
-├── assembly/
-└── internal/
-    ├── core/
-    │   ├── module/       module as a stack variant without state: source, space, pool, environment
-    │   ├── version/      major.minor.patch, no reuse, no skipped numbers, PENDING ACTIVE FAILED, yanked
-    │   ├── testcase/     .infraweave/config.yml test cases → runsapi.Runs.Create(TESTING), depends_on order
-    │   ├── provider/     drafts, publish, revoke, platforms with presigned uploads
-    │   ├── gpg/          account-level keys, revocation, signature and checksum verification
-    │   └── sharing/      space inheritance, space availability, shares between accounts of one
-    │                     organization (422 validation-failed for another's), public
-    └── adapters/
-        ├── protocol/     hand-written: modules.v1 versions and download (204 + X-Terraform-Get),
-        │                 providers.v1 versions and download; lenient version parsing
-        ├── http/         strict partial for Modules and Providers tags
-        └── pg/           modules, module_versions, module_version_consumers, module_shares,
+├── core/
+│   ├── module/           module as a stack variant without state: source, space, pool, environment
+│   ├── version/          major.minor.patch, no reuse, no skipped numbers, PENDING ACTIVE FAILED, yanked
+│   ├── testcase/         .infraweave/config.yml test cases → runsapi.Creator.Create(TESTING), depends_on order
+│   ├── provider/         drafts, publish, revoke, platforms with presigned uploads
+│   ├── gpg/              account-level keys, revocation, signature and checksum verification
+│   └── sharing/          space inheritance, space availability, shares between accounts of one
+│                         organization (422 validation-failed for another's), public
+└── adapters/
+    ├── protocol/         hand-written: modules.v1 versions and download (204 + X-Terraform-Get),
+    │                     providers.v1 versions and download; lenient version parsing
+    ├── http/             strict partial for Modules and Providers tags
+    └── postgres/         modules, module_versions, module_version_consumers, module_shares,
                           module configuration elements and attachments,
                           terraform_providers, provider_versions, provider_version_platforms, gpg_keys
 ```
@@ -986,8 +957,8 @@ policy decides the version number.
 ```text
 internal/access/
 ├── api/authz.go          type Decider interface { Can(Action, kernel.SpaceID) bool; Reachable(Action) []kernel.SpaceID }
-├── assembly/assembly.go  New(...); Middleware() for app/router.go; Routes(); Cron() (session and key expiry)
-└── internal/core/
+├── domain.go             New(...); Middleware() for app/router.go; Routes(); Cron() (session and key expiry)
+└── core/
     ├── space/            tree under the account's immutable top space, re-parenting with reachability,
     │                     inheritance toggle
     ├── role/ binding/    150-value action catalogue, system roles, custom roles, five actor kinds
@@ -1001,13 +972,13 @@ internal/access/
 
 How a request gets identity and permission:
 
-1. `app/router.go` installs `access/assembly.Middleware()` before every
+1. `app/router.go` installs `access.Middleware()` before every
    strict and hand-written route. It authenticates the bearer token or
    session and puts a `kernel.Principal` in the context. The principal
    names one organization and one account: a member authenticates at the
    organization, and the account's `LOGIN` policies admitted it when it
    entered the account, so nothing a handler does reaches another account.
-2. A handler such as `stacks/internal/http/strict.go` reads the principal
+2. A handler such as `stacks/adapters/http/strict.go` reads the principal
    with `kernel.PrincipalFrom(ctx)` and calls its own service.
 3. The service asks `accessapi.Authorizer.For(ctx, principal)` once per
    operation and checks `Can(action, space)`; list operations filter by
@@ -1032,17 +1003,18 @@ internal/features/
 │                          account limit → limit-reached problem or nil
 ├── api/gate.go            Gate(feature) for platform/queue's SkipGate and platform/cron
 ├── api/events.go          EntitlementChanged
-├── assembly/              Middleware(); OperatorAPI (alias of the operator partial); Consumers()
-└── internal/
-    ├── catalogue/
-    │   ├── catalogue.gen.go capabilities, options, limits, requirements and seeded tiers (decision 0021),
-    │   │                    generated from docs/data/features.json by make generate
-    │   └── coverage_test.go  every operation's x-infraweave-feature and every gated field names an entry
-    ├── features/          entitlement: tier plus grants, minus features.disabled and unmet requirements; billing off
-    │                      means Enterprise minus features.disabled; seed once, then operator data
-    ├── middleware/        after access's authn middleware: route → capability from gen/<spec>/features.gen.go
+├── domain.go              Middleware(); OperatorAPI (alias of the operator partial); Consumers()
+├── core/
+│   ├── catalogue/
+│   │   ├── catalogue.gen.go  capabilities, options, limits, requirements and seeded tiers (decision 0021),
+│   │   │                     generated from docs/data/features.json by make generate
+│   │   └── coverage_test.go  every operation's x-infraweave-feature and every gated field names an entry
+│   ├── features/          entitlement: tier plus grants, minus features.disabled and unmet requirements; billing off
+│   │                      means Enterprise minus features.disabled; seed once, then operator data
+│   └── middleware/        after access's authn middleware: route → capability from gen/<spec>/features.gen.go
+└── adapters/
     ├── http/              operator partial: tiers, organization tiers, grants, billing
-    └── pg/                tiers, tier_features, tier_limits, organization_grants, account_limits,
+    └── postgres/          tiers, tier_features, tier_limits, organization_grants, account_limits,
                            installation_billing
 api/src/operator/          the operator API; only operator principals reach it (decision 0021)
 internal/kernel/feature.go Feature, a typed catalogue name, so an api/ signature can carry one
@@ -1054,7 +1026,7 @@ puts each check where decision 0021 asks for it:
 
 | Check | Where | How |
 | --- | --- | --- |
-| Capability | `features/internal/middleware`, mounted by `app/router.go` after authentication and before every strict and hand-written route | The generated `features.gen.go` maps each route to the one capability its operation names; hand-written routes (state backend, registry protocols) name theirs when they mount |
+| Capability | `features/core/middleware`, mounted by `app/router.go` after authentication and before every strict and hand-written route | The generated `features.gen.go` maps each route to the one capability its operation names; hand-written routes (state backend, registry protocols) name theirs when they mount |
 | Option | The owning domain's input validation, such as `vcs` for `vcsChecks: AGGREGATED` or `stacks` for each vendor | `Snapshot.Has(option)` only when a write changes the field to the gated value |
 | Limit | The domain that creates the counted thing: `access` (seats), `workers` (private workers), `runs` (public worker slots, a concurrency limit at claim), `intelligence` (AI budget) | `featuresapi.Limits.Check` inside the creating transaction |
 | Background work | `platform/queue` and `platform/cron` | A job kind or cron entry names its feature; a `SkipGate` bound in `internal/app` to `featuresapi.Gate` completes the job as skipped at dequeue and fires no schedule, so downgrade pauses work and deletes nothing |
@@ -1096,16 +1068,14 @@ internal/platform/httpkit/sse/   stream writer; replicas LISTEN on infraweave_ev
 internal/events/
 ├── api/router.go            Router: Route(ctx, NotificationInput) → []Route (inbox, slack, webhook, pull_request)
 ├── api/inbox.go             Inbox: Raise(ctx, Notification) for internal errors from any domain
-├── assembly/
-└── internal/
-    ├── core/
-    │   ├── catalogue/       outbox topics → notification policy input documents (report 19 section 3)
-    │   ├── inbox/           grouping key, occurrences, dismissal, 14-day retention
-    │   ├── webhook/         named webhooks per space, stack and module webhooks on every run state change
-    │   ├── delivery/        HMAC SHA-256 signatures, secret headers, retries, auto-disable after 10 failures
-    │   ├── audit/           search and retention over audit_trail_entries; the audit trail webhook shipper
-    │   └── metrics/         exporter-equivalent series (P18)
-    └── adapters/{http,slack,pg}/   webhooks, webhook_deliveries, notifications; reads audit_trail_entries
+├── core/
+│   ├── catalogue/           outbox topics → notification policy input documents (report 19 section 3)
+│   ├── inbox/               grouping key, occurrences, dismissal, 14-day retention
+│   ├── webhook/             named webhooks per space, stack and module webhooks on every run state change
+│   ├── delivery/            HMAC SHA-256 signatures, secret headers, retries, auto-disable after 10 failures
+│   ├── audit/               search and retention over audit_trail_entries; the audit trail webhook shipper
+│   └── metrics/             exporter-equivalent series (P18)
+└── adapters/{http,slack,postgres}/ webhooks, webhook_deliveries, notifications; reads audit_trail_entries
 ```
 
 One outbox carries every event of Deploy and Flows: `Append` inserts the
@@ -1151,33 +1121,32 @@ pkg/flows/appsdk/                Serve(app); typed blocks and configuration from
                                  timers, messages and widgets; apptest/ runs blocks without an agent or a server
 internal/flows/
 ├── api/flows.go                 Projects for Deploy role bindings; the Deploy trigger kinds a block may name
-├── assembly/assembly.go         Routes() (REST, events stream, MCP, HTTP endpoints, agent gateway),
+├── domain.go                    Routes() (REST, events stream, MCP, HTTP endpoints, agent gateway),
 │                                Consumers() (the flows queue and the trigger subscription), Cron() (registries,
 │                                retention), Surfaces() (input, static, output and Transform configuration)
-└── internal/
-    ├── core/
-    │   ├── project/             the account's projects, sharing Deploy's identity; sandboxes
-    │   ├── flow/ block/         definition, links, YAML import and export with !expr, lifecycle, error handlers
-    │   ├── delivery/            flows.deliver: evaluate the input, run the block, return buffered effects
-    │   ├── invocation/          lineage, the four statuses (flows.invocation.status), re-emit, manual retry
-    │   ├── timer/               Sleep, Show Form, pending events and app timers as rows; flows.timer
-    │   ├── app/                 installations, versions (image digest, contract versions, Describe manifest),
-    │   │                        custom apps; a JavaScript bundle is refused with 422 validation-failed
-    │   ├── agentpool/           pools, hashed tokens, flows.agent_task partitioned by pool
-    │   ├── named/               named expressions per project; acyclic calls; callers re-checked on save
-    │   ├── deploy/              coreBlock: deploy: Trigger Run and Task, Confirm and Review Run (runsapi),
-    │   │                        Deploy Template and Blueprint (templatesapi), API Request by operationId
-    │   ├── widget/              declarative widget types; SetWidget validated against the type's schema
-    │   ├── datatable/ form/
-    │   └── port/                Store, AgentTasks, Clock
-    └── adapters/
-        ├── http/                strict partial for the Flows tags of api/api.openapi.yaml under /api/v1/flows/;
-        │                        the events stream; the Deploy-side Flows tag operations
-        ├── trigger/             platform/events consumer: matching Deploy trigger blocks become root flow_events
-        ├── gateway/             /flows/agent/v1/connect: frames, claims of flows.agent_task for connected pools
-        ├── registry/            hourly registry subscriptions and digests
-        ├── mcp/ endpoint/       platform and flow MCP servers; HTTP Endpoint and form routes
-        └── pg/                  schema flows: flows_projects, flows, flow_blocks,
+├── core/
+│   ├── project/                 the account's projects, sharing Deploy's identity; sandboxes
+│   ├── flow/ block/             definition, links, YAML import and export with !expr, lifecycle, error handlers
+│   ├── delivery/                flows.deliver: evaluate the input, run the block, return buffered effects
+│   ├── invocation/              lineage, the four statuses (flows.invocation.status), re-emit, manual retry
+│   ├── timer/                   Sleep, Show Form, pending events and app timers as rows; flows.timer
+│   ├── app/                     installations, versions (image digest, contract versions, Describe manifest),
+│   │                            custom apps; a JavaScript bundle is refused with 422 validation-failed
+│   ├── agentpool/               pools, hashed tokens, flows.agent_task partitioned by pool
+│   ├── named/                   named expressions per project; acyclic calls; callers re-checked on save
+│   ├── deploy/                  coreBlock: deploy: Trigger Run and Task, Confirm and Review Run (runsapi),
+│   │                            Deploy Template and Blueprint (templatesapi), API Request by operationId
+│   ├── widget/                  declarative widget types; SetWidget validated against the type's schema
+│   ├── datatable/ form/
+│   └── port/                    Store, AgentTasks, Clock
+└── adapters/
+    ├── http/                    strict partial for the Flows tags of api/api.openapi.yaml under /api/v1/flows/;
+    │                            the events stream; the Deploy-side Flows tag operations
+    ├── trigger/                 platform/events consumer: matching Deploy trigger blocks become root flow_events
+    ├── gateway/                 /flows/agent/v1/connect: frames, claims of flows.agent_task for connected pools
+    ├── registry/                hourly registry subscriptions and digests
+    ├── mcp/ endpoint/           platform and flow MCP servers; HTTP Endpoint and form routes
+    └── postgres/                schema flows: flows_projects, flows, flow_blocks,
                                  flow_events, flow_invocations, flows_timers, flows_kv, app_installations,
                                  app_versions, agent_pools, flows_secrets, flows_named_expressions, data tables
 internal/agent/flowsagent/       conn, apps, host and executor, as in the tree above
@@ -1267,7 +1236,7 @@ internal/platform/expr/
 │                      encoding; random.* drawn from the seed; fail(message)
 ├── editor/            Check, Complete, Evaluate over an Env: diagnostics with ranges, static cost estimate
 └── surface.go         Surface{Name, Env(ctx, principal, ref)} and the registry internal/app fills
-internal/expressions/  /expressions/check, complete and evaluate over that registry
+internal/gateway/expressions/  /expressions/check, complete and evaluate over that registry
 ```
 
 The language is platform because it carries no business rule and both
@@ -1279,18 +1248,18 @@ domain that owns it:
 
 | Surface | Owner and code path | Process mode |
 | --- | --- | --- |
-| Flows input, output and Transform configuration, steps form, named expressions | `flows/internal/core/delivery`, `core/named` | `scheduler`, per event |
-| Flows static and app installation configuration | `flows/internal/core/block`, `core/app` | `serve` at save; `scheduler` when a signal changes |
+| Flows input, output and Transform configuration, steps form, named expressions | `flows/core/delivery`, `core/named` | `scheduler`, per event |
+| Flows static and app installation configuration | `flows/core/block`, `core/app` | `serve` at save; `scheduler` when a signal changes |
 | Blueprint and template bodies | `templates` | `serve` for a synchronous create; `scheduler` for a queued deployment change |
-| Output references and environment interpolation | `runs/internal/core/handover`, over `configurationapi.Environment` and `stateapi.Versions` | `serve`, at the run's handover |
-| Notification text | `events/internal/core/delivery` | `scheduler`, in the delivery job |
+| Output references and environment interpolation | `runs/core/handover`, over `configurationapi.Environment` and `stateapi.Versions` | `serve`, at the run's handover |
+| Notification text | `events/core/delivery` | `scheduler`, in the delivery job |
 | Workflow command templates | rendered by `agent/exec`; the editor surface is contributed by `vendors`, from each `iac` vendor's workflow keys | `runner`, at initialization, with only the fixed run parameters in scope |
 
-Each owner contributes its surfaces through `assembly.Surfaces()`: a name
+Each owner contributes its surfaces through `Surfaces()`: a name
 and an `Env` built from its own schemas (core blocks' and apps' `Describe`
 schemas, the event kind schemas of `platform/outbox`, template inputs, a
 run's variables). `internal/app` collects them and hands them to the
-`expressions` domain, so the editor endpoints reach every surface without
+`gateway/expressions` package, so the editor endpoints reach every surface without
 importing a domain, and a surface's `Env` authorizes the caller as a read
 of its context. Flows contexts reach the same operations through the same
 `editor` package, with no copies under `/api/v1/flows/`, and `POST /policies/check`
@@ -1326,8 +1295,8 @@ web/console/                   (P24c)
 ├── src/components/            Radix primitives with Tailwind 4, owned in the repository; light and dark tokens
 ├── src/canvas/ src/editor/    React Flow; CodeMirror 6 with diagnostics from /expressions/*
 ├── src/messages/              the English message catalogue
-└── vite.config.ts             build output written to internal/platform/httpkit/console/dist
-internal/platform/httpkit/console/
+└── vite.config.ts             build output written to internal/gateway/console/dist
+internal/gateway/console/
 ├── console.go                 //go:embed all:dist; Handler: files, index.html fallback, CSP nonce, cache headers
 └── dist/                      a committed marker file; without index.html, a placeholder page
 ```
@@ -1341,7 +1310,7 @@ nothing under `internal/`, so `infraweavectl` and the provider in
 in server code.
 
 The console is one more client. `app/router.go` mounts
-`platform/httpkit/console` at `/` after every other route, and paths that
+`gateway/console` at `/` after every other route, and paths that
 other handlers own (`/api/`, `/flows/`, `/mcp`, `/.well-known/`, the state
 backend and registry protocols) never fall back to `index.html`. It
 authenticates with `access`' browser session cookie from the API's own
@@ -1352,9 +1321,9 @@ bundle, so no domain has a route for the console alone.
 The console decides no permission and no state transition. Each domain's
 handler fills `allowedActions` from code it already runs to enforce them:
 `accessapi.Decider.Allowed` for the caller's grants, intersected with the
-owning domain's own rule, such as `runs/internal/core/machine` guards for a
+owning domain's own rule, such as `runs/core/machine` guards for a
 run or the human lock for a stack, whose run state `stacks` reads through
-`runsapi.StackStatus` in the same request. Because the same functions
+`stacksapi.StackStatus` in the same request. Because the same functions
 refuse the action when it is called, the list and the enforcement cannot
 disagree.
 
@@ -1388,23 +1357,24 @@ internal/app/
 └── modes.go              which domain parts each process mode starts
 ```
 
-Every domain's `assembly` package returns a value with the same method set,
-and the process modes pick from it:
+Every domain's constructor returns its `*Domain`, whose methods are its
+contributions, and the process modes pick from them:
 
 ```go
 // internal/app/modes.go
 //
-// part is what every domain contributes. A process mode starts only the
+// part is what a domain may contribute; one with no routes, jobs or surfaces
+// has no such method. A process mode starts only the
 // parts it needs: serve mounts routes and consumes no queue except the
 // Flows agent tasks its sockets deliver (decision 0018), so a
 // burst of webhook processing cannot starve API latency; scheduler consumes
 // queues and fires cron and serves only the readiness port.
 type part interface {
 	Routes(r chi.Router)               // hand-written routes; strict partials go through Strict()
-	Consumers(q queue.Registry)        // queue handlers and outbox subscriptions
-	Cron(c cron.Registry)              // periodic tasks; every replica's ticker claims due rows, no leader
-	Surfaces(s *expr.Registry)         // expression surfaces; both serve and scheduler evaluate them
-	Close(ctx context.Context) error
+	Jobs() []queue.Registration        // queue handlers
+	Subscribe(o *outbox.Outbox) error  // consumers of other domains' events
+	Cron() []cron.Task                 // periodic tasks; every replica's ticker claims due rows, no leader
+	Surfaces() []expr.Surface          // expression surfaces; both serve and scheduler evaluate them
 }
 
 func Scheduler(ctx context.Context, cfg config.Settings) error {
@@ -1413,29 +1383,28 @@ func Scheduler(ctx context.Context, cfg config.Settings) error {
 		return err
 	}
 	for _, x := range m.all() {
-		x.Consumers(p.queue)
-		x.Cron(p.cron)
-		x.Surfaces(p.surfaces)
+		p.queue.Add(x.Jobs()...)
+		p.cron.Add(x.Cron()...)
+		p.surfaces.Add(x.Surfaces()...)
 	}
 	return runWorkers(ctx, p) // per-queue concurrency from cfg.Queue, as Spacelift's DRAIN_CONCURRENCY_*
 }
 ```
 
 Wiring order at the end of P27, from `domains.go`, is the declared graph's
-order (see [Tests and enforcement](#tests-and-enforcement)): features,
-access, workers, vendors, stacks, configuration, policies, runs, state,
-cloud, registry, vcs, schedules, events, templates, resources,
-intelligence, flows, expressions. A domain's `Deps` takes only `api` values
-of domains built before it, plus late-bound interfaces for the six back
-edges that the order cannot satisfy: `stacks` reads `runsapi.StackStatus`;
-`runs` reads `vcsapi.Sources`, `cloudapi.Credentials` and
-`stateapi.Versions` at handover; `workers` claims and reports through
-`runsapi.Scheduler` and `runsapi.Reports`; `access` evaluates `LOGIN`
-policies through `policiesapi.Evaluator`. Those are set with `SetX` calls
-after construction, so they add no edge to the declared graph. The same step binds `platform/httpkit/dispatch` to the
-composed router for `flows` and `intelligence`. The same order registers the migration
-streams, so a stream always runs after the streams of the domains it
-imports. The function stays a linear list of about 270 lines.
+order but for `cloud` (see [Tests and enforcement](#tests-and-enforcement)): features,
+access, workers, vendors, stacks, configuration, policies, runs, state, cloud,
+registry, vcs, schedules, events, templates, resources, intelligence, flows. A
+domain's `Deps` takes only `api` values of domains built before it. What a later
+domain supplies, a back edge, is an interface of the earlier domain's own `api`
+or of one built before it, set by a `Bind…` call after construction:
+`runs` implements `stacksapi.StackStatus`, `workersapi.Scheduler` and
+`workersapi.Reports`, `policies` implements `accessapi.LoginEvaluator`, and
+`runs` asks for sources and state versions through interfaces `vcs` and `state`
+satisfy. They add no edge to the declared graph. The same step binds `platform/httpkit/dispatch` to the
+composed router for `flows` and `intelligence`. The migration streams are registered in the
+declared graph's order, `cloud` before `runs`, so a stream always runs after
+the streams of the domains it imports. The function stays a linear list of about 270 lines.
 
 The process modes map onto Spacelift's processes: `serve` is its server and
 its VCS and Flows gateways, `scheduler` its drain with cron folded in, and
@@ -1452,11 +1421,11 @@ packages, `internal/kernel`, `internal/iac` and `pkg/flows/app/v1`.
 
 | Spec | Fragments | Generated server | Implemented by | Client |
 | --- | --- | --- | --- | --- |
-| api | `api/src/api/`: Deploy, and Flows (Flows) | `internal/platform/gen/api` | each domain's `internal/.../http` partial, `flows/internal/adapters/http` among them, composed in `app/router.go` | `pkg/client/api`, the console's orval client |
-| worker | `api/src/worker/` (P8) | `internal/platform/gen/worker` | `workers/internal/adapters/protocol` | `internal/agent/wire` |
-| operator | `api/src/operator/` (P3b) | `internal/platform/gen/operator` | `features/internal/http` and `access/internal/adapters/http` | `pkg/client/operator` |
+| api | `api/src/api/`: Deploy, and Flows (Flows) | `internal/platform/gen/api` | each domain's `adapters/http` partial, `flows/adapters/http` among them, composed in `app/router.go` | `pkg/client/api`, the console's orval client |
+| worker | `api/src/worker/` (P8) | `internal/platform/gen/worker` | `workers/adapters/protocol` | `internal/agent/wire` |
+| operator | `api/src/operator/` (P3b) | `internal/platform/gen/operator` | `features/adapters/http` and `access/adapters/http` | `pkg/client/operator` |
 | `App` and `Host` gRPC | `api/proto/flows/app/v1/` (Flows) | `pkg/flows/app/v1` (buf generate) | apps (`App`); `agent/flowsagent/host` (`Host`) | `agent/flowsagent/apps` |
-| none (hand-written) | | | VCS webhooks (`vcs`), http state backend and `tfe` (`state`), discovery (`app`), modules.v1 and providers.v1 (`registry`), `login.v1` (`access`), the Flows agent gateway, HTTP endpoints and MCP (`flows`) | |
+| none (hand-written) | | | VCS webhooks (`vcs`), http state backend (`state`), discovery (`app`), modules.v1 and providers.v1 (`registry`), `login.v1` (`access`), the Flows agent gateway, HTTP endpoints and MCP (`flows`) | |
 
 `internal/devtools/specref` keeps generating the Spacelift reference and
 scaffolding fragments; `internal/devtools/openapibundle` bundles them;
@@ -1474,17 +1443,17 @@ embedding:
 // implemented operation shadows its stub, and two domains implementing the
 // same operation make the method ambiguous, so the assertion below fails to
 // compile; without it the ambiguity would pass.
-// internal/app cannot import a domain's internal/.../http package,
-// so each assembly/ package re-exports its partial as an alias, named after
+// internal/app cannot import a domain's adapters/http package,
+// so each domain's root re-exports its partial as an alias, named after
 // its domain because an embedded field takes its type's name:
-// type StacksAPI = http.API.
+// type StacksAPI = stackshttp.Server.
 type apiServer struct {
-	*stacksassembly.StacksAPI
-	*runsassembly.RunsAPI
-	*accessassembly.AccessAPI
-	*policiesassembly.PoliciesAPI       // (P13)
-	*expressionsassembly.ExpressionsAPI // (P9)
-	*flowsassembly.FlowsAPI             // (Flows)
+	*stacksdomain.StacksAPI
+	*runsdomain.RunsAPI
+	*accessdomain.AccessAPI
+	*policiesdomain.PoliciesAPI       // (P13)
+	expressionsAPI                    // (P9) gateway/expressions
+	*flowsdomain.FlowsAPI             // (Flows)
 	stubs
 }
 
@@ -1507,157 +1476,41 @@ drift.
 | Kind | Location |
 | --- | --- |
 | Unit tests | beside the code in every package; `core/` packages use fakes of other domains' `api` |
-| Store tests | `internal/<domain>/internal/.../pg/*_test.go` against PostgreSQL through `platform/sql/sqltest` (testcontainers) |
+| Store tests | `internal/<domain>/adapters/postgres/*_test.go` against PostgreSQL through `platform/sql/sqltest` (testcontainers) |
 | Contract suites | `platform/queue/queuetest`; `platform/objectstore/objectstoretest` against RustFS, fake-gcs-server, Azurite and local disk; `iac/iactest`; `agent/agenttest` |
-| Domain tests | `internal/<domain>/assembly/assembly_test.go`: the domain built on sqltest with fake `api` dependencies |
-| Machine tests | `runs/internal/core/machine`: every transition row and every illegal pair |
-| Policy corpus | `policies/internal/combine` and `platform/rego` over the 67 example-library templates ([report 09, section 10.2](../reference/09-policies.md#102-counts)) |
+| Domain tests | `internal/<domain>/*_test.go`: the domain built on sqltest with fake `api` dependencies |
+| Machine tests | `runs/core/machine`: every transition row and every illegal pair |
+| Policy corpus | `policies/core/combine` and `platform/rego` over the 67 example-library templates ([report 09, section 10.2](../reference/09-policies.md#102-counts)) |
 | Expression tables | `platform/expr`: the function library, rendering rules, shell quoting, cost limits, the same `now` and seed giving the same result |
-| Catalogue coverage | `features/internal/catalogue`: every operation of every served document and every gated field names a catalogue entry |
+| Catalogue coverage | `features/core/catalogue`: every operation of every served document and every gated field names a catalogue entry |
 | App contract | `pkg/flows/appsdk/apptest` runs a fixture app; `TestUnitAppContractCompatible` runs `buf breaking` against the last release |
 | Schema graph | `TestAccSchemaDependencies`: each stream applied in registration order and alone on the platform's, with no foreign key or view between two domains |
-| Rule entries | `TestUnitDepguardFixtures`: every domain directory has its graph rule and its `constructors` and `shared-below-domains` entries, and its `core-not-adapters` entry if it is a hexagon |
+| Layout | `internal/layout`: every import, the one shape of a domain, no rule in a domain's root, no transaction in an adapter, and a layout guide that names every package |
 | Acceptance | `test/acceptance/`: the binary in `all` mode plus a `launcher` and a `flows-agent`, real PostgreSQL, the object store drivers' emulators, a real OpenTofu run |
 | FIPS | the unit and acceptance suites again under `GODEBUG=fips140=only`, a blocking job |
 | Console | `web/console/`: `tsc --strict`, ESLint with typescript-eslint's strict configuration, Vitest at 95% in total and 90% per directory, Playwright journeys against a real `infraweave all` |
 
-Enforcement is golangci-lint's depguard, the repository's only Go linter,
-plus the compiler's `internal` rule. `$m` below stands for
-`github.com/weaveplatform/infraweave`. depguard v2 matches each entry as a
-plain string prefix of the import path, so a bare `$m/internal/stacks/api`
-would also admit a sibling such as `$m/internal/stacks/apiutil`. Every
-allow entry therefore ends in `$`, which matches that package exactly, or
-in `/`, which matches the packages below it; a tree whose root is also a
-package, such as `kernel`, takes both. A bare deny entry over-matches,
-which only refuses more, so deny entries stay bare.
+`internal/layout` enforces the dependency rules with tests, so they read as Go
+and run with `go test`. golangci-lint, the repository's only Go linter, bans
+calls and not imports.
 
-```yaml
-linters:
-  enable: [depguard]
-  settings:
-    depguard:
-      rules:
-        graph-runs:                         # rule 2: one rule per domain, the declared graph
-          list-mode: lax                    # the longer match wins, so each allow beats the deny
-          files: ["**/internal/runs/**"]
-          deny:
-            - pkg: $m/internal
-          allow:
-            - $m/internal/platform/
-            - $m/internal/kernel$
-            - $m/internal/kernel/
-            - $m/internal/iac$
-            - $m/internal/iac/
-            - $m/internal/runs/
-            - $m/internal/features/api$
-            - $m/internal/access/api$
-            - $m/internal/stacks/api$
-            - $m/internal/configuration/api$
-            - $m/internal/workers/api$
-            - $m/internal/vendors/api$
-            - $m/internal/policies/api$
-        # ... 19 graph rules, one per domain, as the declared graph below lists;
-        # TestAccSchemaDependencies reads the same rules
-        api-packages:                       # rule 3
-          list-mode: strict
-          files: ["**/internal/*/api/**"]
-          allow: [$gostd, $m/internal/kernel$, $m/internal/kernel/, $m/internal/platform/outbox$]
-        constructors:                       # rule 4: one entry per domain
-          files: ["$all", "!**/internal/app/**", "!**/cmd/**"]
-          deny:
-            - pkg: $m/internal/access/assembly
-            - pkg: $m/internal/stacks/assembly
-            - pkg: $m/internal/runs/assembly
-            # ... 19 entries, one per domain
-        core-not-adapters:                  # rule 5: one entry per hexagon domain
-          files: ["**/internal/*/internal/core/**"]
-          deny:
-            - pkg: $m/internal/runs/internal/adapters
-            - pkg: $m/internal/vcs/internal/adapters
-            # ... 8 entries
-        shared-below-domains:               # rule 6
-          files: ["**/internal/platform/**", "**/internal/kernel/**", "**/internal/iac/**"]
-          deny:
-            - pkg: $m/internal/access
-            - pkg: $m/internal/stacks
-            # ... 19 domain roots, then:
-            - pkg: $m/internal/agent
-            - pkg: $m/internal/app
-        agent-isolation:                    # rule 7: an allow list, so a new platform package is refused
-          list-mode: lax                    # the longer match wins, so each allow beats the deny
-          files: ["**/internal/agent/**", "**/cmd/infraweave/agent.go", "**/cmd/infraweave-agent/**"]
-          deny:
-            - pkg: $m/internal
-            - pkg: $m/pkg
-            - pkg: github.com/jackc/pgx
-          allow:
-            - $m/pkg/flows/app/v1$
-            - $m/internal/agent/
-            - $m/internal/kernel$
-            - $m/internal/kernel/
-            - $m/internal/iac$
-            - $m/internal/iac/
-            - $m/internal/platform/buildinfo$
-            - $m/internal/platform/observe$
-            - $m/internal/platform/rego$
-            - $m/internal/platform/httpkit/client$
-            - $m/internal/platform/httpkit/serve$
-            - $m/internal/platform/seal$
-            - $m/internal/platform/expr$
-        devtools:                           # rule 8
-          files: ["$all", "!**/tools/**", "!**/internal/devtools/**"]
-          deny:
-            - pkg: $m/internal/devtools
-        public-packages:                    # rule 9
-          files: ["**/pkg/**"]
-          deny:
-            - pkg: $m/internal
-```
+- **Imports.** An ordered list of rules judges every import of every Go file,
+  tests included, and the first rule that applies decides. An allow list is
+  the default: an import no rule admits is refused, so a new platform package
+  stays closed to the agent until rule 7 names it. Each rule has a case it
+  allows and a case it refuses, so a rule that stopped applying fails.
+- **The declared graph** is one Go table of the domains and the `api` packages
+  each may import. `TestAccSchemaDependencies` reads the same table, so code and
+  schema cannot disagree, and a cycle in it fails. A domain directory that is
+  not in the table fails, and so does a domain whose tables land without an
+  entry. The [repository layout](../../implementation/repo-layout.md#declared-graph)
+  lists its edges and the back edges bound in `internal/app`.
+- **Exceptions** stand in a list with a reason each. An entry nothing uses
+  fails.
 
-The graph rules carry rule 2. The compiler already stops imports of
-`internal/<other>/internal/...`, and each graph rule allows only the `api/`
-packages its domain declares, so the rule is both the import check and the
-input of the schema check: code and schema read one list and cannot
-disagree. In total there are 26 rules and about 270 entries, the `$` and
-`/` pairs included; a new domain
-adds its graph rule (about 8 entries), one entry to `constructors`, one to
-`shared-below-domains` and, if it is a hexagon, one to `core-not-adapters`.
-`agent-isolation` needs no entry, because it allows rather than denies. A
-domain directory that lacks any of its entries fails
-`TestUnitDepguardFixtures`, and a domain whose tables land without a graph
-rule fails `TestAccSchemaDependencies`, because its stream has no place in
-the declared graph.
-
-The declared graph at the end of P27, in construction order; each domain
-imports the `api/` packages of the domains its row names, and only domains
-earlier in the order:
-
-| Domain | Imports the `api/` of | Back edges bound in `internal/app` |
-| --- | --- | --- |
-| `features` | none | |
-| `access` | features | `policiesapi.Evaluator` for `LOGIN` policies |
-| `workers` | features, access | `runsapi.Scheduler`, `runsapi.Reports` for the worker protocol |
-| `vendors` | features, access | |
-| `stacks` | features, access, workers, vendors | `runsapi.StackStatus` |
-| `configuration` | features, access, stacks | |
-| `policies` | features, access, stacks | |
-| `runs` | features, access, stacks, configuration, workers, vendors, policies | `vcsapi.Sources`, `cloudapi.Credentials`, `stateapi.Versions` at handover |
-| `state` | features, access, stacks, runs | |
-| `cloud` | features, access, stacks | |
-| `registry` | features, access, workers, configuration, policies, runs, cloud | |
-| `vcs` | features, access, stacks, runs, registry, policies | |
-| `schedules` | features, access, stacks, runs | |
-| `events` | features, access, workers, stacks, runs, policies, vcs | |
-| `templates` | features, access, stacks, runs | |
-| `resources` | features, access, stacks, runs, state, workers | |
-| `intelligence` | features, access, workers, stacks, policies, runs, cloud | `platform/httpkit/dispatch` for the `query` and `mutate` tools |
-| `flows` | features, access, stacks, runs, templates | `platform/httpkit/dispatch` for the API Request block |
-| `expressions` | none; `internal/app` hands it every domain's `Surfaces()` | |
-
-A back edge is a call to a domain constructed later, set after
-construction; it adds no import. Intent operations and
-scan runs reach worker pools through `runsapi`, so `intelligence` and
-`resources` import `runs` rather than `workers`' protocol.
+Intent operations and scan runs reach worker pools through `runsapi`, so
+`intelligence` and `resources` create runs rather than reach `workers`'
+protocol.
 
 Coverage:
 
@@ -1669,8 +1522,8 @@ Coverage:
   real logic. Packages likely to struggle with the 90% floor: `api/`
   packages that hold only interfaces and types (keep constructors and
   validation there so each has something to test, or exclude interface-only
-  files), `assembly/` packages (covered by `assembly_test.go`), migration embed
-  packages, `platform/httpkit/console`, the Kubernetes executors of both
+  files), domain roots (covered by their domain tests), migration embed
+  packages, `gateway/console`, the Kubernetes executors of both
   agents, and `cmd/infraweave-agent`'s single file, which the `^cmd/`
   exclusion already covers.
 - Store and domain tests need PostgreSQL, so they are `TestAcc` suites
@@ -1683,49 +1536,49 @@ Coverage:
 
 ### A GitHub push becomes a proposed run, a plan policy and a PR comment
 
-1. `vcs/internal/adapters/http/webhook.go` (serve): receives the GitHub
+1. `vcs/adapters/http/webhook.go` (serve): receives the GitHub
    delivery for integration `{id}`; `adapters/github/signature.go` verifies
    `X-Hub-Signature-256`.
-2. `vcs/internal/core/intake`: inserts the `vcs_deliveries` row and
+2. `vcs/core/intake`: inserts the `vcs_deliveries` row and
    enqueues `vcs.process_delivery` through `platform/queue` in one `platform/tx`
    transaction; the handler answers `202`.
-3. `vcs/internal/core/normalize` (scheduler, `vcs.process_delivery` consumer): turns
+3. `vcs/core/normalize` (scheduler, `vcs.process_delivery` consumer): turns
    the `pull_request` payload into the neutral pull request input and
    upserts the `pull_requests` record.
-4. `vcs/internal/core/route`: `stacksapi.Stacks.ByRepository` finds the
+4. `vcs/core/route`: `stacksapi.Stacks.ByRepository` finds the
    stacks on that repository; for each, `policiesapi.Evaluator.Push`
-   (implemented by `policies/internal/policies` over `platform/rego`)
+   (implemented by `policies/core/policies` over `platform/rego`)
    returns `propose`.
-5. `runsapi.Runs.Create` (`runs/internal/core/lifecycle/create.go`):
+5. `runsapi.Creator.Create` (`runs/core/lifecycle/create.go`):
    dedupe on stack, SHA and `PROPOSED`; the run is inserted in `QUEUED`,
    `run.schedule` enqueued, `RunCreated` appended to the outbox.
-6. `vcs/internal/core/feedback` (outbox consumer): posts a queued check
+6. `vcs/core/feedback` (outbox consumer): posts a queued check
    through `adapters/github/checks.go`.
-7. `runs/internal/core/queuegate` (`run.schedule` consumer): proposed runs take
+7. `runs/core/queuegate` (`run.schedule` consumer): proposed runs take
    no stack lock; no approval policy is attached; `READY`.
-8. A public-pool worker's long-poll in `workers/internal/adapters/protocol/jobs.go`
-   calls `runsapi.Scheduler.Claim`; `runs/internal/core/schedule/claim.go`
+8. A public-pool worker's long-poll in `workers/adapters/protocol/jobs.go`
+   calls `workersapi.Scheduler.Claim`; `runs/core/schedule/claim.go`
    assigns the run and moves it to `PREPARING`; `handover/payload.go` builds
    the job with `vcsapi.Sources.ArchiveURL` and a run token from
    `accessapi.Tokens`.
 9. `agent/launcher` starts the runner container through
    `agent/executor/docker`; `agent/exec` runs `INITIALIZING` and
    `PLANNING` with `agent/vendors/opentofu`, reporting each phase to
-   `workers/internal/adapters/protocol/reports.go`, which calls
-   `runsapi.Reports.Phase`.
+   `workers/adapters/protocol/reports.go`, which calls
+   `workersapi.Reports.Phase`.
 10. The worker uploads the plan JSON to its presigned URL and reports it;
-    `runs/internal/core/gates/plan.go` parses changes with
+    `runs/core/gates/plan.go` parses changes with
     `internal/iac/opentofu`, builds the plan input and calls
     `policiesapi.Evaluator.Plan`: one `warn`.
-11. `runs/internal/core/lifecycle/transition.go`: with a warn on a proposed
+11. `runs/core/lifecycle/transition.go`: with a warn on a proposed
     run and no approval policy, the run goes to `FINISHED`; receipts, the
     transition and `RunStateChanged` commit together.
-12. `events/internal/core/catalogue` (outbox consumer) builds the
+12. `events/core/catalogue` (outbox consumer) builds the
     notification input; `policiesapi.Evaluator.Notification` returns a
     `pull_request` route; `vcsapi.Feedback.Comment` posts or edits the
     comment by its deduplication key
     ([08, PR comments](../reference/08-run-lifecycle.md#pr-comments-and-commit-checks)).
-13. `vcs/internal/core/feedback` sets the check to success with the change
+13. `vcs/core/feedback` sets the check to success with the change
     count; no audit entry is recorded, because no
     resource changed.
 
@@ -1733,9 +1586,9 @@ Coverage:
 
 1. A push to the tracked branch follows steps 1 to 4 above; the push policy
    returns `track`, and `runs` creates a `TRACKED` run.
-2. `runs/internal/core/queuegate/lock.go`: the run takes the stack's run lock
+2. `runs/core/queuegate/lock.go`: the run takes the stack's run lock
    in `stack_run_locks`; `stack_run_state` becomes `QUEUED` for the stack.
-3. `runs/internal/core/gates/approval.go`: no approval needed in `QUEUED`;
+3. `runs/core/gates/approval.go`: no approval needed in `QUEUED`;
    `READY`. The run is on a private pool, so its tier comes from
    `schedule/order.go`.
 4. `agent/launcher` on the customer host, registered with the pool's
@@ -1746,22 +1599,22 @@ Coverage:
    presigned URL.
 6. `gates/approval.go` evaluates approval policies on entering
    `UNCONFIRMED`: two approvals required, none yet.
-7. A reviewer calls `POST /runs/{id}/review` (`runs/internal/adapters/http`):
+7. A reviewer calls `POST /runs/{id}/review` (`runs/adapters/http`):
    `act.go` records the review, re-evaluates approval, both approvals
-   arrive, and the run can be confirmed. `vcs/internal/core/feedback`
+   arrive, and the run can be confirmed. `vcs/core/feedback`
    updates the GitHub deployment to pending.
 8. `POST /runs/{id}/confirm`: `Transition` to `CONFIRMED`, which is
    claimable, and `NOTIFY` wakes a held poll for the pool. `Claim` moves it
    to `PREPARING_APPLY`;
    `handover` sends the saved workspace URL.
 9. `agent/exec` runs `APPLYING`; the OpenTofu `http` backend writes state to
-   `state/internal/http`, which checks the run token and
+   `state/adapters/http`, which checks the run token and
    `runsapi.StateAccess` and stores a new version in the states bucket.
 10. The worker reports outputs and `FINISHED`; `Transition` releases the
     stack lock, sets `stack_run_state` to `FINISHED` and appends
     `RunFinished`.
 11. `gates/trigger.go` evaluates trigger policies and creates tracked runs on
-    the stacks they name; `runs/internal/core/dependencies` queues the
+    the stacks they name; `runs/core/dependencies` queues the
     dependants
     ([18, section 4](../reference/18-scheduling-drift-dependencies.md#4-stack-dependencies)).
 12. Outbox consumers: `events` delivers stack webhooks and ships the audit entry,
@@ -1776,27 +1629,27 @@ Coverage:
    feature, so the features gate lets it fire only while the entitlement
    of the account's organization holds it; with billing off it always
    does. The handler
-   calls `runsapi.Runs.Create` for a proposed drift
+   calls `runsapi.Creator.Create` for a proposed drift
    detection run.
 2. The run follows steps 7 to 10 of the first walkthrough on the stack's
    private pool: `agent/exec` plans with `agent/vendors/opentofu`, and the
    plan has changes.
-3. `runs/internal/core/lifecycle/transition.go` moves the run to `FINISHED`
+3. `runs/core/lifecycle/transition.go` moves the run to `FINISHED`
    and, in the same transaction, appends `RunStateChanged` (kind
    `run_updated`) and `DriftDetected` (kind `drift_detected`) through
    `platform/outbox`. Each `events` row carries the shared envelope and a
    document of the kind's schema; `pg_notify` wakes the run state streams.
 4. The `events.fanout` job (scheduler, `platform/events`) enqueues one job
    per subscribed consumer: `events`' notification catalogue,
-   `vcs/internal/core/feedback`, and `flows/internal/adapters/trigger`.
-5. `flows/internal/adapters/trigger` (scheduler) finds the enabled Deploy
+   `vcs/core/feedback`, and `flows/adapters/trigger`.
+5. `flows/adapters/trigger` (scheduler) finds the enabled Deploy
    trigger block of kind `drift_detected` whose filter matches the stack,
    and in its job's transaction inserts the root `flow_events` row, linked
    to the Deploy event's ID, with a fixed `now` and seed, and one
    `flows.deliver` job per input linked to the trigger's output. The
    `flows-engine` feature gates the job like any other. No translation
    happens: the trigger block's output is the `drift_detected` document.
-6. `flows/internal/core/delivery` (scheduler, logical queue `flows`) loads
+6. `flows/core/delivery` (scheduler, logical queue `flows`) loads
    the next block, an app block that posts a message, and evaluates its
    input configuration through `platform/expr`: the text template
    `Drift on ${{ outputs.driftTrigger.stack.name }}`, type-checked at save
@@ -1805,7 +1658,7 @@ Coverage:
 7. The block is an app block, so `port.AgentTasks` enqueues
    `flows.agent_task` for the installation's agent pool, carrying the
    evaluated input, never the expression.
-8. `flows/internal/adapters/gateway` on the `serve` replica that holds the
+8. `flows/adapters/gateway` on the `serve` replica that holds the
    pool's socket claims the job within the agent's free capacity and pushes
    a `task` frame.
 9. `agent/flowsagent/apps` reuses the container for that installation and
@@ -1818,7 +1671,7 @@ Coverage:
     `flow_events` row, the deliveries it causes, the delivery's completion
     and a `flows.invocation.status` job. The emitted event goes through
     `platform/outbox` as `flows.event`, so audit and streams see it.
-11. `flows/internal/adapters/http` streams `flows.event` and
+11. `flows/adapters/http` streams `flows.event` and
     `invocation_updated` on `/api/v1/flows/flows/{flowId}/events/stream`
     through `platform/httpkit/sse`; the console's open stream updates its
     Query cache and the canvas shows the invocation as `processed`.
@@ -1842,10 +1695,10 @@ internals, and `events` never imports `flows`.
 5. `internal/agent/vendors/pulumi/commands.go`: login, stack select,
    preview, up, destroy, outputs; `commands_test.go`.
 6. `internal/agent/vendors/registry.go`: register the command set.
-7. `stacks/internal/http/convert.go`: map the generated variant.
+7. `stacks/adapters/http/convert.go`: map the generated variant.
 8. `docs/data/features.json`: the `vendor-pulumi` option on `StackVendor`, in every
    seeded tier; `make generate` rewrites
-   `internal/features/internal/catalogue/catalogue.gen.go`.
+   `internal/features/core/catalogue/catalogue.gen.go`.
 9. `deploy/images/runner-pulumi/Dockerfile` and its CI build.
 10. `test/acceptance/features/pulumi.feature`, its steps, and a fixture
     project under `test/fixtures/`.
@@ -1861,29 +1714,28 @@ new files and 5 edited.
 2. `internal/templates/api/templates.go`: `Deployments` for Flows and
    intelligence; `api/events.go`: `TemplateVersionPublished`,
    `DeploymentChanged`.
-3. `internal/templates/internal/templates/`: templates, versions with
+3. `internal/templates/core/templates/`: templates, versions with
    one-way publication, deployments with the eight-value state, change
    records and rollback
    ([report 17](../reference/17-blueprints-and-templates.md#9-template-deployments)).
-4. `internal/templates/internal/templates/render.go`: bodies rendered as
+4. `internal/templates/core/templates/render.go`: bodies rendered as
    text templates through `platform/expr`, with `now` and the seed stored on
-   the change record; `assembly.Surfaces()` contributes the body surface, so
+   the change record; `Surfaces()` contributes the body surface, so
    the editor endpoints check template bodies with no change to
-   `expressions`.
-5. `internal/templates/internal/pg/` with `migrations/0001_templates.sql`
+   `gateway/expressions`.
+5. `internal/templates/adapters/postgres/` with `migrations/0001_templates.sql`
    (templates, template_versions, template_deployments, changes, blueprints).
-6. `internal/templates/internal/http/strict.go`: the partial for the
+6. `internal/templates/adapters/http/strict.go`: the partial for the
    Templates and Blueprints tags.
-7. `internal/templates/assembly/assembly.go`: `New(Deps{Stacks stacksapi.Stacks,
-   Runs runsapi.Runs, Authz accessapi.Authorizer, ...})`; subscribes to
+7. `internal/templates/domain.go`: `New(Deps{Stacks stacksapi.Stacks,
+   Runs runsapi.Creator, Authz accessapi.Authorizer, ...})`; subscribes to
    `RunStateChanged` to compute deployment state.
 8. `internal/app/domains.go`, `router.go` (embed the partial),
    `config/config.go` (Settings field).
-9. `.golangci.yml`: the `graph-templates` rule (allowing `features/api`,
-   `access/api`, `stacks/api` and `runs/api`), and one entry each in
-   `constructors` and `shared-below-domains`.
+9. `internal/layout/graph.go`: the `templates` entry (`features`, `access`,
+   `stacks` and `runs`), and the package in the layout guide.
 10. `docs/data/features.json`, and
-    `internal/features/internal/catalogue/catalogue.gen.go` from it: the
+    `internal/features/core/catalogue/catalogue.gen.go` from it: the
     `templates` and `blueprints` capabilities at Business; the coverage test fails until
     every new operation names one.
 11. `test/acceptance/features/templates.feature` and its steps.
@@ -1918,7 +1770,7 @@ cannot be deleted from under it. About 20 new files and 6 edited.
 | `test/acceptance` | `test/acceptance` | features gain the binary and a worker from P9 |
 | `api/oapi-server-deploy.yaml`, `api/oapi-client-deploy.yaml` | `api/oapi-server-api.yaml`, `api/oapi-client-api.yaml` | `output: internal/platform/gen/api/server.gen.go` and `pkg/client/api` |
 | `Makefile` | same file | generate and verify-generate paths; ldflags; docs-check path |
-| `.golangci.yml` | same file | depguard enabled with the seven fixed rules and one graph rule per domain |
+| `.golangci.yml` | same file | bans calls; the import rules are `internal/layout`'s tests |
 | `.testcoverage.yml` | same file | `^internal/platform/gen/`, `^internal/agent/wire/` replace `^internal/server/gen/` |
 
 ## Numbers
@@ -1928,14 +1780,14 @@ Estimates, from the domains of report 26 and the trees above.
 | Measure | Today (P1) | End of P27 |
 | --- | --- | --- |
 | Go packages | 16 (13 today plus `cmd/infraweave`, `internal/app`, `app/config`) | about 325 |
-| Top-level directories under `internal/` | 4 (`app`, `kernel`, `platform`, `devtools`) | 25 (6 shared plus 19 domains) |
-| Dependency rules | 9 (1 compiler, 8 depguard-checked) | same |
-| depguard rules and entries | 7 rules, about 20 entries | 26 rules (7 fixed, 19 graph), about 270 entries |
+| Top-level directories under `internal/` | 4 (`app`, `kernel`, `platform`, `devtools`) | 27 (9 shared plus 18 domains) |
+| Dependency rules | 9, held by `internal/layout` | same |
+| Edges of the declared graph | none | one table row per domain, about 80 edges |
 | Files touched to add a vendor | n/a | about 12 new, 5 edited (the catalogue gains the vendor's option) |
 | Files touched to add a domain | n/a | about 20 new, 6 edited |
-| Packages a stack update crosses | 4 (`platform/httpkit/middleware`, `stacks/internal/http`, `stacks/internal/stacks`, `stacks/internal/pg`) | 7 (adds the `access` and `features` middleware and `accessapi`) |
-| Largest package | `internal/platform/gen/api` (generated, 24k lines) | `runs/internal/core/lifecycle` among hand-written ones, about 5k lines |
-| Thin packages at risk under the 90% floor | `app/config` | about 40: `api/` and `assembly/` packages, migration embeds, `httpkit/console`, the Kubernetes executors |
+| Packages a stack update crosses | 4 (`platform/httpkit/middleware`, `stacks/adapters/http`, `stacks/core/stacks`, `stacks/adapters/postgres`) | 7 (adds the `access` and `features` middleware and `accessapi`) |
+| Largest package | `internal/platform/gen/api` (generated, 24k lines) | `runs/core/lifecycle` among hand-written ones, about 5k lines |
+| Thin packages at risk under the 90% floor | `app/config` | about 40: `api/` packages and domain roots, migration embeds, `gateway/console`, the Kubernetes executors |
 
 ## Placement choices and friction
 
@@ -1946,8 +1798,8 @@ Placement choices settled in this file:
   transition is one transaction inside one domain.
 - **Policies own the input contract and never call back.** Callers build
   inputs and act on decisions; trigger decisions come back as data.
-- **Domain internals sit under a nested `internal/`**, so the compiler
-  enforces the main boundary and depguard handles only the rest.
+- **One shape for every domain**, with no second `internal/` directory: paths
+  stay short, and `internal/layout` refuses the imports the compiler would.
 - **The agent tree is outside every domain**, imports no persistence, and
   shares only `internal/kernel`, `internal/iac` and seven platform packages
   (`buildinfo`, `rego`, `httpkit/client`, `seal`, `expr`) with the server,
@@ -1985,7 +1837,7 @@ Where this layout rubs against the system:
 - **Stack reads cross into runs.** Stack state, blocker and run lock are
   runs data; a stack list filtered or sorted by state reads a projection
   that each run transition writes into `stacks`' table through `stacksapi`,
-  and a stack read asks `runsapi.StackStatus` for the rest.
+  and a stack read asks `stacksapi.StackStatus` for the rest.
 - **Run creation reads the stack row inside its transaction**
   (`LockForRun`), a cross-domain transaction that couples `runs` to the
   stacks schema's locking.
@@ -2002,13 +1854,14 @@ Where this layout rubs against the system:
   not import it, but the linked binary contains it; `cmd/infraweave-agent`
   is the slim build for hosts whose image size or review demands it, and
   rule 7 covers its `main.go` too.
-- **The declared graph is lint data with a schema test behind it.** One
-  graph rule per domain is about 150 of the 270 depguard entries, and
-  every new import edge between domains is a reviewed edit to
-  `.golangci.yml`. With no keys between domains, the schema does not
-  harden the graph: an edge can be reversed by moving code alone, and each
+- **The declared graph is a table with a schema test behind it.** Every new
+  import edge between domains is a reviewed edit to
+  `internal/layout/graph.go`. With no keys between domains, the schema does
+  not harden the graph: an edge can be reversed by moving code alone, and each
   held ID costs a hold, a guard and a purge in code that a key would have
   given for free.
+- **The boundary is a test, not the compiler's.** A build passes with a
+  forbidden import; the unit tests refuse it before merge.
 - **The agent's platform list grows with each shared format.** Sealing,
   expressions, observability and the admin listener joined `buildinfo`,
   `rego` and `httpkit/client`; each new
@@ -2022,9 +1875,8 @@ Where this layout rubs against the system:
   depend on every domain contributing its surfaces in `Surfaces()`; a
   surface left out type-checks at save in its own domain but has no editor
   support until it is registered.
-- **Constructor packages all named `assembly`** need import aliases in
-  `internal/app`, and the nested `internal/` makes import paths long
-  (`internal/runs/internal/core/lifecycle`).
+- **Domain roots share their import with the domain's name**, so `internal/app`
+  imports them as `<domain>domain`, beside `<domain>api`.
 - **Boundaries for intelligence and flows are drawn before their phases.**
   The tree commits to their existence, their own tables and their `api/`
   seams, and for Flows to its job kinds and the `App` contract, because the

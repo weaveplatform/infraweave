@@ -24,7 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer/azurekv"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer/signertest"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const (

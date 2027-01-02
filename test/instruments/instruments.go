@@ -8,7 +8,7 @@ import (
 
 	"github.com/prometheus/otlptranslator"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // The files that list the metrics of each kind of process.

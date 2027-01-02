@@ -38,6 +38,6 @@
 // # Dependencies
 //
 // It imports pkg/sdk, internal/platform/buildinfo and
-// internal/platform/private, cobra, viper and yaml.v3, and no pkg/client package or server code: depguard's ctl rule
+// internal/platform/private, cobra, viper and yaml.v3, and no pkg/client package or server code: internal/layout
 // holds it to the API's public client.
 package ctl

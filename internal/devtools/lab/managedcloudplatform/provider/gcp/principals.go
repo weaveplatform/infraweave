@@ -19,7 +19,7 @@ const IntegrationAccountKind = "integration-service-account"
 
 // integrationAccount is the account ID the product gives a stack's service
 // account: iw- and the stack's ULID in lower case, which is
-// core.GCPAccountID of internal/cloud. The ULID's first ten characters are
+// integration.GCPAccountID of internal/cloud. The ULID's first ten characters are
 // the stack's creation time, which an integration of the stack follows.
 var integrationAccount = regexp.MustCompile(`^iw-[0-7][0-9a-hjkmnp-tv-z]{25}$`)
 

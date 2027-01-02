@@ -23,5 +23,5 @@
 //
 // It imports the standard library and internal/kernel. The access and VCS domains
 // import it, along their edges of the declared graph; the features domain's
-// assembly implements it.
+// root implements it.
 package api

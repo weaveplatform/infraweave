@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // proxyError is what the module proxy writes when a connection drops.

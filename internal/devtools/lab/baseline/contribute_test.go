@@ -13,7 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 const (

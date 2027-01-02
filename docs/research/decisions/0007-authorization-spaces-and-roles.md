@@ -664,7 +664,7 @@ Departures from Spacelift, for the plan's deviations register:
 
 ## Verification
 
-- `internal/access/internal/core/authz` unit tests, table-driven from report 14's worked cases:
+- `internal/access/core/authz` unit tests, table-driven from report 14's worked cases:
   an entity of another account answering as hidden;
   propagation from the top space; inheritance read-up through a chain and stopping
   at the first space without `inherit_entities`; an inherited grant folded to

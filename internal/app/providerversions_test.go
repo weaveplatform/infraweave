@@ -21,7 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/objectstoretest"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // providerServer is the composed API on a database of its own, with the
@@ -284,7 +284,7 @@ const (
 //
 // ref: decision 0005 § "Object storage"; decision 0014 § "Provider versions"; DV-053
 func TestAccProviderVersionsOnEveryStore(t *testing.T) {
-	armor, err := repofiles.Read(t, "internal/registry/internal/core/gpg/testdata/subkey-signs.asc")
+	armor, err := repofiles.Read(t, "internal/registry/core/gpg/testdata/subkey-signs.asc")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // widgets is a fixture stream with one file, for the paths the platform
@@ -217,7 +217,7 @@ func TestUnitMigrationNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := streamOf("stacks/internal/adapters/pg/migrations/00001_x.sql"); got != "stacks" {
+	if got := streamOf("stacks/adapters/postgres/migrations/00001_x.sql"); got != "stacks" {
 		t.Errorf("streamOf a domain file = %s", got)
 	}
 	if got := streamOf("platform/sql/schema/00001_x.sql"); got != schema.Name {

@@ -16,7 +16,7 @@ import (
 	"github.com/google/go-github/v93/github"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 var parkedHook = HookConfig{URL: "https://parked.example.com/hook", ContentType: "form", InsecureSSL: "0"}

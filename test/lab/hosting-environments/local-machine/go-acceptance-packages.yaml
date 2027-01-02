@@ -8,10 +8,10 @@ provisionedTestInfrastructure: local-testcontainers
 # contracts among them, and only when the store packages or the next
 # major's image changed.
 postgresNext:
-  packages: [./internal/.../pg, ./internal/platform/sql/..., ./internal/platform/queue/...]
+  packages: [./internal/.../postgres, ./internal/platform/sql/..., ./internal/platform/queue/...]
   paths: [test/deps/images.go]
 # The nightly release index run holds the readers to the vendors' real
 # release indexes, which the pull requests' fixtures are recorded from.
 vendorsUpstream:
-  package: ./internal/vendors/internal/index
+  package: ./internal/vendors/adapters/index
   test: TestAccVendorsUpstream

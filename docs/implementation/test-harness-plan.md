@@ -499,7 +499,7 @@ A pull request runs what its own diff affects and nothing else. The plan diffs f
   Blocked by: IMAGES-03, IMAGES-06, IMAGES-08, IMAGES-09. Suggested implementer: opus. Needs the maintainer.
 - **IMAGES-10 — Guard the Python allowlist.** A unit test fails the `Quality gate` job when a tracked file is Python, is a `requirements*.txt` or `requirements*.in`, or starts Python or pip, outside an explicit allowlist; and fails when an allowlist entry no longer matches anything, so a ticket that removes the last use must remove its entry.
   Blocked by: IMAGES-03, IMAGES-07, IMAGES-08, IMAGES-09, TAXONOMY-03. Suggested implementer: sonnet. Needs the maintainer.
-- **IMAGES-11a — Port seed.sh to Go in the hosted-vcs-providers package.** The fixed history each `hosted-vcs-providers` repository starts with is pushed by `infraweave-lab seed-repository`, implemented in `internal/devtools/lab/hostedvcsproviders`; `test/terraform/hosted-vcs-providers/seed.sh` is deleted. The commits keep the hashes `internal/vcs/labrepo` names.
+- **IMAGES-11a — Port seed.sh to Go in the hosted-vcs-providers package.** The fixed history each `hosted-vcs-providers` repository starts with is pushed by `infraweave-lab seed-repository`, implemented in `internal/devtools/lab/hostedvcsproviders`; `test/terraform/hosted-vcs-providers/seed.sh` is deleted. The commits keep the hashes `internal/vcs/vcstest/labrepo` names.
   Blocked by: TAXONOMY-05b, TAXONOMY-06, TAXONOMY-08a. Suggested implementer: opus. Needs the maintainer.
 - **IMAGES-11b — Port the Go module download script to Go.** `make mod-download` runs `go run ./tools/gomoddownload`, whose logic is in the existing package `internal/devtools/gomoddownload`; the shell script under `.github/actions/go-mod-download` is deleted. Attempts, delays, annotations and exit status are unchanged.
   Blocked by: nothing. Suggested implementer: haiku.
@@ -700,7 +700,7 @@ After the renames and the cloud work have landed, `docs/testing` has one page pe
   Blocked by: TAXONOMY-05b, TAXONOMY-06, TAXONOMY-07, TAXONOMY-08a, TAXONOMY-08b, TAXONOMY-11, TAXONOMY-13b, DOCS-01, DOCS-02. Suggested implementer: opus. Needs the maintainer.
 - **DOCS-04 — Correct the definition of done and the FIPS budget document.** `docs/implementation/definition-of-done.md` and `docs/implementation/fips-ci-budgets.md` describe the jobs, commands, cadences and budgets that `.github/workflows` and the Makefile have.
   Blocked by: TAXONOMY-08a. Suggested implementer: sonnet.
-- **DOCS-05 — Final repository layout pass.** `docs/implementation/repo-layout.md` shows the tree, the test kinds table and the depguard rules as they are after the TAXONOMY and DOCS tickets.
+- **DOCS-05 — Final repository layout pass.** `docs/implementation/repo-layout.md` shows the tree, the test kinds table and the import rules as they are after the TAXONOMY and DOCS tickets.
   Blocked by: TAXONOMY-08a, TAXONOMY-13b, DOCS-01, DOCS-03. Suggested implementer: sonnet.
 
 ## What needs the maintainer

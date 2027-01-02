@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/publications"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 var (

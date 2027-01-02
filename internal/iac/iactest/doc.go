@@ -18,10 +18,10 @@
 //
 // It calls the vendor it is given in memory. Recorded and Drifted read
 // the recorded plan files of the directory they are given, relative to
-// the module root, through test/repofiles under the caller's test.
+// the module root, through internal/platform/testkit/repofiles under the caller's test.
 //
 // # Dependencies
 //
 // It imports the standard library, internal/iac, its plan package,
-// internal/kernel and test/repofiles. Each vendor's tests import it.
+// internal/kernel and internal/platform/testkit/repofiles. Each vendor's tests import it.
 package iactest

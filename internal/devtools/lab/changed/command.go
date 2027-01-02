@@ -40,7 +40,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"    --scheduled-run vendors-upstream --inputs \"$RUNNER_TEMP/indexes.json\"\n\n" +
 			"  # a store package or the next major's image, listed by hand\n" +
 			"  infraweave-lab changed --workflow nightly.yml --job postgres=next \\\n" +
-			"    --packages ./internal/.../pg --paths test/deps/images.go",
+			"    --packages ./internal/.../postgres --paths test/deps/images.go",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -97,7 +97,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"--packages, --paths, --parallel-job-partitions, --hosting-environment,\n"+
 		"--capability-profile and --status-context are refused.")
 	cmd.Flags().StringSlice("packages", nil, "go list patterns whose main-module dependencies, tests included, the job covers.\n"+
-		"Values: patterns, comma-separated or repeated, such as ./internal/.../pg; a change\n"+
+		"Values: patterns, comma-separated or repeated, such as ./internal/.../postgres; a change\n"+
 		"to a source, test or embedded file, a Go file of their directories, their testdata,\n"+
 		"go.mod or go.sum counts.\n"+
 		"Default: none.\n"+

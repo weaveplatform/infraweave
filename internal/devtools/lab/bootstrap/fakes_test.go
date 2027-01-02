@@ -25,7 +25,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // The values the fakes hold. None may appear in anything bootstrap prints,

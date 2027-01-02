@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
-	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
+	vcsdomain "github.com/weaveplatform/infraweave/internal/vcs"
 )
 
 type webhookBuckets struct {
@@ -50,7 +50,7 @@ func TestUnitWebhookControls(t *testing.T) {
 			g.Buckets = buckets
 			var logs bytes.Buffer
 			r := Guarded(slog.New(slog.NewJSONHandler(&logs, nil)), c, apiOperations(), g, byPrefix{api: byAddress{}}, nil, nil)
-			r.Post(vcsassembly.WebhookPattern, func(w http.ResponseWriter, _ *http.Request) {
+			r.Post(vcsdomain.WebhookPattern, func(w http.ResponseWriter, _ *http.Request) {
 				if status == 500 {
 					panic("fixture panic")
 				}
@@ -87,7 +87,7 @@ func TestUnitWebhookThrottleAndFaults(t *testing.T) {
 	g := memory(c)
 	r := Guarded(discard(), c, apiOperations(), g, byPrefix{api: byAddress{}}, nil, nil)
 	calls := 0
-	r.Post(vcsassembly.WebhookPattern, func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(401) })
+	r.Post(vcsdomain.WebhookPattern, func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(401) })
 	for i := range 3 {
 		body := &untouchedBody{}
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/webhooks/vcs/gitlab/id", nil)
@@ -111,7 +111,7 @@ func TestUnitWebhookThrottleAndFaults(t *testing.T) {
 			g.Buckets = &webhookBuckets{err: kernel.ErrUnavailable}
 		}
 		r := Guarded(discard(), c, apiOperations(), g, byPrefix{api: byAddress{}}, nil, nil)
-		r.Post(vcsassembly.WebhookPattern, func(http.ResponseWriter, *http.Request) { t.Fatal("failed guard reached handler") })
+		r.Post(vcsdomain.WebhookPattern, func(http.ResponseWriter, *http.Request) { t.Fatal("failed guard reached handler") })
 		rec := request(t, r, "POST", "/webhooks/vcs/gitlab/id")
 		if rec.Code != 503 || rec.Body.Len() != 0 || rec.Header().Get("Retry-After") == "" || rec.Header().Get("WWW-Authenticate") != "" {
 			t.Fatalf("guard fault=%d,%v,%s", rec.Code, rec.Header(), rec.Body)

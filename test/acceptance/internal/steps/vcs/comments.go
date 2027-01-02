@@ -19,8 +19,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
-	"github.com/weaveplatform/infraweave/internal/vcs/githubfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/gitlabfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github/githubfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/gitlab/gitlabfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 )

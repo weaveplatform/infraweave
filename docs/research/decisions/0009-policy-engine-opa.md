@@ -207,7 +207,7 @@ wrong shape is an **error**, recorded on the receipt with its message. Errors fa
 
 Each type's rules for merging several policies are those of
 [09 section 3](../reference/09-policies.md#3-rules-outcomes-and-combination-per-type),
-implemented once per type in `internal/policies/internal/combine`: any `deny` wins for login and
+implemented once per type in `internal/policies/core/combine`: any `deny` wins for login and
 plan; any `ignore` wins for push; every approval policy must approve and any reject
 rejects; disagreeing push `priority` or `lock` values fail the evaluation; disagreeing
 trigger priorities fall back to `normal` with a notification; login `deny_message` values
@@ -391,7 +391,7 @@ evaluation rather than leaving a rule undefined.
 
 ### Input documents
 
-- Each type's input is a Go struct in `internal/policies/internal/inputs` whose JSON names follow the
+- Each type's input is a Go struct in `internal/policies/core/inputs` whose JSON names follow the
   per-type contract of [09 section 4](../reference/09-policies.md#4-input-documents),
   including absent versus `null` where the report records a difference.
 - **The `infraweave` namespace.** Where Spacelift's contract nests fields under a

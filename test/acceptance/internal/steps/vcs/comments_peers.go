@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/azuredevopsfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketcloudfake"
-	"github.com/weaveplatform/infraweave/internal/vcs/bitbucketdcfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/azuredevops/azuredevopsfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketcloud/bitbucketcloudfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketdc/bitbucketdcfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 

@@ -127,7 +127,7 @@ Windows, in seconds of their own wall time, packages running side by
 side: `internal/devtools/lab/plan` 394, `internal/devtools/docscheck` 394,
 `internal/devtools/lab/deployedserver` 217,
 `internal/devtools/lab/managedcloudplatform` 145, `api` 134,
-`internal/vcs/internal/adapters/github` 119,
+`internal/vcs/adapters/github` 119,
 `internal/devtools/pythonallowlist` 113,
 `internal/devtools/lab/changed` 55, `test/acceptance` 55 and
 `internal/devtools/lab/baseline` 37. Linux and macOS run the same
@@ -289,18 +289,18 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | Package | Ran on | Cause |
 |---|---|---|
 | `api` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/access/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/githuboauth` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/oidc` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/saml` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/adapters/scimserver` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/core/federation` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/access/internal/core/linking` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/core/oauth` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/core/scim` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/access/internal/core/sso` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/githuboauth` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/oidc` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/saml` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/adapters/scimserver` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/core/federation` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/access/core/linking` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/core/oauth` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/core/scim` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/access/core/sso` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/agent/backend` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/agent/bootstrap` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/agent/cli` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
@@ -318,17 +318,17 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/agent/workspace` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/app` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
 | `internal/app/config` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
-| `internal/cloud/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/awsfake` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/gcpfake` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/internal/aws` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/internal/azure` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/internal/gcp` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/internal/hostidentity` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/cloud/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/configuration/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/configuration/internal/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/configuration/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/aws/awsfake` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/gcp/gcpfake` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/aws` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/azure` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/gcp` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/hostidentity` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/cloud/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/configuration` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/configuration/core/contexts` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/configuration/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/devtools/dataview` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/devtools/docscheck` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/devtools/gomoddownload` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
@@ -392,15 +392,14 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/devtools/stubgen` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/devtools/vendorsfixtures` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/devtools/workerchart` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
-| `internal/events/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/events/internal/adapters/metrics` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/events/internal/adapters/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/events/internal/core/delivery` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/expressions/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/expressions/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/features/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/features/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/features/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/events` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/events/adapters/metrics` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/events/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/events/core/delivery` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/gateway/expressions` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/features` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/features/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/features/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/iac/iactest` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/iac/opentofu` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/iac/plan` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
@@ -443,77 +442,77 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/platform/sql/search/searchtest` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/platform/sql/sqltest` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/platform/tx` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/policies/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/policies/internal/catalogue` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/policies/internal/combine` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/policies/internal/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/policies/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/policies/internal/inputs` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/policies/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/adapters/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/approval` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/changes` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/dependencies` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/external` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/handover` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/initialization` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/logs` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/machine` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/runs/internal/core/policyinput` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/policytrigger` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/read` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/references` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/report` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/schedule` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/surface` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/timers` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/runs/internal/core/trigger` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/schedules/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/schedules/internal/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/schedules/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/schedules/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/internal/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/internal/dependency` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/internal/backend` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/internal/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/internal/urls` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/azuredevops` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/bitbucketcloud` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/bitbucketdc` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/github` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/gitlab` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/rawgit` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/adapters/webhookcheck` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/feedback` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/intake` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/integration` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/lifecycle` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/port` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/port/sourcetest` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/pullrequest` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/push` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vcs/internal/core/source` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vendors/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vendors/internal/index` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/vendors/internal/index/indextest` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/vendors/internal/pg` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/vendors/internal/surface` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/workers/assembly` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
-| `internal/workers/internal/adapters/http` | ubuntu, macos, windows | Test binary: module code it links changed |
-| `internal/workers/internal/adapters/pg` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
-| `internal/workers/internal/adapters/protocol` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
-| `internal/workers/internal/core/worker` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
+| `internal/policies` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/policies/core/catalogue` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/policies/core/combine` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/policies/core/policy` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/policies/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/policies/core/inputs` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/policies/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/approval` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/changes` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/dependencies` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/external` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/handover` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/initialization` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/logs` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/machine` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/runs/core/policyinput` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/policytrigger` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/read` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/references` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/report` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/schedule` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/surface` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/timers` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/runs/core/trigger` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/schedules` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/schedules/core/schedule` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/schedules/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/schedules/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks/core/stack` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks/core/dependency` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/adapters/backend` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/core/version` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/adapters/urls` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/azuredevops` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/bitbucketcloud` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/bitbucketdc` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/github` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/gitlab` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/rawgit` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/adapters/webhookcheck` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/feedback` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/intake` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/integration` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/lifecycle` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/port` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/port/sourcetest` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/pullrequest` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/push` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vcs/core/source` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vendors` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vendors/adapters/index` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/vendors/adapters/index/indextest` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/vendors/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/vendors/core/surface` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/workers` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
+| `internal/workers/adapters/http` | ubuntu, macos, windows | Test binary: module code it links changed |
+| `internal/workers/adapters/postgres` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
+| `internal/workers/adapters/protocol` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
+| `internal/workers/core/worker` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
 | `pkg/sdk` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `test/acceptance` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
 | `test/acceptance/internal/harness` | ubuntu, macos, windows | Test binary: module code and a module version it links changed |
@@ -529,7 +528,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `test/lab/githubapp` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `test/lab/vcslive` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `test/openapibundle` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `test/repofiles` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
+| `internal/platform/testkit/repofiles` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `test/specref` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 
 [49755606411](https://github.com/weaveplatform/infraweave/actions/runs/49755606411):
@@ -538,7 +537,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 |---|---|---|
 | `internal/devtools/jobtimings` | ubuntu, macos, windows | Test binary: its own code changed |
 | `internal/devtools/lab/ci` | ubuntu, macos, windows | Test binary: its own code changed |
-| `internal/app` | ubuntu, macos, windows | Read: `TestUnitMigrationNames` and `TestUnitDepguardFixtures` list every directory of `internal/`, and files of `internal/devtools/jobtimings` and `internal/devtools/lab/ci` changed |
+| `internal/app` | ubuntu, macos, windows | Read: `TestUnitMigrationNames` lists every directory of `internal/`, and files of `internal/devtools/jobtimings` and `internal/devtools/lab/ci` changed |
 | `internal/devtools/lab/changed` | ubuntu, macos, windows | Read: it opens `jobtimings_test.go` and `rules_test.go`, which changed |
 | `internal/devtools/lab/plan` | ubuntu, macos, windows | Read: it opens `quality-gate.yml`, `selection-maps.yml` and the `go-cache` action, which changed; it also reads `GITHUB_HEAD_REF` |
 | `internal/devtools/image/cli` | ubuntu, macos, windows | Variable: `t.Setenv("GITHUB_REF", …)` reads the run's `GITHUB_REF`, `refs/pull/7/merge` here and another pull request's ref in the run that filled the cache |

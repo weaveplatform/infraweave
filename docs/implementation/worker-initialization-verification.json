@@ -23,11 +23,11 @@
       "internal/platform/rego/rego.go": "846dc68dbb2ff9e4eb80e12e9fd4e70c3d41e597f32972d85896d08019a493cb",
       "internal/platform/rego/result.go": "a4a82aff213328736ad4a4f84395d8225a2fa301de299c45d50a7e11f0d83fd0",
       "internal/platform/rego/worker_test.go": "f1135f1641f99291d38cf19f9f3cbee41e4a588f0e02f1901825ba63cd9a8a36",
-      "internal/runs/internal/core/handover/handover.go": "c586a5cafba217e229c0509dd103564883067502ca349887a570d851ee52f525",
-      "internal/runs/internal/core/handover/handover_test.go": "9c618b073b7deb8c661f143cf38768edd449aa8ed6b9514851cc2ac5b9c75582",
+      "internal/runs/core/handover/handover.go": "c586a5cafba217e229c0509dd103564883067502ca349887a570d851ee52f525",
+      "internal/runs/core/handover/handover_test.go": "9c618b073b7deb8c661f143cf38768edd449aa8ed6b9514851cc2ac5b9c75582",
       "internal/workers/api/api.go": "59a8ae7ce987f2aa1d67ebc453c859902e3d529f19d74953dadde18ead3be550",
-      "internal/workers/internal/adapters/protocol/protocol.go": "8fad19dbaea74a361af0e93f7f1f8e47f3b59bc4716dd41462ec47b7f0f57467",
-      "internal/workers/internal/adapters/protocol/spec_test.go": "c7d864e79f1d30a1c9517835d2dd02ecf6f4f7a43d9663508682b5874e5ceca5",
+      "internal/workers/adapters/protocol/protocol.go": "8fad19dbaea74a361af0e93f7f1f8e47f3b59bc4716dd41462ec47b7f0f57467",
+      "internal/workers/adapters/protocol/spec_test.go": "c7d864e79f1d30a1c9517835d2dd02ecf6f4f7a43d9663508682b5874e5ceca5",
       "test/acceptance/features/policies/worker_initialization.feature": "a6d50f3cf5161e1a2f8fbb1a08f3573f315ea864848eef20c17822f082f92e66",
       "test/acceptance/internal/harness/launcher.go": "065399b311ce08f01562192927e97244dd2fd4939b80775aad309e6084511366",
       "test/acceptance/internal/harness/partitions.go": "e471eecdda1d76a1637925535a275576f557ec8a987a12665a466b60648a84c0",
@@ -57,8 +57,8 @@
     "internal/agent/launcher",
     "internal/agent/cli",
     "internal/platform/rego",
-    "internal/workers/internal/adapters/protocol",
-    "internal/runs/internal/core/handover",
+    "internal/workers/adapters/protocol",
+    "internal/runs/core/handover",
     "test/acceptance/internal/harness"
   ],
   "certifiedFIPS": {
@@ -72,8 +72,8 @@
       "internal/agent/launcher": 94.6,
       "internal/agent/cli": 96.5,
       "internal/platform/rego": 95.3,
-      "internal/workers/internal/adapters/protocol": 95.9,
-      "internal/runs/internal/core/handover": 99.0
+      "internal/workers/adapters/protocol": 95.9,
+      "internal/runs/core/handover": 99.0
     },
     "acceptance": {
       "scenarios": 6,

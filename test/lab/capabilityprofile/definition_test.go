@@ -11,8 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // root is the catalogue as the checkout holds it.
@@ -890,12 +890,12 @@ func TestUnitScheduledRunsAreDeclaredByTheFilesTheyCover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (capabilityprofile.VendorsUpstream{Package: "./internal/vendors/internal/index", Test: "TestAccVendorsUpstream"}); packages.VendorsUpstream == nil ||
+	if want := (capabilityprofile.VendorsUpstream{Package: "./internal/vendors/adapters/index", Test: "TestAccVendorsUpstream"}); packages.VendorsUpstream == nil ||
 		*packages.VendorsUpstream != want {
 		t.Errorf("vendorsUpstream is %+v; want %+v", packages.VendorsUpstream, want)
 	}
 	next := packages.PostgresNext
-	if next == nil || !slices.Equal(next.Packages, []string{"./internal/.../pg", "./internal/platform/sql/...", "./internal/platform/queue/..."}) ||
+	if next == nil || !slices.Equal(next.Packages, []string{"./internal/.../postgres", "./internal/platform/sql/...", "./internal/platform/queue/..."}) ||
 		!slices.Equal(next.Paths, []string{"test/deps/images.go"}) {
 		t.Errorf("postgresNext is %+v; want the store packages and the next major's image", next)
 	}
@@ -917,7 +917,7 @@ func TestUnitScheduledRunsRefuseWhatTheyCannotRun(t *testing.T) {
 	for name, data := range map[string]string{
 		"stress":           placed + "stress:\n  parallelJobPartitions: [core, runs]\n",
 		"vendors-upstream": packages + upstream,
-		"next-inputs":      packages + "postgresNext:\n  packages: [./internal/.../pg]\n  paths: [test/deps/images.go, test/deps/]\n",
+		"next-inputs":      packages + "postgresNext:\n  packages: [./internal/.../postgres]\n  paths: [test/deps/images.go, test/deps/]\n",
 	} {
 		if err := parse("local-machine/"+name+".yaml", data); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -955,9 +955,9 @@ func TestUnitScheduledRunCoversWhatItsFilesDeclare(t *testing.T) {
 			Paths:                 []string{files},
 			ParallelJobPartitions: []string{"terraform-plans", "terraform-vcs", "terraform", "run-credentials", "runs"},
 		},
-		"vendors-upstream": {Packages: []string{"./internal/vendors/internal/index"}, Paths: []string{packages}},
+		"vendors-upstream": {Packages: []string{"./internal/vendors/adapters/index"}, Paths: []string{packages}},
 		"postgres-next": {
-			Packages: []string{"./internal/.../pg", "./internal/platform/sql/...", "./internal/platform/queue/..."},
+			Packages: []string{"./internal/.../postgres", "./internal/platform/sql/...", "./internal/platform/queue/..."},
 			Paths:    []string{"test/deps/images.go", packages, files},
 		},
 	} {

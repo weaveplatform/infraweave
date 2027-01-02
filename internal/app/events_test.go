@@ -12,7 +12,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
-	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
+	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
@@ -153,14 +153,14 @@ func (w eventWorld) consume(t *testing.T, event outbox.Event) (func(context.Cont
 	if target := targets[0]; target.Account != event.Account || target.EventID != event.ID || target.Job != "vcs.report_check" || len(target.Payload) == 0 {
 		t.Fatal("real feedback target lost its event identity or job")
 	}
-	sinks, err := eventsassembly.New(eventsassembly.Deps{
+	sinks, err := eventsdomain.New(eventsdomain.Deps{
 		DB:       w.q,
 		Feedback: feedback,
-		Settings: eventsassembly.Defaults(),
-		Usage:    eventsassembly.DefaultUsage(),
-		Inbox:    eventsassembly.DefaultInbox(),
-		Audit:    eventsassembly.DefaultAudit(),
-		Webhooks: eventsassembly.DefaultWebhooks(), Streams: eventsassembly.DefaultStreams(), Slack: eventsassembly.DefaultSlack(), Teams: eventsassembly.DefaultTeams(),
+		Settings: eventsdomain.Defaults(),
+		Usage:    eventsdomain.DefaultUsage(),
+		Inbox:    eventsdomain.DefaultInbox(),
+		Audit:    eventsdomain.DefaultAudit(),
+		Webhooks: eventsdomain.DefaultWebhooks(), Streams: eventsdomain.DefaultStreams(), Slack: eventsdomain.DefaultSlack(), Teams: eventsdomain.DefaultTeams(),
 	})
 	if err != nil {
 		t.Fatal(err)

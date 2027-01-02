@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
+	statedomain "github.com/weaveplatform/infraweave/internal/state"
 )
 
 // stateOrphans counts the stack IDs the state tables hold whose stack is
@@ -118,7 +118,7 @@ func TestAccStatePurge(t *testing.T) {
 			AND state = 'deleting' AND key = ANY($1)`, keys)
 	}
 	purges := func() int {
-		return count(`SELECT count(*) FROM jobs WHERE kind = $1`, stateassembly.StackPurge.Name)
+		return count(`SELECT count(*) FROM jobs WHERE kind = $1`, statedomain.StackPurge.Name)
 	}
 
 	errRollback := errors.New("rolled back")

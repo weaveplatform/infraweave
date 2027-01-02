@@ -59,7 +59,7 @@ type Spec struct {
 	// Terraform root.
 	Name string
 	// Adapter is the provider's package directory below
-	// internal/vcs/internal/adapters, which holds Test. A Go package
+	// internal/vcs/adapters, which holds Test. A Go package
 	// directory takes no hyphen, so it can differ from Name.
 	Adapter string
 	// Test is the provider's source contract, TestE2E<Provider>SourceContract, in its
@@ -378,7 +378,7 @@ func (r *Registry) Names() []string {
 // Providers are the registered providers in registration order.
 func (r *Registry) Providers() []Provider { return slices.Clone(r.providers) }
 
-// The tests' variables, which internal/vcs/labrepo reads.
+// The tests' variables, which internal/vcs/vcstest/labrepo reads.
 const (
 	EnvTestHost       = "INFRAWEAVE_TEST_VCS_HOST"
 	EnvTestUser       = "INFRAWEAVE_TEST_VCS_USER"

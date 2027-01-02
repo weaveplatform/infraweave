@@ -69,7 +69,7 @@ type Suite struct {
 	// E2E run's, or nil.
 	Deployment *deployment.Manifest
 	// T is the test that runs the features; steps read files through
-	// test/repofiles with it.
+	// internal/platform/testkit/repofiles with it.
 	T testing.TB
 	// Stress is the stress EnvStress puts the run under.
 	Stress Stress

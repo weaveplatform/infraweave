@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="3x33tg0p-ibya" name="Artifact versions">
-    <mxGraphModel dx="2329" dy="1526" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1500" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1482" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1500" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -340,7 +340,7 @@
         <mxCell id="b8" parent="1" style="rounded=1;arcSize=6;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="124" width="1900" x="30" y="1248" as="geometry" />
         </mxCell>
-        <mxCell id="r8" parent="1" style="text;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="&lt;b&gt;Release index fixtures&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;internal/vendors/internal/index/testdata&lt;/font&gt;" vertex="1">
+        <mxCell id="r8" parent="1" style="text;fontFamily=Helvetica;fontSize=14;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="&lt;b&gt;Release index fixtures&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot; style=&quot;font-size:12px&quot;&gt;internal/vendors/adapters/index/testdata&lt;/font&gt;" vertex="1">
           <mxGeometry height="104" width="220" x="46" y="1258" as="geometry" />
         </mxCell>
         <mxCell id="a8" parent="1" style="rounded=1;arcSize=12;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;spacingLeft=44;fillColor=#252a35;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" value="&lt;b&gt;a schedule&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot;&gt;nightly, when an index or its readers changed since the last pass; a dispatch always runs&lt;/font&gt;" vertex="1">

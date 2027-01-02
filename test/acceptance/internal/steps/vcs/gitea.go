@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // giteaSteps are the @vcs Gitea as the local machine's sourceHost. A

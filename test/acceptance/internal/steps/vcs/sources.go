@@ -16,11 +16,11 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 	lab "github.com/weaveplatform/infraweave/test/lab/vcslive"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // sourceHost holds a scenario's Git repositories: Gitea on the local

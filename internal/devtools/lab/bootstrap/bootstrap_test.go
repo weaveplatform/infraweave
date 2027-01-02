@@ -17,7 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // everything is what bootstrap printed, logged, recorded and passed as

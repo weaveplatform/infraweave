@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,36 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/weaveplatform/infraweave/internal/layout"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 )
-
-// apiImport is an allow entry of a graph rule naming another domain's api/.
-var apiImport = regexp.MustCompile(`^` + regexp.QuoteMeta(module) + `/internal/([a-z]+)/api[$/]$`)
-
-// declaredGraph reads the declared graph from the graph-<domain> depguard
-// rules, the one place it is written: each domain and the domains whose
-// api/ it may import.
-//
-// ref: decision 0004
-func declaredGraph(rules map[string]depguardRule) map[string][]string {
-	graph := map[string][]string{}
-	for name, r := range rules {
-		domain, ok := strings.CutPrefix(name, "graph-")
-		if !ok {
-			continue
-		}
-		graph[domain] = []string{}
-		for _, a := range r.Allow {
-			if m := apiImport.FindStringSubmatch(a); m != nil && m[1] != domain {
-				graph[domain] = append(graph[domain], m[1])
-			}
-		}
-	}
-	return graph
-}
 
 // mayReference reports whether a relation of from may reference one of to:
 // within a stream, and from a domain to the platform. A domain holds
@@ -331,12 +306,11 @@ func schemaConventionProblems(t *testing.T, url string) []string {
 }
 
 // TestAccSchemaDependencies keeps every registered stream's keys and views
-// inside its own domain, and checks the declared graph in .golangci.yml.
+// inside its own domain, and checks the declared graph.
 //
 // ref: decision 0004
 func TestAccSchemaDependencies(t *testing.T) {
-	graph := declaredGraph(readDepguardRules(t, ".golangci.yml"))
-	if got := schemaDependencyProblems(t, sqltest.Empty, Streams(), graph); len(got) != 0 {
+	if got := schemaDependencyProblems(t, sqltest.Empty, Streams(), layout.Graph()); len(got) != 0 {
 		t.Errorf("schema dependencies:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -360,20 +334,10 @@ func fixtureStream(name string, sql ...string) migrate.Stream {
 }
 
 // TestAccSchemaDependencyFixtures proves each failure of the dependency
-// check on fixture streams and rules: platform, then domain a, then b,
+// check on fixture streams and a fixture graph: platform, then domain a, then b,
 // whose code imports a, which still gives b no key to a's tables.
 func TestAccSchemaDependencyFixtures(t *testing.T) {
-	rules := map[string]depguardRule{
-		"graph-a": {
-			Allow: []string{"$gostd", module + "/internal/platform/", module + "/internal/a/"},
-		},
-		"graph-b":  {Allow: []string{module + "/internal/a/api$", module + "/internal/b/"}},
-		"devtools": {Allow: []string{module + "/internal/c/api$"}},
-	}
-	graph := declaredGraph(rules)
-	if !slices.Equal(graph["b"], []string{"a"}) || len(graph["a"]) != 0 || len(graph) != 2 {
-		t.Fatalf("declared graph = %v", graph)
-	}
+	graph := map[string][]string{"a": {}, "b": {"a"}}
 	platform := fixtureStream(schema.Name, "CREATE TABLE p (id int PRIMARY KEY);")
 	a := fixtureStream("a", "CREATE TABLE a (id int PRIMARY KEY, p int REFERENCES p);")
 	for _, tc := range []struct {

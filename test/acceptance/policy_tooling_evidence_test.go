@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 var policyToolingCaptures = []string{"policy-access-retirement", "policy-login-session-contract", "policy-initialization-tooling", "policy-sampling-tooling", "policy-page-tooling"}

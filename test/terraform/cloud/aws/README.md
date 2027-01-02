@@ -47,9 +47,9 @@ indirect member of `rds_iam`, which RDS admits by IAM token alone. The file sets
 | `database.url`, `database.iam_auth` | `postgres://infraweave@<rds>:5432/infraweave?sslmode=require`, `aws` | `internal/platform/sql/sql.go`, `iam.go` |
 | `objectstore.driver`, `objectstore.s3.bucket`, `objectstore.s3.region` | `s3`, the bucket, `region` | `internal/platform/objectstore/config.go` |
 | `secrets.kek.provider`, `secrets.kek.awskms.key_id`, `.region` | `awskms`, the KEK's ARN, `region` | `internal/platform/crypt/kek/kek.go` |
-| `auth.signing.backend`, `auth.signing.kms_keys` | `kms`, `[{provider: awskms, ref: <signing key ARN>}]` | `internal/access/assembly/settings.go` |
-| `auth.federation.algorithm`, `auth.federation.kms_keys` | `RS256`, `[{provider: awskms, ref: <federation key ARN>}]` | `internal/access/assembly/settings.go` |
-| `auth.operator.keys` | `operator_keys` | `internal/access/assembly/settings.go` |
+| `auth.signing.backend`, `auth.signing.kms_keys` | `kms`, `[{provider: awskms, ref: <signing key ARN>}]` | `internal/access/domain_settings.go` |
+| `auth.federation.algorithm`, `auth.federation.kms_keys` | `RS256`, `[{provider: awskms, ref: <federation key ARN>}]` | `internal/access/domain_settings.go` |
+| `auth.operator.keys` | `operator_keys` | `internal/access/domain_settings.go` |
 
 The server container's environment adds `AWS_REGION`, which the IAM token
 for RDS is signed for.

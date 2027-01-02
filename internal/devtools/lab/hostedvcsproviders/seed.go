@@ -28,7 +28,7 @@ type SeedSettings struct {
 }
 
 // seedIdentity is every commit's and the tag's author, committer and
-// tagger. It is part of every hash internal/vcs/labrepo names.
+// tagger. It is part of every hash internal/vcs/vcstest/labrepo names.
 var seedIdentity = []string{
 	"GIT_AUTHOR_NAME=infraweave lab", "GIT_AUTHOR_EMAIL=lab@infraweave.invalid",
 	"GIT_COMMITTER_NAME=infraweave lab", "GIT_COMMITTER_EMAIL=lab@infraweave.invalid",
@@ -69,7 +69,7 @@ var seedHistory = []seedCommit{
 // Seed pushes the fixed history to the empty repository at s.URL. Every
 // author, committer and tagger date is fixed and no configuration is
 // read, so each push writes the same commits, whose hashes
-// internal/vcs/labrepo names.
+// internal/vcs/vcstest/labrepo names.
 //
 // git runs through r with environ and the history's identity, in a new
 // temporary directory Seed removes; its standard error goes to stderr

@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func syntheticKey(t *testing.T) []byte {

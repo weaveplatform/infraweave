@@ -3,12 +3,12 @@
 The catalogue is imported from the MIT-licensed Spacelift example library at
 `8e8894fbd4cefffa3c261746bcdd70ef9fbb53a8`. Its original bytes, full MIT license,
 attribution and per-file SHA-256 inventory are under
-`internal/policies/internal/catalogue/upstream`. This includes 68 YAML templates,
+`internal/policies/core/catalogue/upstream`. This includes 68 YAML templates,
 74 Rego programs and 62 upstream test files. No upstream file is overwritten by
 namespace adaptation. Six LOGIN templates and six non-template legacy ACCESS
 programs remain compatibility-only; the library serves 62 templates.
 
-The catalogue serves one more, which `internal/policies/internal/catalogue/own`
+The catalogue serves one more, which `internal/policies/core/catalogue/own`
 holds with its own Rego tests: "Teams Channels with Labels" sends a stack's runs
 to the Microsoft Teams channels its labels name. The library has no example of
 the `teams` rule, which Spacelift does not have.

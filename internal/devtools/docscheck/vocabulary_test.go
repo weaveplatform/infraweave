@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // vocabularyFindings runs the vocabulary check alone over repo with the
@@ -464,12 +464,12 @@ func TestUnitVocabularyRefusesAGoogleIdentifier(t *testing.T) {
 		{"the product's name", "internal/x/a.go", "// Google Cloud's metadata server answers Google service account tokens.\n", 0},
 		{"Spacelift's sign-in enum", "api/src/a.yaml", "  - GOOGLE\n", 0},
 		{"the refusal in its feature", "test/acceptance/features/workers/pool_identity.feature", refusal + "\n", 0},
-		{"the refusal in its test", "internal/workers/internal/adapters/pg/pool_identity_test.go", refusal + "\n", 0},
+		{"the refusal in its test", "internal/workers/adapters/postgres/pool_identity_test.go", refusal + "\n", 0},
 		{"a generated file", "internal/x/a.gen.go", "const FederationProviderGOOGLEOAUTH = 1\n", 0},
-		{"the upstream catalogue", "internal/policies/internal/catalogue/upstream/a.rego", "google\n", 0},
+		{"the upstream catalogue", "internal/policies/core/catalogue/upstream/a.rego", "google\n", 0},
 		{"a recorded capture", "test/fixtures/captures/a.json", "google\n", 0},
 		{"the tooling", "internal/devtools/lab/a.go", "package a\n\nfunc NewGoogle() {}\n", 0},
-		{"the CEL variable in the fake", "internal/cloud/gcpfake/gcpfake.go", "cel.Variable(\"google\", t)\n", 0},
+		{"the CEL variable in the fake", "internal/cloud/adapters/gcp/gcpfake/gcpfake.go", "cel.Variable(\"google\", t)\n", 0},
 		{"the CEL variable elsewhere", "internal/x/a.go", "cel.Variable(\"google\", t)\n", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

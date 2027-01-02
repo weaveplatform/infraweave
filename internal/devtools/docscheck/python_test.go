@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/pythonallowlist"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // tracked returns the files git tracks under root, and every directory

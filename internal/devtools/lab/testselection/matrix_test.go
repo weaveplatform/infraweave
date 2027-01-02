@@ -193,7 +193,7 @@ func TestUnitScheduledRunMatricesListWhatTheFilesDeclare(t *testing.T) {
 	if got := StressMatrix(embedded(t))["include"]; !slices.Equal(got, want) {
 		t.Errorf("the stress matrix = %v; want %v", got, want)
 	}
-	upstream := []VendorsUpstreamJob{{CapabilityProfile: GoAcceptancePackages, Package: "./internal/vendors/internal/index", Test: "TestAccVendorsUpstream"}}
+	upstream := []VendorsUpstreamJob{{CapabilityProfile: GoAcceptancePackages, Package: "./internal/vendors/adapters/index", Test: "TestAccVendorsUpstream"}}
 	if got := VendorsUpstreamMatrix(embedded(t))["include"]; !slices.Equal(got, upstream) {
 		t.Errorf("the release index matrix = %v; want %v", got, upstream)
 	}

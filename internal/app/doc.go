@@ -126,7 +126,7 @@
 //
 // # Dependencies
 //
-// It imports app/config for the settings; each domain's assembly (access)
+// It imports app/config for the settings; each domain's root (access)
 // to build it, mount its partial and list its stream, sealed columns, keys
 // and held columns; accessapi for the event the purges consume;
 // platform/gen/api and platform/gen/operator for the strict
@@ -143,5 +143,5 @@
 // platform/buildinfo for the version; pkg/sdk and pkg/client/operator
 // for the operator API Uninstall calls;
 // chi for routing and kin-openapi for the spec. Only cmd/ imports it; no
-// package under platform, kernel or agent may (repo layout, depguard rules).
+// package under platform, kernel or agent may (internal/layout).
 package app

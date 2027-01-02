@@ -9,9 +9,9 @@ import (
 )
 
 // packageRoots are the trees whose Go packages each need a doc.go: the
-// product's, and the test code other packages import. test/depguard is
+// product's, and the test code other packages import. test/bannedcalls is
 // left out; its packages are lint fixtures.
-var packageRoots = []string{"internal", "pkg", "test/acceptance", "test/deps", "test/lab", "test/repofiles"}
+var packageRoots = []string{"internal", "pkg", "test/acceptance", "test/deps", "test/lab", "internal/platform/testkit/repofiles"}
 
 // packageSections are the headings every package comment carries after its
 // summary, so a reader learns from go doc alone what the package touches and

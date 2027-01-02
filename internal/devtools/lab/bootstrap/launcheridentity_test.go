@@ -10,7 +10,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 )
 
 // The maintainer pastes launcher_inputs into the inputs secret unchanged,
