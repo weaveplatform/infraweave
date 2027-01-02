@@ -36,7 +36,7 @@ components:
     Hook:
       allOf:
       - properties:
-          secret: {type: string, writeOnly: true}
+          secret: {type: [string, 'null'], writeOnly: true}
           headers:
             type: object
             additionalProperties: {$ref: '#/components/schemas/Header'}

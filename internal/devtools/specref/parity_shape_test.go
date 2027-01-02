@@ -12,7 +12,7 @@ import (
 // shapeReference is a reference whose operations reach every way a schema
 // holds another: an array, a reference, allOf, a union, a map, and a type
 // that holds itself.
-const shapeReference = `openapi: 3.0.3
+const shapeReference = `openapi: 3.1.0
 components:
   requestBodies:
     Create: {content: {application/json: {schema: {$ref: '#/components/schemas/CreateInput'}}}}
@@ -56,7 +56,7 @@ paths:
       responses: {"204": {description: Done.}, "200": {content: {application/json: {schema: {properties: {ok: {type: boolean}}}}}}}
 `
 
-const shapeServed = `openapi: 3.0.3
+const shapeServed = `openapi: 3.1.0
 components:
   schemas:
     CreateInput:
@@ -267,6 +267,32 @@ func TestUnitParityUsage(t *testing.T) {
 	} {
 		if !strings.Contains(d.Text(), "regression: "+want+"\n") {
 			t.Errorf("an empty baseline lacks %q:\n%s", want, d.Text())
+		}
+	}
+}
+
+// TestUnitShapeNullableReference checks that a reference that may be null has
+// the fields of the schema it refers to, rather than being a union of them
+// and nothing, in an answer and in a field alike.
+func TestUnitShapeNullableReference(t *testing.T) {
+	doc, err := readSpec([]byte(`openapi: 3.1.0
+components:
+  schemas:
+    Plan: {type: object, properties: {name: {type: string}}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := ymap{"$ref": "#/components/schemas/Plan"}
+	null := ymap{"type": "null"}
+	for _, kind := range []string{"oneOf", "anyOf"} {
+		got := doc.shape(ymap{kind: []any{ref, null}})
+		if got.name != "Plan" || got.props["name"] == nil || len(got.variants) != 0 {
+			t.Errorf("%s: shape = %+v, want Plan's", kind, got)
+		}
+		union := doc.shape(ymap{kind: []any{ref, ymap{"type": "string"}, null}})
+		if len(union.variants) != 2 {
+			t.Errorf("%s: a union that may be null has %d variants, want 2", kind, len(union.variants))
 		}
 	}
 }

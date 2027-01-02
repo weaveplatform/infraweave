@@ -111,6 +111,9 @@ func (s *spec) shape(schema ymap) *shape {
 		s.shapes[name] = sh
 		return sh
 	}
+	if only := nullableOf(schema); only != nil {
+		return s.shape(only)
+	}
 	sh := &shape{props: map[string]ymap{}, moved: map[string]string{}}
 	if items, ok := schema["items"].(ymap); ok {
 		return s.shape(items)
@@ -125,7 +128,7 @@ func (s *spec) shape(schema ymap) *shape {
 	for _, kind := range []string{"oneOf", "anyOf"} {
 		list, _ := schema[kind].([]any)
 		for _, v := range list {
-			if v, ok := v.(ymap); ok {
+			if v, ok := v.(ymap); ok && !isNull(v) {
 				sh.variants = append(sh.variants, v)
 			}
 		}
@@ -137,6 +140,28 @@ func (s *spec) shape(schema ymap) *shape {
 	}
 	return sh
 }
+
+// nullableOf is the schema that a union of one schema and null makes
+// nullable, or nil when schema is no such union.
+func nullableOf(schema ymap) ymap {
+	for _, kind := range []string{"oneOf", "anyOf"} {
+		list, _ := schema[kind].([]any)
+		if len(list) != 2 {
+			continue
+		}
+		a, _ := list[0].(ymap)
+		b, _ := list[1].(ymap)
+		switch {
+		case isNull(b):
+			return a
+		case isNull(a):
+			return b
+		}
+	}
+	return nil
+}
+
+func isNull(schema ymap) bool { return schema["type"] == "null" }
 
 // add merges a member of an allOf into sh, which takes its name from the
 // first named one: an inline allOf wraps one reference to describe it.
