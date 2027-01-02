@@ -111,7 +111,8 @@ Facts every option shares, so that the comparison is about structure alone:
   infraweave's own REST API (VCS webhooks, the Terraform `http` state
   backend, service discovery, the registry protocols, the Flows agent
   gateway) are hand-written chi routes;
-- golangci-lint's depguard is the only enforcement of import rules.
+- import rules are enforced before merge: options 1 to 4 count golangci-lint's
+  depguard rules, option 5 keeps them in tests of its own.
 
 ## The options
 
@@ -228,13 +229,13 @@ phases in one binary.
 ### Option 5: Modular monolith
 
 [5-modular-monolith.md](5-modular-monolith.md) gives each business domain
-its own directory, `internal/<domain>/`, with a published `api/` package, an
-`assembly/` constructor that contributes routes, queue consumers and cron, an
-`internal/` directory the compiler keeps private, and its own migration
-stream. Nineteen domains at P27 (features, access, stacks, configuration,
-runs, workers, vendors, state, vcs, policies, cloud, schedules, registry,
-events, templates, resources, intelligence, flows, expressions), joined by
-one declared graph that both depguard and the schema check read; shared
+its own directory, `internal/<domain>/`, whose root is the constructor that
+contributes routes, queue jobs and cron, with a published `api/` package, its
+rules in `core/`, its `adapters/`, and its own migration stream. Eighteen
+domains at P27 (features, access, workers, vendors, stacks, configuration,
+policies, cloud, runs, state, registry, vcs, schedules, events, templates,
+resources, intelligence, flows), joined by one declared graph that both the
+layout tests and the schema check read; shared
 infrastructure in `internal/platform`, value types in `internal/kernel`,
 pure vendor code in `internal/iac`, and everything that runs on a worker or
 agent host in `internal/agent`.
@@ -242,10 +243,10 @@ agent host in `internal/agent`.
 | Pros | Cons |
 |---|---|
 | A run transition (run row, transition, stack run lock, queue item, receipts, outbox event) is one transaction inside one domain | `runs` holds about a fifth of the hand-written code and is touched by P7, P9, P10, P13 and P16 |
-| The Go compiler enforces the domain boundary through nested `internal/`; one depguard rule per domain declares the graph, and no foreign key crosses it | Stack state is runs data; a stack list filtered by state reads a projection runs writes through `stacksapi` |
+| Tests in `internal/layout` enforce the domain boundary and one shape for every domain; one Go table declares the graph, and no foreign key crosses it | Stack state is runs data; a stack list filtered by state reads a projection runs writes through `stacksapi` |
 | Policies own the input contract and return decisions as data, so policy hooks form no cycle | Six back edges (stacks to runs; runs to vcs, cloud and state; workers to runs; access to policies) are bound after construction |
-| `internal/agent` imports no domain and no persistence, so `cmd/infraweave-agent` is a short `main.go` | About 325 packages, about 40 thin ones under the 90% floor; 26 depguard rules and about 270 entries, most of them the graph |
-| Each domain contributes `Routes`, `Consumers`, `Cron` and `Surfaces`, which map straight onto `serve` and `scheduler` | Long import paths and every constructor package named `assembly`, so imports need aliases |
+| `internal/agent` imports no domain and no persistence, so `cmd/infraweave-agent` is a short `main.go` | About 325 packages, about 40 thin ones under the 90% floor; a build passes with a forbidden import, which only the tests refuse |
+| Each domain contributes `Routes`, `Jobs`, `Cron`, `Subscribe` and `Surfaces`, which map straight onto `serve` and `scheduler` | `internal/app` imports every domain root and `api` under an alias |
 | A late domain is a new directory plus about 6 edits; Flows has its own schema and can be extracted | A held ID costs a hold, a guard and a purge in code that a foreign key would give |
 | The event model, sealing and expressions are platform, `features` sits at the bottom of the graph, and Flows triggers are one more fan-out consumer | The agent's platform allow-list holds seven packages, and `featuresapi` is one of the widest dependencies |
 
@@ -368,7 +369,7 @@ file's Numbers section.
 | Criterion | 1 Layered | 2 Hexagonal | 3 Clean | 4 DDD | 5 Modular monolith |
 |---|---|---|---|---|---|
 | Package count | Good | Good | Fair | Poor | Fair |
-| depguard rule burden | Fair | Fair | Poor | Poor | Fair |
+| Import rule burden | Fair | Fair | Poor | Poor | Good |
 | Coverage-floor friction (thin packages under 90%) | Good | Good | Fair | Poor | Fair |
 | Indirection per request (packages a stack update crosses) | Fair | Fair | Poor | Fair | Fair |
 | Files touched to add a domain | Fair | Fair | Fair | Poor | Good |
@@ -377,14 +378,12 @@ file's Numbers section.
 Clean is Poor on shared hotspots for the same reason as layered and
 hexagonal: every phase edits `app/usecases.go`, `app/controllers.go`,
 `app/events.go`, `adapter/rest/server.go`, the single migration stream and
-the generated lint block. The modular monolith is Fair on depguard burden:
-it has the fewest rules, but decision 0004's declared graph, one rule per
-domain that the schema check also reads, puts its entries between
-hexagonal's and layered's. Hexagonal's and option 5's six edits to add a
+the generated lint block. The modular monolith is Good on import rules: one
+list of about 30 rules holds for every domain, and a new domain adds one row
+to the declared graph, which the schema check also reads. Hexagonal's and option 5's six edits to add a
 domain differ in kind: hexagonal's include the shared port files that every
 phase edits, option 5's are the composition root, the router, the
-configuration, the lint file, the catalogue and the domain's own graph
-rule. Those six are still the modular monolith's hotspots, with the `runs`
+configuration, the declared graph, the layout guide and the catalogue. Those six are still the modular monolith's hotspots, with the `runs`
 migration stream that P7 to P16 share, which is why it is Fair rather than
 Good on shared hotspots.
 
@@ -393,9 +392,9 @@ The numbers behind the cost ratings:
 | Measure at P27 | 1 Layered | 2 Hexagonal | 3 Clean | 4 DDD | 5 Modular monolith |
 |---|---|---|---|---|---|
 | Go packages | about 230 | about 200 | about 285 | about 375 | about 325 |
-| Top-level directories under `internal/` | 11 | 8 | 6 | 22 | 25 |
-| Dependency rules | 8 | 10 | 9 | 9 | 9 (1 by the compiler) |
-| depguard rules, entries | about 63, about 290 | about 33, about 145 | about 125, about 800 (116 generated) | 43, about 520 | 26, about 270 |
+| Top-level directories under `internal/` | 11 | 8 | 6 | 22 | 27 |
+| Dependency rules | 8 | 10 | 9 | 9 | 9 |
+| Import rules, entries | about 63, about 290 | about 33, about 145 | about 125, about 800 (116 generated) | 43, about 520 | about 30, and 18 rows of the declared graph |
 | Thin packages at risk under the 90% floor | about 10 | about 14 | about 30 | about 70 | about 40 |
 | Packages a stack update crosses | 8 | 6 | 10 | 8 | 7 |
 | Files to add a vendor | about 10 new, 6 edited | about 10 new, 4 edited | about 10 new, 4 edited | about 6 new, 5 edited | about 12 new, 5 edited |
@@ -413,8 +412,8 @@ lines for today's 72 operations and roughly 240k at the reference's 725.
 
 | | 1 Layered | 2 Hexagonal | 3 Clean | 4 DDD | 5 Modular monolith |
 |---|---|---|---|---|---|
-| Good | 9 | 13 | 6 | 10 | 16 |
-| Fair | 10 | 9 | 11 | 9 | 8 |
+| Good | 9 | 13 | 6 | 10 | 17 |
+| Fair | 10 | 9 | 11 | 9 | 7 |
 | Poor | 5 | 2 | 7 | 5 | 0 |
 
 The totals count 24 criteria, not weight them. The recommendation below
@@ -527,9 +526,8 @@ accepted design, and is rated Poor on nothing. Hexagonal narrows the gap,
 because its single core reaches the cross-cutting concerns as easily, but it
 keeps its Poor ratings on shared hotspots and extractability and its Fair
 ratings on Flows separability and late domains. Decision 0004's declared
-graph costs option 5 its lead on lint burden: it adds about 150 depguard
-entries, in exchange for an import graph the compiler and the linter hold,
-and a schema check that keeps every key and view inside its domain.
+graph adds one table that the layout tests and the schema check read, which
+keeps every import between domains, and every key and view inside one.
 
 Three refinements from the other options carry over, because they fit
 inside option 5 without changing its rules:
@@ -558,9 +556,9 @@ inside option 5 without changing its rules:
   contract of [report 09](../reference/09-policies.md#8-where-each-type-is-evaluated)
   and imports none of its callers, so push, approval, plan, trigger and
   notification evaluation add no cycles.
-- **The compiler and one declared graph do the enforcement.** Nested
-  `internal/` directories make a domain's insides unreachable. One depguard
-  rule per domain names the `api/` packages it imports, and
+- **One set of tests and one declared graph do the enforcement.**
+  `internal/layout` refuses any import of a domain's insides. The graph names
+  the `api/` packages each domain imports, and
   `TestAccSchemaDependencies` fails on any foreign key or view between two
   domains, whose references are held through the owner's `api/` instead
   ([5-modular-monolith.md](5-modular-monolith.md#tests-and-enforcement)).
@@ -574,7 +572,7 @@ inside option 5 without changing its rules:
   transaction; the expression language is `platform/expr`, and each domain
   contributes its surfaces as it contributes routes; `allowedActions` is
   filled by the code that enforces the actions; the console is embedded by
-  `platform/httpkit/console` and calls only the public API.
+  `internal/gateway/console` and calls only the public API.
 - **The worker and agent tree stays server-free.** `internal/agent` imports
   no domain and no persistence, only `internal/kernel`, `internal/iac` and
   seven platform packages, which keeps private workers and Flows agents
@@ -618,17 +616,14 @@ inside option 5 without changing its rules:
   many guards, or a guard's query grows slow, the owner's deletes slow with
   it; that is the point to revisit the hold protocol, not the domain
   layout, and it needs its own decision.
-- **Domains landing without their depguard entries.** Rules 4 and 6 name
-  each domain. A domain directory without its graph rule or those entries
-  fails `TestUnitDepguardFixtures`, and one with tables but no graph rule
-  fails `TestAccSchemaDependencies`. If the entries still drift, they have
-  to be generated from the directory list, as option 3 does for its rule 2,
-  and the enforcement cost rises toward the other options'.
+- **Exceptions that multiply.** `internal/layout` lists each import its rules
+  do not admit, with a reason. If the list grows, a boundary stands in the
+  wrong place, and the boundary is what to revisit.
 - **The agent's shared code outgrowing the platform.** If the runner, the
   launcher or the Flows agent needs an eighth platform package, or one of the
   seven gains a store or a key, the code both sides share moves into a tree
   of its own, as option 2's `internal/shared`, and rule 7 names that tree.
-- **The coverage floor.** If the thin `api/` and `assembly/` packages cannot
+- **The coverage floor.** If the thin `api/` packages and domain roots cannot
   reach 90% without tests written for the floor, the coverage exclusions,
   not the layout, are the place to adjust, and that adjustment needs its
   own decision.
@@ -654,7 +649,7 @@ code and one a generated client. Every option keeps `api/`, `pkg/client/deploy`,
 | `internal/server/problem` | `internal/transport/http/problem` | `internal/adapter/driving/http/problem` | `internal/adapter/rest/problem` | `internal/shared/httpkit/problem` | `internal/platform/httpkit/problem` |
 | `pkg/client/deploy` | unchanged; `pkg/sdk` (P24) wraps it | same | same | same | same |
 | generated `App` stubs (Flows) | inside `pkg/flows/appsdk` | `pkg/flows/appsdk/appv1` | `pkg/flows/appv1` | `pkg/flows/app/v1` | `pkg/flows/app/v1` |
-| console embedding (P24c) | `web/console` embed package, served by `transport/http/console` | `web/console/console.go`, served by `adapter/driving/http/console` | `web/console/console.go`, served by `infrastructure/console` | `web/console/embed.go`, served by `shared/httpkit/console` | build written into `internal/platform/httpkit/console/dist` and embedded there |
+| console embedding (P24c) | `web/console` embed package, served by `transport/http/console` | `web/console/console.go`, served by `adapter/driving/http/console` | `web/console/console.go`, served by `infrastructure/console` | `web/console/embed.go`, served by `shared/httpkit/console` | build written into `internal/gateway/console/dist` and embedded there |
 | worker protocol client (P8) | internal, `internal/worker/protoclient` | internal | internal, `adapter/agent/workerclient/gen` | public, `pkg/client/worker` | internal, `internal/agent/wire` |
 | `tools/openapi-bundle`, `tools/specref`, `tools/stubgen` | unchanged; import paths follow | same | same; adds `tools/depguardgen` | same | same |
 | `test/acceptance` | unchanged | unchanged | unchanged | unchanged | unchanged |
@@ -665,7 +660,7 @@ Root files that change in every option:
 |---|---|
 | `api/oapi-server-deploy.yaml` | `output` names the new generated-server path |
 | `Makefile` | `generate` passes the new path to stubgen; `verify-generate` diffs it; `LDFLAGS` follow `buildinfo` where it moves; `docs-check` runs the moved package |
-| `.golangci.yml` | depguard enabled with the option's rules; it is not enabled today |
+| `.golangci.yml` | options 1 to 4 enable depguard with their rules; option 5 bans calls only |
 | `.testcoverage.yml` | the `^internal/server/gen/` exclusion follows the generated path, plus the internal worker client where an option keeps one |
 
 The moves are mechanical at today's size: five or six packages, one

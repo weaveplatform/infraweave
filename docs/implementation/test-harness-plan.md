@@ -700,7 +700,7 @@ After the renames and the cloud work have landed, `docs/testing` has one page pe
   Blocked by: TAXONOMY-05b, TAXONOMY-06, TAXONOMY-07, TAXONOMY-08a, TAXONOMY-08b, TAXONOMY-11, TAXONOMY-13b, DOCS-01, DOCS-02. Suggested implementer: opus. Needs the maintainer.
 - **DOCS-04 — Correct the definition of done and the FIPS budget document.** `docs/implementation/definition-of-done.md` and `docs/implementation/fips-ci-budgets.md` describe the jobs, commands, cadences and budgets that `.github/workflows` and the Makefile have.
   Blocked by: TAXONOMY-08a. Suggested implementer: sonnet.
-- **DOCS-05 — Final repository layout pass.** `docs/implementation/repo-layout.md` shows the tree, the test kinds table and the depguard rules as they are after the TAXONOMY and DOCS tickets.
+- **DOCS-05 — Final repository layout pass.** `docs/implementation/repo-layout.md` shows the tree, the test kinds table and the import rules as they are after the TAXONOMY and DOCS tickets.
   Blocked by: TAXONOMY-08a, TAXONOMY-13b, DOCS-01, DOCS-03. Suggested implementer: sonnet.
 
 ## What needs the maintainer

@@ -396,8 +396,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/events/adapters/metrics` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/events/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/events/core/delivery` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/expressions/assembly` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/expressions/internal/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/gateway/expressions` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/features` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/features/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/features/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
@@ -538,7 +537,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 |---|---|---|
 | `internal/devtools/jobtimings` | ubuntu, macos, windows | Test binary: its own code changed |
 | `internal/devtools/lab/ci` | ubuntu, macos, windows | Test binary: its own code changed |
-| `internal/app` | ubuntu, macos, windows | Read: `TestUnitMigrationNames` and `TestUnitDepguardFixtures` list every directory of `internal/`, and files of `internal/devtools/jobtimings` and `internal/devtools/lab/ci` changed |
+| `internal/app` | ubuntu, macos, windows | Read: `TestUnitMigrationNames` lists every directory of `internal/`, and files of `internal/devtools/jobtimings` and `internal/devtools/lab/ci` changed |
 | `internal/devtools/lab/changed` | ubuntu, macos, windows | Read: it opens `jobtimings_test.go` and `rules_test.go`, which changed |
 | `internal/devtools/lab/plan` | ubuntu, macos, windows | Read: it opens `quality-gate.yml`, `selection-maps.yml` and the `go-cache` action, which changed; it also reads `GITHUB_HEAD_REF` |
 | `internal/devtools/image/cli` | ubuntu, macos, windows | Variable: `t.Setenv("GITHUB_REF", …)` reads the run's `GITHUB_REF`, `refs/pull/7/merge` here and another pull request's ref in the run that filled the cache |

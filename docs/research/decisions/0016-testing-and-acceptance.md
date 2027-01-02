@@ -348,7 +348,7 @@ where the contract checks it instead.
   database, tokens, answers and the settings sections its servers start
   with. The areas share a gherkin feature scenario only through the
   `World`. No area imports another, and the harness imports none;
-  depguard's `acceptance-areas` rule holds both. The containers come from
+  `internal/layout`'s import rules hold both. The containers come from
   `test/deps`, which the tests beside the code share and which imports
   nothing of the acceptance harness (`test-deps`).
 - **Layering.** `test/deps` only starts dependencies and does not import
@@ -358,8 +358,8 @@ where the contract checks it instead.
   `test/lab/deployment`, which `infraweave-lab` writes through and the
   harness reads through. `internal/devtools/lab` may import packages under
   `test/`; no package under `test/` imports `internal/devtools`, and the
-  GitHub App client both use is `test/lab/githubapp` (D-U). depguard
-  enforces both rules.
+  GitHub App client both use is `test/lab/githubapp` (D-U).
+  `internal/layout`'s import rules hold both.
 - **The binary under test.** The harness builds `cmd/infraweave` once with
   `-cover -covermode=atomic` and runs it as a subprocess with `GOCOVERDIR`
   set to `cover/accept`, so `infraweave serve`, `scheduler`, `launcher` and `runner` all
@@ -802,7 +802,7 @@ rules. A test whose inputs did not change is not run again.
     package's directory; mode `none` otherwise;
   - `build` (the cross-compile and govulncheck): a package's source;
   - `lint` (golangci-lint, its fixtures, the signatures and the Terraform
-    roots' validation): a Go file, `test/depguard/`, `test/terraform/` or
+    roots' validation): a Go file, `test/bannedcalls/`, `test/terraform/` or
     the pinned linter version.
 
   The images are selected one by one, each by its own inputs: the
@@ -1528,7 +1528,7 @@ keeps fixes in one open PR through acceptance.
   the baseline is replaced by an empty one.
 - `TestAccFeatures` fails before the first gherkin feature scenario when
   `INFRAWEAVE_LAB_MANIFEST` is set.
-- depguard fails a package under `test/` that imports
+- `TestUnitImports` fails a package under `test/` that imports
   `internal/devtools`, and `test/deps` importing `test/lab/capabilityprofile`.
 - `TestUnitObjectstoreGaps` ties each emulator skip to a check of
   `object-storage-drivers`.

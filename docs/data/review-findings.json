@@ -8315,8 +8315,8 @@
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "internal/app cannot import a domain's internal/.../http",
-            "so each assembly/ package re-exports its partial as an alias"
+            "internal/app cannot import a domain's adapters/http",
+            "so each domain's root re-exports its partial as an alias"
           ]
         }
       ]
@@ -9782,10 +9782,9 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "pure IaC vendor knowledge shared by server and agent (P5, P9, P20, P20b)",
-            "flat: tool version catalogue (P5, P20)",
-            "(report 30 captures; P1c)",
-            "marks the plan phase that creates a package or directory, as the [plan](plan.md) assigns it"
+            "pure knowledge of the infrastructure-as-code tools, shared by server",
+            "the tool version catalogue, refreshed from the vendors' release",
+            "which names every package"
           ]
         }
       ]
@@ -9802,15 +9801,8 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "SearchInput predicate, order and cursor types (P4)",
-            "compiles SearchInput predicates to SQL under Reachable (P4)",
-            "merge-patch and If-Match for strict handlers (P5)"
-          ]
-        },
-        {
-          "file": "docs/implementation/repo-layout.md",
-          "present": [
-            "flat: managed entities, scans, generic search (P22, P22b)"
+            "the generic search's predicates, order and cursor",
+            "update semantics of strict handlers, cursors"
           ]
         }
       ]
@@ -9827,8 +9819,8 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "helm/infraweave/ chart for serve and scheduler, one Deployment per process mode",
-            "helm/infraweave-workers/ chart for infraweave launcher",
+            "one infraweave on Docker, the server's chart",
+            "chart for the worker controller and its launchers",
             "First-party Flows apps are OCI images of their own, one per app version"
           ]
         }
@@ -10932,7 +10924,7 @@
           "file": "docs/research/decisions/0004-repository-architecture.md",
           "present": [
             "`internal/platform/expr`, with no business rule, which the server and the runner both use",
-            "collects each domain's surfaces through an assembly `Surfaces()` method and so imports no domain",
+            "is handed each domain's `Surfaces()` and so imports no domain",
             "`internal/features`, at the bottom of the domain graph"
           ]
         }
@@ -10953,7 +10945,7 @@
           "file": "docs/research/decisions/0004-repository-architecture.md",
           "present": [
             "rates all five options on 24 criteria",
-            "Its depguard burden rates Fair"
+            "Its import rules rate Good"
           ],
           "absent": [
             "20 criteria"
@@ -11222,7 +11214,7 @@
         {
           "file": "docs/implementation/plan.md",
           "present": [
-            "the scheduled `objectstore-cloud` job runs `objectstoretest`"
+            "the weekly `object-storage-drivers` capability profile runs `objectstoretest`"
           ]
         }
       ]
@@ -11251,9 +11243,6 @@
         },
         {
           "file": "docs/implementation/repo-layout.md",
-          "present": [
-            "contract tests: TestAcc on RustFS, fake-gcs-server and Azurite"
-          ],
           "absent": [
             "MinIO",
             "PostgreSQL 15"
@@ -11327,7 +11316,7 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "flat: Terraform http backend, versions, locks, import, rollback (P8b, P11)"
+            "Terraform state: workspaces, locks, versions, imports and retention"
           ],
           "absent": [
             "`tfe`",
@@ -11602,8 +11591,8 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "the Go SDK for Flows apps, with apptest (P18d)",
-            "GENERATED operator API client (P3)"
+            "the Go SDK for Flows apps (P18d)",
+            "GENERATED clients, wrapped by pkg/sdk"
           ],
           "absent": [
             "flows-runtime",
@@ -12615,7 +12604,7 @@
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "*stacksassembly.StacksAPI",
+            "*stacksdomain.StacksAPI",
             "named after\n// its domain because an embedded field takes its type's name"
           ],
           "absent": [
@@ -12625,7 +12614,7 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "alias of the domain's strict partial named after the domain"
+            "an alias of its strict partial named after the domain"
           ],
           "absent": [
             "DeployAPI alias"
@@ -12650,13 +12639,13 @@
           "file": "docs/implementation/repo-layout.md",
           "present": [
             "### Declared graph",
-            "| `runs` | features, access, stacks, configuration, workers, vendors, policies |"
+            "| `runs` | features, access, stacks, configuration, cloud, policies, workers, vendors, and `iac` |"
           ]
         },
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "late-bound interfaces for the six back"
+            "What a later domain supplies, a back edge, is an interface"
           ],
           "absent": [
             "three back edges"
@@ -12712,23 +12701,24 @@
       "severity": "wrong",
       "finding": "rule 7 said the agent imports only named packages, but its depguard rule was a deny list, so the generated servers, cron, events and any new platform package stayed importable; the named list also left out `platform/observe` and the admin listener, which every agent process mode needs for its logs, traces and probes (0017)",
       "change": "`agent-isolation` denies `$m/internal` and allows seven named platform packages, `observe` and `httpkit/serve` among them; `pkg/flows/app/v1` joins rule 7",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/research/architecture-options/5-modular-monolith.md",
         "docs/implementation/repo-layout.md",
         "docs/research/decisions/0004-repository-architecture.md"
       ],
+      "by": "`internal/layout` holds rule 7 as an allow list; no depguard rule states it.",
       "evidence": [
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "agent-isolation:                    # rule 7: an allow list"
+            "a new platform package stays closed to the agent until rule 7 names it"
           ]
         },
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "lax: deny, then allow"
+            "and of `platform` only `buildinfo`, `observe`, `rego`"
           ]
         },
         {
@@ -12773,15 +12763,16 @@
       "severity": "wrong",
       "finding": "0004 said depguard reports only new issues, but `make lint` and the quality gate pass `--new=false`",
       "change": "The constraint is replaced by `TestUnitDepguardFixtures`, which fails on a domain directory without its rule entries",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/research/decisions/0004-repository-architecture.md"
       ],
+      "by": "`internal/layout` takes the domains from the declared graph, so a domain needs one entry, and a directory without it fails.",
       "evidence": [
         {
           "file": "docs/research/decisions/0004-repository-architecture.md",
           "present": [
-            "**Every domain carries its rule entries.**"
+            "a directory under `internal/` that is neither a shared tree nor a domain of the declared graph fails"
           ],
           "absent": [
             "depguard reports only new issues"
@@ -12794,16 +12785,17 @@
       "severity": "wrong",
       "finding": "option 5's depguard entries were about 230 in two places and about 270 in two others",
       "change": "About 270 throughout",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/research/architecture-options/README.md",
         "docs/research/architecture-options/5-modular-monolith.md"
       ],
+      "by": "`internal/layout` holds the import rules; the declared graph is one Go table.",
       "evidence": [
         {
           "file": "docs/research/architecture-options/README.md",
           "present": [
-            "26 depguard rules and about 270 entries"
+            "about 30, and 18 rows of the declared graph"
           ],
           "absent": [
             "about 230 entries"
@@ -12812,7 +12804,7 @@
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "about 150 of the 270 depguard entries"
+            "**The declared graph is a table with a schema test behind it.**"
           ]
         }
       ]
@@ -12953,23 +12945,24 @@
       "severity": "wrong",
       "finding": "the comparison rated option 5 Good on strict-server fit, extractability and shared hotspots, although it reads stack state from `runs` through a back edge, binds a domain to the database through keys, the `jobs` table and the fan-out transaction, and keeps six hotspot files",
       "change": "All three Fair; option 5 is Good on 16 and still leads the roadmap table",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/research/architecture-options/README.md",
         "docs/research/decisions/0004-repository-architecture.md"
       ],
+      "by": "The import rules are tests, which changes option 5's rating for them from Fair to Good.",
       "evidence": [
         {
           "file": "docs/research/architecture-options/README.md",
           "present": [
             "| Extractability of a domain into a separate service | Poor | Poor | Poor | Good | Fair |",
-            "| Good | 9 | 13 | 6 | 10 | 16 |"
+            "| Good | 9 | 13 | 6 | 10 | 17 |"
           ]
         },
         {
           "file": "docs/research/decisions/0004-repository-architecture.md",
           "present": [
-            "Option 5 rates Good on 16 and Poor on none"
+            "Option 5 rates Good on 17 and Poor on none"
           ]
         }
       ]
@@ -13009,9 +13002,9 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "built by Vite into platform/httpkit/console/dist (P24c)",
-            "no api/: no domain calls it",
-            "registers agent/cli: launcher (P8)"
+            "React and TypeScript, built by Vite (P24c)",
+            "HTTP surfaces that own no data and that no domain calls",
+            "registers agent/cli: the launcher"
           ],
           "absent": [
             "runner.go              hidden runner"
@@ -13020,7 +13013,7 @@
         {
           "file": "docs/research/decisions/0004-repository-architecture.md",
           "present": [
-            "its build output is embedded by `internal/platform/httpkit/console`"
+            "its build output is embedded by `internal/gateway/console`"
           ]
         }
       ]
@@ -13136,16 +13129,17 @@
       "severity": "missing",
       "finding": "`TestAccSchemaDependencies`, which 0004's verification names, was in no phase, and `TestUnitDepguardFixtures` had no case for the agent's allow list or a domain without its rule entries",
       "change": "P2 builds the schema check over keys and views; P1b's fixtures gain both cases",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/implementation/plan.md"
       ],
+      "by": "`TestUnitImportRules` holds the cases the depguard fixtures held.",
       "evidence": [
         {
           "file": "docs/implementation/plan.md",
           "present": [
             "or a view's dependency in `pg_depend`",
-            "an agent package that imports `internal/platform/sql`"
+            "`TestUnitImportRules` holds each rule to an import it allows and one it refuses"
           ]
         }
       ]
@@ -13192,7 +13186,7 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "receipts, flags,"
+            "trigger policies, receipts and flags"
           ]
         },
         {
@@ -13218,17 +13212,10 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "| `registry` | features, access, workers, stacks, configuration, policies, runs, cloud |",
-            "| `events` | runs and vcs (P12b); features, access, workers, stacks, policies and registry (P18) | |",
-            "| `intelligence` | features, access, workers, stacks, policies, runs, cloud |",
-            "| `flows` | features, access, stacks, runs, templates |"
-          ]
-        },
-        {
-          "file": "docs/research/architecture-options/5-modular-monolith.md",
-          "present": [
-            "| `registry` | features, access, workers, configuration, policies, runs, cloud | |",
-            "| `flows` | features, access, stacks, runs, templates |"
+            "| `registry` | features, access, workers, stacks, configuration, policies, runs, cloud, and `iac` |",
+            "| `events` | features, access, workers, stacks, runs, vcs, policies, registry | |",
+            "`intelligence` features, access,\nworkers, stacks, policies, runs and cloud",
+            "`flows` features, access, stacks,\nruns and templates"
           ]
         }
       ]
@@ -13273,18 +13260,17 @@
       "severity": "wrong",
       "finding": "`agent-isolation` denied only `$m/internal`, so `pkg/sdk` and `pkg/client` passed it although rule 7 says the agent imports only `pkg/flows/app/v1` from `pkg/`; its files named only the optional `cmd/infraweave-agent` while `cmd/infraweave/agent.go` went unchecked; the walkthrough added an `agent-isolation` entry for a new domain",
       "change": "The rule denies `$m/pkg`, allows `$m/pkg/flows/app/v1$` and covers `cmd/infraweave/agent.go`; the tree shows `pkg/flows/app/v1`; the walkthrough adds no agent entry",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/research/architecture-options/5-modular-monolith.md",
         "docs/implementation/repo-layout.md"
       ],
+      "by": "`internal/layout` holds rule 7, and judges `cmd/infraweave/agent.go` by it.",
       "evidence": [
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "- pkg: $m/pkg\n",
-            "- $m/pkg/flows/app/v1$",
-            "\"**/cmd/infraweave/agent.go\""
+            "`pkg/flows/app/v1` and its own tree"
           ],
           "absent": [
             "`constructors`, `shared-below-domains` and `agent-isolation`."
@@ -13293,7 +13279,7 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "GENERATED App and Host gRPC stubs; the one pkg/ package the agent imports"
+            "GENERATED App and Host gRPC stubs, the one pkg/ package the agent"
           ]
         }
       ]
@@ -13303,15 +13289,16 @@
       "severity": "missing",
       "finding": "the repository layout's depguard table had no row for rule 9, `public-packages`",
       "change": "The row is added",
-      "status": "folded",
+      "status": "superseded",
       "files": [
         "docs/implementation/repo-layout.md"
       ],
+      "by": "`internal/layout` holds rule 9, and the layout guide lists it under its import rules.",
       "evidence": [
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "| `public-packages` (rule 9) | `**/pkg/**` | deny | `$m/internal` |"
+            "| `pkg` | `pkg` |"
           ]
         }
       ]
@@ -13330,9 +13317,8 @@
         {
           "file": "docs/implementation/repo-layout.md",
           "present": [
-            "feedback (P6b, P12, P12b, P19b)",
-            "flows (P18d) and intelligence (P25)",
-            "from domain contributions (P17)"
+            "the VCS agent's side of the server (P19b)",
+            "intelligence (P18d)"
           ]
         },
         {
@@ -13359,7 +13345,7 @@
             "`internal/platform/crypt/signer` signs with a local key",
             "Each transition writes the stack's `state` and",
             "assumed on the worker by `internal/agent/cloudauth`",
-            "Serving in `internal/platform/httpkit/console`",
+            "Serving in `internal/gateway/console`",
             "a scan run reaches its pool through `runsapi`"
           ],
           "absent": [
@@ -13410,7 +13396,7 @@
         {
           "file": "docs/research/architecture-options/5-modular-monolith.md",
           "present": [
-            "A back edge is a call to a domain constructed later"
+            "a back edge, is an interface"
           ],
           "absent": [
             "A back edge is the reverse of an edge in the table"

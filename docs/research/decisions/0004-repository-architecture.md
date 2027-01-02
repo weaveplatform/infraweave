@@ -54,26 +54,26 @@ with its dependency rules as written there. In summary:
 
 | Tree | Holds | May import |
 |---|---|---|
-| `internal/<domain>/` | One business domain: a published `api/` package, an `assembly/` constructor package, a private `internal/` tree, and its own migration stream | `internal/platform`, `internal/kernel`, `internal/iac`, its own tree, other domains' `api/` packages, third-party libraries |
+| `internal/<domain>/` | One business domain: its constructor in the root package, a published `api/` package, its rules in `core/`, its `adapters/`, and its own migration stream | `internal/platform`, `internal/kernel`, `internal/iac` where the declared graph says so, its own tree, other domains' `api/` packages, third-party libraries |
 | `internal/<domain>/api/` | Interfaces, input and output types and events other domains use | `internal/kernel`, `internal/platform/outbox`, the standard library |
-| `internal/platform/` | Infrastructure with no business rules: SQL and the unit of work, the outbox, decision 0011's job queue and cron ticker, object storage, the audit write (`platform/audit`), envelope encryption and KMS signing (`platform/crypt`), the HTTP kit with problem details, the in-process operation dispatcher (`platform/httpkit/dispatch`) and the console's embedded build (`platform/httpkit/console`), the generated servers, the embedded OPA runtime, the sealed formats (`platform/seal`), the expression engine (`platform/expr`), build information | no domain, no `internal/agent`, no `internal/app` |
+| `internal/platform/` | Infrastructure with no business rules: SQL and the unit of work, the outbox, decision 0011's job queue and cron ticker, object storage, the audit write (`platform/audit`), envelope encryption and KMS signing (`platform/crypt`), the HTTP kit with problem details, the in-process operation dispatcher (`platform/httpkit/dispatch`), the generated servers, the embedded OPA runtime, the sealed formats (`platform/seal`), the expression engine (`platform/expr`), build information | no domain, no `internal/agent`, no `internal/app` |
+| `internal/gateway/` | HTTP surfaces that own no data and that no domain calls: the expression editor's endpoints (`gateway/expressions`) and the console's embedded build (`gateway/console`) | `internal/kernel`, `internal/platform` |
 | `internal/kernel/` | Value types shared by domain APIs: IDs, spaces, principals, the run state vocabulary | the same as `platform` |
 | `internal/iac/` | Pure IaC vendor knowledge used by both the server and the worker | the same as `platform` |
 | `internal/agent/` | Everything that runs on a customer host: the launcher, the runner, vendor command sets, container runtimes, log masking, the internal worker-protocol client, the VCS agent and the Flows agent | `internal/kernel`, `internal/iac`, seven named `platform` packages, among them `platform/observe` and `platform/httpkit/serve`, because every agent process mode logs, traces and answers its own probes ([0017](0017-observability-and-health.md)), `platform/seal`, because the runner seals workspaces ([0013](0013-secrets-at-rest.md)), and `platform/expr`, because it renders workflow command templates ([0024](0024-expression-language.md)); `pkg/flows/app/v1`; its own tree; never a domain, never SQL, the queue, object storage credentials or the keyring, which stays in `platform/crypt` |
 | `internal/app/` | The composition root and the process modes | everything |
+| `internal/ctl/` | The command tree of `infraweavectl` | `pkg/sdk`, `platform/buildinfo`, `platform/private` |
+| `internal/layout/` | The declared graph, and the tests that hold the repository to this layout | the standard library |
 | `internal/devtools/` | Libraries behind `tools/` (`specref`, `openapibundle`, `stubgen`) and the docs check (`docscheck`, run by `make docs-check`) | imported only by `tools/` and their own tests |
 | `pkg/client/` | Generated public clients, one per served OpenAPI document | nothing under `internal/` |
 | `pkg/sdk/` | The SDK of [0001](0001-rest-first-spacelift-surface.md): the hand-written layer over `pkg/client/<spec>` that every Go client uses | `pkg/client/`, the standard library and third-party libraries; nothing under `internal/` |
 | `pkg/flows/appsdk/` | The Go SDK for Flows apps ([0018](0018-flows-runtime.md)) | the generated `App` stubs; nothing under `internal/` |
-| `web/console/` | The console's TypeScript source ([0023](0023-console.md)); its build output is embedded by `internal/platform/httpkit/console`, which `serve` mounts | not Go; it reaches infraweave only through the REST API |
+| `web/console/` | The console's TypeScript source ([0023](0023-console.md)); its build output is embedded by `internal/gateway/console`, which `serve` mounts | not Go; it reaches infraweave only through the REST API |
 
 - **Boundaries.** A domain reaches another domain only through its `api/`
-  package. The Go compiler enforces the private part through the nested
-  `internal/` directory; golangci-lint's depguard enforces the rest, with
-  the rules listed in the option file's
-  [tests and enforcement](../architecture-options/5-modular-monolith.md#tests-and-enforcement)
-  section. depguard is enabled in `.golangci.yml` as part of this
-  decision.
+  package. The tests of `internal/layout` enforce it: they judge every import
+  by the rules the [repository layout](../../implementation/repo-layout.md#import-rules)
+  lists, and hold every domain to one shape.
 - **Consistency.** Domain boundaries follow consistency: the `runs` domain
   owns every table a run transition writes, including the stack's run lock
   and run state, and commits a transition in one transaction
@@ -82,10 +82,10 @@ with its dependency rules as written there. In summary:
   `stacksapi`, so stack lists filter, sort and count by state from
   `stacks`' own table.
 - **One declared graph.** Which domain may import which is written once, as
-  one depguard rule per domain in `.golangci.yml` that lists the other
+  one Go table in `internal/layout/graph.go` that lists, per domain, the other
   domains' `api/` packages it may import. Back edges (below) are bound in
   `internal/app`, not imported, so they add no edge, and the graph is
-  acyclic; a cycle in the declared rules fails the schema check. VCS reads
+  acyclic; a cycle in the table fails the schema check. VCS reads
   effective context IDs through configuration and credential-free private pool
   metadata through workers for typed GIT_PUSH inputs; both owners precede VCS,
   and their APIs retain attachment selection and account qualification.
@@ -156,8 +156,10 @@ with its dependency rules as written there. In summary:
   ([0019](0019-ai-provider-boundary.md)) and scan runs reach a worker pool
   through `runsapi`, so workers claim every job through one path
   ([0008](0008-run-execution-and-worker-protocol.md)).
-- **Inside a domain.** Large domains split `internal/core/` from
-  `internal/adapters/`, and core never imports adapters. Rules with no
+- **Inside a domain.** Every domain splits `core/` from `adapters/`, and core
+  never imports adapters. A domain's root constructs and binds; rules and the
+  transactions they decide in belong in `core/`, in an area named for what it
+  owns. Rules with no
   I/O, such as the run transition table, priority levels, policy combination
   and version numbering, sit in packages of their own and are tested as
   tables. Each VCS provider's webhook and API shapes stay in a package of
@@ -166,7 +168,7 @@ with its dependency rules as written there. In summary:
   `internal/platform/gen/<spec>`; `internal/app` composes the per-domain
   partial implementations by embedding, with `UnimplementedStrict` one
   level deeper. An embedded field takes its type's name, so each domain's
-  `assembly` package re-exports its partial under a name of its own
+  root package re-exports its partial under a name of its own
   (`StacksAPI`, `RunsAPI`). An operation two domains implement makes
   the method ambiguous, and the required assertion
   `var _ api.StrictServerInterface = apiServer{}` then fails to
@@ -192,16 +194,15 @@ with its dependency rules as written there. In summary:
   `internal/access`, with authorization. Decision
   [0024](0024-expression-language.md)'s expression engine is
   `internal/platform/expr`, with no business rule, which the server and the
-  runner both use. Its editor endpoints sit in an `expressions` domain,
-  `internal/expressions`, which collects each domain's surfaces through an
-  assembly `Surfaces()` method and so imports no domain.
+  runner both use. Its editor endpoints are `internal/gateway/expressions`,
+  which is handed each domain's `Surfaces()` and so imports no domain.
 - **Package names in other records.** Decisions 0005 to 0024 name packages
   by responsibility (`internal/store`, `internal/run` and so on). Their
   places in this layout are:
 
   | Named in a record | Place |
   |---|---|
-  | `internal/store`, `internal/store/migrations` | `internal/platform/sql`; each domain's migrations under its `pg/migrations` |
+  | `internal/store`, `internal/store/migrations` | `internal/platform/sql`; each domain's migrations under its `adapters/postgres/migrations` |
   | `internal/queue`, `internal/cron` | `internal/platform/queue`, `internal/platform/cron` |
   | `internal/objectstore` | `internal/platform/objectstore` |
   | `internal/secrets` | `internal/platform/crypt`; `internal/secrets/mask` is `internal/platform/mask` |
@@ -211,7 +212,7 @@ with its dependency rules as written there. In summary:
   | `internal/authn`, `internal/authz` | `internal/access` |
   | `internal/statebackend`, `internal/registry` | `internal/state`, `internal/registry` |
   | `internal/events`, `internal/audit` | `internal/events` for the sinks; the envelope, the kind registry and the outbox in `internal/platform/outbox`; the audit write in `internal/platform/audit`, called in the change's own transaction, and the audit trail's search and shipper in `internal/events` |
-  | `internal/expr` | `internal/platform/expr`; the editor endpoints in `internal/expressions` |
+  | `internal/expr` | `internal/platform/expr`; the editor endpoints in `internal/gateway/expressions` |
   | `internal/features` | `internal/features` |
   | `internal/flows`, `internal/flows/agent` | `internal/flows`, `internal/agent/flowsagent` |
   | `internal/ai`, `internal/intent` | `internal/intelligence` |
@@ -256,10 +257,10 @@ both binaries is decision 0020's.
 ## Rationale
 
 The [comparison matrix](../architecture-options/README.md#comparison-matrix)
-rates all five options on 24 criteria. Option 5 rates Good on 16 and Poor on
-none, and leads the roadmap table outright. Its depguard burden rates Fair,
-about 26 rules and 270 entries, because the nested `internal/` directories
-leave the compiler to enforce most of each boundary.
+rates all five options on 24 criteria. Option 5 rates Good on 17 and Poor on
+none, and leads the roadmap table outright. Its import rules rate Good,
+because one list holds for every domain and a new domain adds one row to the
+declared graph.
 
 - **Option 1, layered**, keeps runs acyclic only by adding a `workflow`
   tier with a hand-kept order, spreads each domain over six trees, and
@@ -346,8 +347,9 @@ change.
   production.
 - **Back edges** are bound after construction in `internal/app`: `stacks`
   reads run state (`stacksapi.StackStatus`, which `runs` implements), `runs` reads VCS sources,
-  cloud credentials and state versions at handover (`vcsapi.Sources`,
-  `cloudapi.Credentials`, `stateapi.Versions`), the worker protocol in
+  module owners and state versions through interfaces that `vcs`, `registry`
+  and `state` satisfy (`runsapi.RunSources`, `runsapi.ModuleOwners`,
+  `runsapi.StateOutputs`), the worker protocol in
   `workers` claims and reports through `workersapi.Scheduler` and
   `workersapi.Reports`, which `runs` implements, and `access` evaluates
   `LOGIN` policies through its own `accessapi.LoginEvaluator`, which policies
@@ -366,21 +368,15 @@ change.
 - **The binary on worker hosts carries server code** it never executes. If
   image size or a customer's review requires it, `cmd/infraweave-agent` links
   only `internal/agent`.
-- **Thin packages and the 90% floor.** `api/` and `assembly/` packages hold
+- **Thin packages and the 90% floor.** `api/` packages and domain roots hold
   little logic; keeping validation and constructors there gives each a
   test surface. Coverage exclusions are decision
   [0016](0016-testing-and-acceptance.md#coverage)'s.
-- **Every domain carries its rule entries.** `make lint` checks the whole
-  tree, not only new issues. `TestUnitDepguardFixtures` fails when a
-  directory under `internal/` that is a domain lacks its graph rule or its
-  entries in `constructors` and `shared-below-domains`, and in
-  `core-not-adapters` for a hexagon.
-- **depguard matches plain prefixes.** An allow entry without a trailing
-  `$` or `/` admits every package whose path starts with it, so
-  `$m/internal/stacks/api` would let `$m/internal/stacks/apiutil` through.
-  Allow entries end in `$` or `/`
-  ([repo layout](../../implementation/repo-layout.md#depguard-rules)), and
-  P1b's fixtures include a sibling import.
+- **The boundary is a test, not the compiler's.** With one `internal/`
+  directory in a path, a build passes with a forbidden import, and the unit
+  tests refuse it before merge. Each rule therefore has a case it allows and
+  a case it refuses, and a directory under `internal/` that is neither a shared
+  tree nor a domain of the declared graph fails.
 - **Undecided neighbours.** The queue implementation is decision 0011's; a
   workflow engine run as a separate cluster would move run orchestration
   out of the `runs` transaction and reopen this decision. Packaging and
@@ -389,9 +385,9 @@ change.
 
 ## Verification
 
-- `.golangci.yml` enables depguard with the rules of the
-  [tests and enforcement](../architecture-options/5-modular-monolith.md#tests-and-enforcement)
-  section; `make lint`, inside `make gate`, fails on a forbidden import.
+- `internal/layout`'s tests fail on a forbidden import, a directory outside the
+  shape of a domain, a rule or transaction in a domain's root, a transaction
+  in an adapter, and a package the layout guide does not name.
 - `make build` cross-compiles `cmd/infraweave` with CGO disabled, which the
   launcher process mode needs to mount the binary into runner images.
 - Acceptance features start `infraweave all` and an `infraweave launcher` against real
@@ -403,7 +399,7 @@ change.
   appear to that stream's domain. It fails when a foreign key in
   `pg_constraint`, or a view in `pg_depend`, goes from one domain's
   relation to another domain's, when the platform's relations reference a
-  domain's, when the declared graph in the per-domain depguard rules has a
+  domain's, when the declared graph has a
   cycle, or when a stream is registered before the platform's. It also
   applies each domain's stream alone on the platform stream, and fails when
   one does not apply.

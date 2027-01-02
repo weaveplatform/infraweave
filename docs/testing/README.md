@@ -315,7 +315,7 @@ runs the same command locally.
     packages alone, on Linux, with native when one of them has `TestAcc`
     tests; `none` otherwise;
   - `build` (cross-compile, govulncheck): a package's source;
-  - `lint`: a Go file, `test/depguard/`, `test/terraform/`,
+  - `lint`: a Go file, `test/bannedcalls/`, `test/terraform/`,
     `.github/golangci-lint-version` or `.golangci.yml`.
 
   In mode `all`, unit and native run together, every package on the
