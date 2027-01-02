@@ -145,6 +145,15 @@ type Measure struct {
 	Run kernel.ULID `json:"run"`
 }
 
+// ExportTraceKind is the job that writes the spans of a run that ended as
+// one Jaeger file, once its worker has uploaded those of its last state.
+var ExportTraceKind = queue.Kind{Name: "run.trace.export", Queue: queue.Default, Policy: queue.Ignore}
+
+// ExportTrace is an ExportTraceKind job's payload.
+type ExportTrace struct {
+	Run kernel.ULID `json:"run"`
+}
+
 // Actor is who moves or creates a run. Caller is the principal's caller
 // key, which a stack lock's holder is matched against, and Login the name
 // a transition records; the zero Actor is the server.
@@ -511,13 +520,21 @@ type Request struct {
 	DestroySkipped bool
 }
 
-// measure asks for run to be measured once it ends, if its tool records spans.
-func (l *Lifecycle) measure(ctx context.Context, run Run) error {
-	if !run.State.Terminal() || !run.ResolvedConfig.RecordsSpans() {
+// readTrace has the spans of run measured and written as a file once it
+// ends. A run no worker was handed has none, and only some tools record what
+// is measured.
+func (l *Lifecycle) readTrace(ctx context.Context, run Run) error {
+	if !run.State.Terminal() || run.ResolvedConfig == nil {
 		return nil
 	}
-	_, err := l.d.Jobs.EnqueueTx(ctx, MeasureKind, Measure{Run: run.ID}, queue.Account(run.Account.ULID), queue.UniqueKey(run.ID.String()))
-	return err //nolint:wrapcheck // the queue names the kind
+	options := []queue.Option{queue.Account(run.Account.ULID), queue.UniqueKey(run.ID.String())}
+	if run.ResolvedConfig.RecordsSpans() {
+		if _, err := l.d.Jobs.EnqueueTx(ctx, MeasureKind, Measure{Run: run.ID}, options...); err != nil {
+			return err //nolint:wrapcheck // the queue names the kind
+		}
+	}
+	_, err := l.d.Jobs.EnqueueTx(ctx, ExportTraceKind, ExportTrace{Run: run.ID}, options...)
+	return err //nolint:wrapcheck // as above
 }
 
 // Transition moves req's run in the transaction ctx carries, so its row,
@@ -613,7 +630,7 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 			return Run{}, err //nolint:wrapcheck // the queue names the kind
 		}
 	}
-	if err := l.measure(ctx, run); err != nil {
+	if err := l.readTrace(ctx, run); err != nil {
 		return Run{}, err
 	}
 	if run.Type == kernel.RunTypeDestroy && run.State.Terminal() {

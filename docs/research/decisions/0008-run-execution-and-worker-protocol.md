@@ -1269,6 +1269,14 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   are: `PROCESSING` before the run's first worker, `PARTIAL_DATA_AVAILABLE`
   until the run ends, then `AVAILABLE`, `UNAVAILABLE` when none are stored
   any more, or `NOT_ELIGIBLE` when no worker ever took the run.
+- **Trace file.** When a run a worker was handed ends, `run.trace.export`
+  writes its spans as one file in Jaeger's JSON and records it as the
+  `observability` artifact `trace.jaeger.json`, so it expires and is deleted
+  as they are. `Run.otelTraceForJaegerDownloadURL` answers the pre-signed
+  `GET` of it as `runLogsDownloadURL` answers a log. Only an answer of one
+  run read by its ID has it: a URL takes a database read and, on some object
+  stores, a call to the cloud to sign, which a page of runs would repeat for
+  each.
 - **Deleting logs.** `runLogsDelete`, decided as `SPACE_ADMIN` on the
   account's root space, deletes a finished run's chunks, compacted logs,
   CPU profiles and traces with their records, and what was measured from

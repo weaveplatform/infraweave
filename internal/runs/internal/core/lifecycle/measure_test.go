@@ -38,7 +38,8 @@ func usingTool(name, version string) *runtimeconfig.Record {
 }
 
 // TestUnitEndedRunsAreMeasured takes every edge of the machine and checks
-// that a run is measured once it ends, and only when its tool records spans.
+// that a run is measured once it ends, and only when its tool records spans,
+// and that its trace is exported if a worker was ever handed it.
 func TestUnitEndedRunsAreMeasured(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -61,8 +62,13 @@ func TestUnitEndedRunsAreMeasured(t *testing.T) {
 			if got, want := slices.Contains(jobs.kinds, lifecycle.MeasureKind.Name), c.records && e.To.Terminal(); got != want {
 				t.Errorf("%s, %s: measured %v, want %v", name, e.ID, got, want)
 			}
-			if c.records && e.To.Terminal() && moveWith(t, c.config, e, &keptJobs{fail: lifecycle.MeasureKind.Name}) == nil {
-				t.Errorf("%s: a job that can't be queued let the run move", e.ID)
+			if got, want := slices.Contains(jobs.kinds, lifecycle.ExportTraceKind.Name), c.config != nil && e.To.Terminal(); got != want {
+				t.Errorf("%s, %s: exported %v, want %v", name, e.ID, got, want)
+			}
+			for _, kind := range jobs.kinds {
+				if moveWith(t, c.config, e, &keptJobs{fail: kind}) == nil {
+					t.Errorf("%s: a %s that can't be queued let the run move", e.ID, kind)
+				}
 			}
 		}
 	}

@@ -128,7 +128,8 @@ fails a request, a job or a run.
   and uploads each state's before it reports the state, whatever the
   server's exporter and sampling
   ([0008](0008-run-execution-and-worker-protocol.md#logs-and-artifacts)).
-  `runTraceSpans` reads them. With `launcher.telemetry.otlp.endpoint` set,
+  `runTraceSpans` reads them, and `Run.otelTraceForJaegerDownloadURL` links a
+  file of them that Jaeger opens. With `launcher.telemetry.otlp.endpoint` set,
   the runner also exports the spans of a sampled trace to that collector;
   an export that fails is logged and changes nothing about the run.
 

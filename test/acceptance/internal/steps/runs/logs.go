@@ -339,13 +339,18 @@ func (l *logSteps) download(ctx context.Context) (string, error) {
 	if json.Unmarshal(last.Body, &d) != nil || d.URL == "" {
 		return "", fmt.Errorf("%w: no url in %d %s", harness.ErrStep, last.Status, last.Body)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL, nil)
+	return l.fetch(ctx, d.URL)
+}
+
+// fetch reads what the signed link serves.
+func (l *logSteps) fetch(ctx context.Context, link string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
 	resp, err := l.w.SignedClient().Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%w: download the log: %w", harness.ErrStep, err)
+		return "", fmt.Errorf("%w: download: %w", harness.ErrStep, err)
 	}
 	defer resp.Body.Close()
 	got, err := io.ReadAll(resp.Body)

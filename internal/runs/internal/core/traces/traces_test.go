@@ -22,8 +22,11 @@ import (
 
 var errInjected = errors.New("injected")
 
-// stored is one run's traces and the objects that hold them.
+// stored is one run's traces and the objects that hold them. What a test
+// doesn't fake is left to the nil interfaces.
 type stored struct {
+	traces.Store
+	traces.Objects
 	run           lifecycle.Run
 	traces        []read.Trace
 	objects       map[string][]byte

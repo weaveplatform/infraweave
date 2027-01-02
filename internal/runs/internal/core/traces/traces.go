@@ -14,13 +14,17 @@ import (
 	"time"
 
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/report"
 )
 
 // The types of the tool's spans; the runner names its own.
@@ -50,24 +54,43 @@ var ErrToken = errors.New("runs: malformed spans token")
 // several times its object's size in memory.
 const readers = 2
 
-// Store reads runs and the traces recorded for them.
+// Store reads runs and the traces recorded for them. Each method joins the
+// transaction its context carries.
 type Store interface {
 	// Get reads acct's run id; read.ErrNotFound when acct lacks it.
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (lifecycle.Run, error)
 	// Traces reads the spans recorded for each of acct's runs, by state
 	// version; a run with none is absent.
 	Traces(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]read.Trace, error)
+	// Lock reads acct's run id and locks its row FOR UPDATE;
+	// lifecycle.ErrNotFound when acct lacks it.
+	Lock(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (lifecycle.Run, error)
+	// Record records a, an object of run, which goes with the run's logs.
+	Record(ctx context.Context, run lifecycle.Run, a report.Artifact) error
 }
 
-// Objects opens stored objects; blobs.Objects is one.
+// Objects reads, signs and writes stored objects; blobs.Objects is one.
 type Objects interface {
 	Open(ctx context.Context, store objectstore.Name, key string) (io.ReadCloser, error)
+	SignGet(ctx context.Context, store objectstore.Name, key string) (objectstore.Signed, error)
+	Put(ctx context.Context, store objectstore.Name, key string, r io.Reader, size int64) (objectstore.Object, error)
+	Live(ctx context.Context, store objectstore.Name, key string) (bool, error)
+	Commit(ctx context.Context, store objectstore.Name, key string) error
+	Delete(ctx context.Context, store objectstore.Name, key string) error
 }
 
-// Deps are what the spans are read through.
+// Jobs completes an export in the transaction ctx carries; a queue.Queue is
+// one.
+type Jobs interface {
+	CompleteTx(ctx context.Context, j queue.Job) error
+}
+
+// Deps are what the spans are read and exported through.
 type Deps struct {
+	DB      tx.Beginner
 	Store   Store
 	Objects Objects
+	Jobs    Jobs
 }
 
 // Service reads runs' spans.
@@ -115,9 +138,10 @@ type ids struct{ trace, span string }
 
 // held is a span as its object holds it.
 type held struct {
-	span  *tracepb.Span
-	scope string
-	state kernel.RunState
+	span     *tracepb.Span
+	resource *resourcepb.Resource
+	scope    string
+	state    kernel.RunState
 }
 
 // Spans answers the page of run raw's spans that f asks for.
@@ -253,7 +277,7 @@ func (s *Service) read(ctx context.Context, o read.Trace, found map[ids]held) er
 				k := ids{string(sp.GetTraceId()), string(sp.GetSpanId())}
 				h, seen := found[k]
 				if !seen {
-					h = held{scope: sc.GetScope().GetName(), state: o.State}
+					h = held{resource: rs.GetResource(), scope: sc.GetScope().GetName(), state: o.State}
 				}
 				if !seen || sp.GetEndTimeUnixNano() > h.span.GetEndTimeUnixNano() {
 					h.span = sp

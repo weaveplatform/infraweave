@@ -19,6 +19,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 // traceSteps record a run's spans as its worker does and read them back.
@@ -32,6 +33,7 @@ func (s *traceSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" reads the spans of the run "(\w+)"(?: that match '([^']*)')? through ([AB])$`, s.read)
 	sc.Step(`^the answer's spans are "([^"]*)"(?:, (\d+) in all)?$`, s.are)
 	sc.Step(`^the answer's spans hold "([^"]+)" of the type ([A-Z_]+) in the state ([A-Z_]+)$`, s.hold)
+	sc.Step(`^token "(\w+)" eventually downloads the Jaeger file of the run "(\w+)" through ([AB]), which holds (\d+) spans, "([^"]+)" below "([^"]+)" among them$`, s.jaeger)
 	sc.Step(`^every span of the answer is in the trace "([^"]+)"$`, s.within)
 }
 
@@ -157,6 +159,68 @@ func (s *traceSteps) hold(name, kind, state string) error {
 		return sp.Name == name && sp.Type == kind && sp.State == state
 	}) {
 		return fmt.Errorf("%w: no span %q of %s in %s: %s", harness.ErrStep, name, kind, state, s.w.Last().Body)
+	}
+	return nil
+}
+
+// jaegerFile is what the scenarios read of a trace in Jaeger's JSON.
+type jaegerFile struct {
+	Data []struct {
+		Spans []struct {
+			OperationName string `json:"operationName"`
+			SpanID        string `json:"spanID"` //nolint:tagliatelle // Jaeger's spelling
+			References    []struct {
+				RefType string `json:"refType"`
+				SpanID  string `json:"spanID"` //nolint:tagliatelle // as above
+			} `json:"references"`
+		} `json:"spans"`
+	} `json:"data"`
+}
+
+// jaeger waits for the run's trace to be written as a file, downloads it with
+// no credential and checks how many spans it holds and where one of them is.
+func (s *traceSteps) jaeger(ctx context.Context, token, run, replica string, count int, child, parent string) error {
+	var link string
+	err := deps.Eventually(ctx, "the trace of run "+run+" to download", func(ctx context.Context) (bool, error) {
+		r, err := s.w.Do(ctx, replica, token, http.MethodGet, "/api/v1/runs/"+s.w.Resolve("{"+run+"}"), nil)
+		if err != nil {
+			return false, err //nolint:wrapcheck // names the request
+		}
+		var got struct {
+			File struct {
+				URL     string `json:"url"`
+				Ongoing bool   `json:"ongoing"`
+			} `json:"otelTraceForJaegerDownloadURL"` //nolint:tagliatelle // the API's spelling
+		}
+		if err := json.Unmarshal(r.Body, &got); err != nil || got.File.URL == "" && !got.File.Ongoing {
+			return false, fmt.Errorf("%w: the run has no trace to come: %d %s", harness.ErrStep, r.Status, r.Body)
+		}
+		link = got.File.URL
+		return link != "", nil
+	})
+	if err != nil {
+		return err //nolint:wrapcheck // names what it waited for
+	}
+	body, err := s.logs.fetch(ctx, link)
+	if err != nil {
+		return err
+	}
+	var file jaegerFile
+	if err := json.Unmarshal([]byte(body), &file); err != nil {
+		return fmt.Errorf("%w: the file: %w: %s", harness.ErrStep, err, body)
+	}
+	if len(file.Data) != 1 || len(file.Data[0].Spans) != count {
+		return fmt.Errorf("%w: the file is not one trace of %d spans: %s", harness.ErrStep, count, body)
+	}
+	ids, below := map[string]string{}, ""
+	for _, sp := range file.Data[0].Spans {
+		ids[sp.OperationName] = sp.SpanID
+		if sp.OperationName == child && len(sp.References) == 1 && sp.References[0].RefType == "CHILD_OF" {
+			below = sp.References[0].SpanID
+		}
+	}
+	if below == "" || below != ids[parent] {
+		return fmt.Errorf("%w: %q is not below %q: %s", harness.ErrStep, child, parent, body)
 	}
 	return nil
 }

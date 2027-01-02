@@ -11267,9 +11267,15 @@ type Run struct {
 	NeedsApproval bool `json:"needsApproval"`
 
 	// Next A reference to a Run; fetch it with GET /runs/{runId}.
-	Next                          *RunRef                 `json:"next,omitempty"`
-	ObservabilityStatus           *RunObservabilityStatus `json:"observabilityStatus,omitempty"`
-	OtelTraceForJaegerDownloadURL *LogsDownloadURL        `json:"otelTraceForJaegerDownloadURL,omitempty"`
+	Next                *RunRef                 `json:"next,omitempty"`
+	ObservabilityStatus *RunObservabilityStatus `json:"observabilityStatus,omitempty"`
+
+	// OtelTraceForJaegerDownloadURL Where the run's whole OpenTelemetry trace downloads from, as a JSON file that
+	// Jaeger opens. It is ongoing until the run has ended and the file is written,
+	// and expired when no spans were recorded or they are past their retention.
+	// Left out of a run that ended without reaching a worker, and wherever runs are
+	// listed or changed: read the one run for it.
+	OtelTraceForJaegerDownloadURL *LogsDownloadURL `json:"otelTraceForJaegerDownloadURL,omitempty"`
 
 	// PlanPoliciesOutcomes List of outcomes for policies evaluated against this runs plan.
 	PlanPoliciesOutcomes []PlanPoliciesOutcome `json:"planPoliciesOutcomes"`
