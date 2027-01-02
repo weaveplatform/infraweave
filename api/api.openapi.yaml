@@ -46024,7 +46024,14 @@ components:
         observabilityStatus:
           $ref: '#/components/schemas/RunObservabilityStatus'
         otelTraceForJaegerDownloadURL:
-          $ref: '#/components/schemas/LogsDownloadURL'
+          allOf:
+            - $ref: '#/components/schemas/LogsDownloadURL'
+          description: |-
+            Where the run's whole OpenTelemetry trace downloads from, as a JSON file that
+            Jaeger opens. It is ongoing until the run has ended and the file is written,
+            and expired when no spans were recorded or they are past their retention.
+            Left out of a run that ended without reaching a worker, and wherever runs are
+            listed or changed: read the one run for it.
         planPoliciesOutcomes:
           description: List of outcomes for policies evaluated against this runs plan.
           items:

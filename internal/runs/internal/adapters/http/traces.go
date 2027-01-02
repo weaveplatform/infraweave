@@ -8,6 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/traces"
 )
 
@@ -15,6 +16,18 @@ import (
 func (s Server) WithTraces(t *traces.Service) Server {
 	s.traces = t
 	return s
+}
+
+// traced is v as the API answers one run, with where its trace downloads from.
+func (s Server) traced(ctx context.Context, v read.View) (api.Run, error) {
+	out := runOf(v)
+	d, err := s.traces.JaegerFile(ctx, v.Run, v.Traces)
+	if err != nil || d == nil {
+		return out, err //nolint:wrapcheck // traces names the object
+	}
+	body := downloadOf(*d)
+	out.OtelTraceForJaegerDownloadURL = &body
+	return out, nil
 }
 
 // RunTraceSpans answers a page of the spans of one run of the caller's

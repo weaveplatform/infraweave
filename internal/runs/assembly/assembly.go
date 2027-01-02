@@ -288,7 +288,7 @@ func New(d Deps) *Domain {
 			SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
 		},
 	})
-	spans := traces.New(traces.Deps{Store: store, Objects: d.Objects})
+	spans := traces.New(traces.Deps{DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs})
 	return &Domain{
 		jobs: d.Jobs,
 		policyTrigger: policytrigger.New(policytrigger.Deps{
@@ -459,8 +459,9 @@ func (d *Domain) Surfaces() []expr.Surface {
 }
 
 // Jobs are the domain's handlers: durable approval scans and reevaluations,
-// stack scheduling, log compaction and the measuring of ended runs. Compaction may stream as long as the
-// longest handler may run. Registration order carries no scheduling priority.
+// stack scheduling, log compaction, and the measuring of ended runs and
+// export of their traces. Compaction and the export may stream as long as
+// the longest handler may run. Registration order carries no scheduling priority.
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
 		{Kind: lifecycle.PolicyTriggerKind, Handler: d.policyTrigger.Handle, Options: queue.HandlerOptions{Timeout: 2 * time.Minute}},
@@ -472,6 +473,7 @@ func (d *Domain) Jobs() []queue.Registration {
 			Options: queue.HandlerOptions{Timeout: queue.MaxTimeout},
 		},
 		{Kind: lifecycle.MeasureKind, Handler: d.diagnostics.Handle, Options: queue.HandlerOptions{Timeout: 2 * time.Minute}},
+		{Kind: lifecycle.ExportTraceKind, Handler: d.traces.Export, Options: queue.HandlerOptions{Timeout: queue.MaxTimeout}},
 	}
 }
 

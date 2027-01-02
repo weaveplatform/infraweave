@@ -1,13 +1,6 @@
 {
   "accepted": [
     {
-      "reason": "P18b",
-      "note": "The spans of a run are read by runTraceSpans and aren't exported as a Jaeger file.",
-      "unsetFields": [
-        "Run.otelTraceForJaegerDownloadURL"
-      ]
-    },
-    {
       "reason": "P18c",
       "operations": [
         "flowsInstances",

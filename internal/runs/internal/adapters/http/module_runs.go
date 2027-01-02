@@ -34,7 +34,11 @@ func (s Server) ModuleRun(ctx context.Context, req api.ModuleRunRequestObject) (
 	if err != nil {
 		return nil, moduleRunError(err, req.ModuleId, req.Params.Id)
 	}
-	return api.ModuleRun200JSONResponse{Body: runOf(views[0])}, nil
+	body, err := s.traced(ctx, views[0])
+	if err != nil {
+		return nil, moduleRunError(err, req.ModuleId, req.Params.Id)
+	}
+	return api.ModuleRun200JSONResponse{Body: body}, nil
 }
 
 // WithModuleRange returns s listing a module's runs in a range through r.

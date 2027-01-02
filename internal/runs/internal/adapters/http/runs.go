@@ -33,7 +33,11 @@ func (s Server) Run(ctx context.Context, req api.RunRequestObject) (api.RunRespo
 		return nil, runError(err, "", req.RunId)
 	}
 	markInitialization(ctx, v)
-	return api.Run200JSONResponse{Body: runOf(v)}, nil
+	body, err := s.traced(ctx, v)
+	if err != nil {
+		return nil, runError(err, "", req.RunId)
+	}
+	return api.Run200JSONResponse{Body: body}, nil
 }
 
 // StackRun answers one of the stack's runs or tasks.
@@ -47,7 +51,11 @@ func (s Server) StackRun(ctx context.Context, req api.StackRunRequestObject) (ap
 		return nil, runError(err, req.StackId, req.Params.Id)
 	}
 	markInitialization(ctx, v)
-	return api.StackRun200JSONResponse{Body: runOf(v)}, nil
+	body, err := s.traced(ctx, v)
+	if err != nil {
+		return nil, runError(err, req.StackId, req.Params.Id)
+	}
+	return api.StackRun200JSONResponse{Body: body}, nil
 }
 
 func markInitialization(ctx context.Context, v read.View) {

@@ -43,6 +43,7 @@ var allJobKinds = []string{
 	"run.measure",
 	"run.schedule",
 	"run.timers",
+	"run.trace.export",
 	"schedules.drift",
 	"schedules.fire",
 	"secrets.reseal",
