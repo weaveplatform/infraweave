@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 // BuildNotificationInput uses the same field models and validation as the
 // published contract; facts of no event, or of more than one, are
 // policyapi.ErrInput.
-func (*Service) BuildNotificationInput(ctx context.Context, facts policyapi.NotificationFacts) (json.RawMessage, error) {
+func (Builder) BuildNotificationInput(ctx context.Context, facts policyapi.NotificationFacts) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build notification input: %w", err)
 	}

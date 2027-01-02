@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -64,7 +64,7 @@ func TestUnitRunInputBuilderPreservesTypedFactsAndPlanProjection(t *testing.T) {
 		Vendor:   "terraform",
 		Document: json.RawMessage(`{"format_version":"1.2","terraform_version":"1.17.2","resource_changes":[],"variables":{"not_projected":{"value":"artifact-only"}}}`),
 	}
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestUnitRunInputBuilderRejectsInvalidOrUnavailableFacts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			facts := inputFacts()
 			change(&facts)
-			_, err := (&Service{}).BuildRunInput(t.Context(), facts)
+			_, err := (Builder{}).BuildRunInput(t.Context(), facts)
 			if !errors.Is(err, policyapi.ErrInput) || strings.Contains(err.Error(), "private-value") {
 				t.Fatalf("invalid facts did not fail safely: %v", err)
 			}
@@ -159,7 +159,7 @@ func TestUnitRunInputBuilderApprovalAndVendorVariants(t *testing.T) {
 				document = `{"units":[{"path":"selected","plan":` + document + `}]}`
 			}
 			facts.Plan = &policyapi.SanitizedPlan{Vendor: vendor, Document: json.RawMessage(document)}
-			if _, err := (&Service{}).BuildRunInput(t.Context(), facts); err != nil {
+			if _, err := (Builder{}).BuildRunInput(t.Context(), facts); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -178,23 +178,23 @@ func TestUnitRunInputBuilderApprovalAndVendorVariants(t *testing.T) {
 			},
 		},
 	)
-	plan, err := (&Service{}).BuildRunInput(t.Context(), planFacts)
+	plan, err := (Builder{}).BuildRunInput(t.Context(), planFacts)
 	if err != nil || !strings.Contains(string(plan), `"module":"module.a"`) || !strings.Contains(string(plan), `"name":"main"`) {
 		t.Fatalf("available address metadata was omitted: %s %v", plan, err)
 	}
 	facts := inputFacts()
 	facts.Type = policyapi.Approval
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil || strings.Contains(string(raw), `"reviews"`) || strings.Contains(string(raw), `"previous_run"`) {
 		t.Fatalf("approval invented unavailable review or previous facts: %s %v", raw, err)
 	}
 	facts.PreviousRun = policyapi.Fact[policyapi.RunFacts]{Known: true}
-	if _, err := (&Service{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+	if _, err := (Builder{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
 		t.Fatalf("approval silently discarded unsupported facts: %v", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := (&Service{}).BuildRunInput(ctx, inputFacts()); !errors.Is(err, context.Canceled) {
+	if _, err := (Builder{}).BuildRunInput(ctx, inputFacts()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
 }
@@ -211,7 +211,7 @@ func TestUnitRunInputBelongsToAStackOrAModule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := inputFacts()
 			change(&f)
-			if _, err := (&Service{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
+			if _, err := (Builder{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
 				t.Errorf("BuildRunInput = %v, want policyapi.ErrInput", err)
 			}
 		})
@@ -228,7 +228,7 @@ func TestUnitRunInputCustomDocuments(t *testing.T) {
 		Document: json.RawMessage(`{"format_version":"1.2","terraform_version":"1.17.2","resource_changes":[]}`),
 		Custom:   json.RawMessage(`{"scan":{"id":12345678901234567890,"score":1.0},"empty":{},"nothing":null}`),
 	}
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestUnitRunInputCustomDocuments(t *testing.T) {
 	}
 	for _, custom := range []string{`{"scan":[1]}`, `[]`, `{`} {
 		facts.Plan.Custom = json.RawMessage(custom)
-		if _, err := (&Service{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+		if _, err := (Builder{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
 			t.Errorf("custom inputs %s: %v", custom, err)
 		}
 	}

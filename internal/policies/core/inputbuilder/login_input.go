@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -11,37 +11,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/policies/core/inputs"
 )
 
-var _ accessapi.LoginEvaluator = (*Service)(nil)
-
-// EvaluateLogin retains the policy owner's selection, ordering, limits and
-// evidence transaction. Access owns admission and account-qualified grants.
-func (s *Service) EvaluateLogin(ctx context.Context, request accessapi.LoginRequest) (accessapi.LoginEvaluation, error) {
-	evaluation, err := s.Evaluate(ctx, policyapi.EvaluationRequest{
-		Account: request.Account, Type: policyapi.Login,
-		Target: policyapi.Target{Kind: policyapi.SpaceTarget, ID: request.Account.ULID},
-		BuildInput: func(ctx context.Context) (json.RawMessage, error) {
-			return buildLoginInput(ctx, request)
-		},
-	})
-	if err != nil {
-		return accessapi.LoginEvaluation{}, err //nolint:wrapcheck // the evaluator names the operation
-	}
-	out := accessapi.LoginEvaluation{HasPolicies: evaluation.HasPolicies}
-	if decision := evaluation.Login; decision != nil {
-		out.Allow, out.Admin, out.Message = decision.Allow, decision.Admin, decision.Message
-		out.Teams = slices.Clone(decision.Teams)
-		out.Roles = make(map[string][]string, len(decision.Roles))
-		for space, roles := range decision.Roles {
-			out.Roles[space] = slices.Clone(roles)
-		}
-		out.SpaceAdmin = slices.Clone(decision.SpaceAdmin)
-		out.SpaceWrite = slices.Clone(decision.SpaceWrite)
-		out.SpaceRead = slices.Clone(decision.SpaceRead)
-	}
-	return out, nil
-}
-
-func buildLoginInput(ctx context.Context, request accessapi.LoginRequest) (json.RawMessage, error) {
+// BuildLoginInput builds what a login policy decides on: a sign-in's session,
+// or a request made in a chat.
+func (Builder) BuildLoginInput(ctx context.Context, request accessapi.LoginRequest) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build login input: %w", err)
 	}

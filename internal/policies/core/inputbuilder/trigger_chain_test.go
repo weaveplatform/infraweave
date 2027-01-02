@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -44,7 +44,7 @@ func TestUnitRunInputCarriesTheTriggerChain(t *testing.T) {
 	want := [][2]string{{parent.String(), "app"}, {grand.String(), "network"}}
 	read := func(t *testing.T, facts policyapi.RunInputFacts) inputs.Field[*inputs.RunTrigger] {
 		t.Helper()
-		raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+		raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestUnitRunInputCarriesTheTriggerChain(t *testing.T) {
 	} {
 		f := inputFacts()
 		f.Run.Trigger = trigger
-		if _, err := (&Service{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
+		if _, err := (Builder{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

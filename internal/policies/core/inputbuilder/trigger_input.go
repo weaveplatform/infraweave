@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"

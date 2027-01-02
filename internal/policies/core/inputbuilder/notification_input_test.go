@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -62,7 +62,7 @@ func TestUnitNotificationInputConformsToContract(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			facts := policyapi.NotificationFacts{AccountName: "account-a", Webhooks: []policyapi.WebhookFacts{{ID: "pager", Labels: nil}}}
 			set(&facts)
-			raw, err := (*Service)(nil).BuildNotificationInput(t.Context(), facts)
+			raw, err := (Builder{}).BuildNotificationInput(t.Context(), facts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +84,7 @@ func TestUnitNotificationInputConformsToContract(t *testing.T) {
 // TestUnitRunUpdatedInputMatchesTheObservedShape holds the document to the
 // members Spacelift's own has, wherever infraweave knows the fact.
 func TestUnitRunUpdatedInputMatchesTheObservedShape(t *testing.T) {
-	raw, err := (*Service)(nil).BuildNotificationInput(t.Context(), policyapi.NotificationFacts{AccountName: "a", Run: runUpdatedFacts()})
+	raw, err := (Builder{}).BuildNotificationInput(t.Context(), policyapi.NotificationFacts{AccountName: "a", Run: runUpdatedFacts()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestUnitRunUpdatedInputMatchesTheObservedShape(t *testing.T) {
 func TestUnitNotificationInputRefusesWhatIsNotOneEvent(t *testing.T) {
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := (*Service)(nil).BuildNotificationInput(ended, policyapi.NotificationFacts{}); !errors.Is(err, context.Canceled) {
+	if _, err := (Builder{}).BuildNotificationInput(ended, policyapi.NotificationFacts{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("ended context: %v", err)
 	}
 	noOwner := runUpdatedFacts()
@@ -145,7 +145,7 @@ func TestUnitNotificationInputRefusesWhatIsNotOneEvent(t *testing.T) {
 		"an unknown member":  {AccountName: "a", WorkerUsage: json.RawMessage(`{"surprise":1}`)},
 		"an incomplete body": {AccountName: "a", ModuleVersion: json.RawMessage(`{}`)},
 	} {
-		if raw, err := (*Service)(nil).BuildNotificationInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+		if raw, err := (Builder{}).BuildNotificationInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
 			t.Errorf("%s: %s, %v", name, raw, err)
 		}
 	}

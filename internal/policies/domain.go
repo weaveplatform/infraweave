@@ -21,6 +21,7 @@ import (
 	policieshttp "github.com/weaveplatform/infraweave/internal/policies/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/policies/core/inputbuilder"
 	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -148,21 +149,25 @@ func (d *Domain) Evaluator() policyapi.Evaluator { return d.svc }
 func (d *Domain) LoginEvaluator() accessapi.LoginEvaluator { return d.svc }
 
 // RunInputBuilder supplies the typed projection for run workflow callers.
-func (d *Domain) RunInputBuilder() policyapi.RunInputBuilder { return d.svc }
+func (d *Domain) RunInputBuilder() policyapi.RunInputBuilder { return inputbuilder.Builder{} }
 
 // TaskInputBuilder supplies the typed pre-creation command/session projection.
-func (d *Domain) TaskInputBuilder() policyapi.TaskInputBuilder { return d.svc }
+func (d *Domain) TaskInputBuilder() policyapi.TaskInputBuilder { return inputbuilder.Builder{} }
 
 // NotificationInputBuilder supplies the typed projection of an event for
 // notification policies.
-func (d *Domain) NotificationInputBuilder() policyapi.NotificationInputBuilder { return d.svc }
+func (d *Domain) NotificationInputBuilder() policyapi.NotificationInputBuilder {
+	return inputbuilder.Builder{}
+}
 
 // PushInputBuilder supplies the typed projection for stored provider events.
-func (d *Domain) PushInputBuilder() policyapi.PushInputBuilder { return d.svc }
+func (d *Domain) PushInputBuilder() policyapi.PushInputBuilder { return inputbuilder.Builder{} }
 
 // ModuleTriggerInputBuilder projects a module's release for its trigger
 // policies.
-func (d *Domain) ModuleTriggerInputBuilder() policyapi.ModuleTriggerInputBuilder { return d.svc }
+func (d *Domain) ModuleTriggerInputBuilder() policyapi.ModuleTriggerInputBuilder {
+	return inputbuilder.Builder{}
+}
 
 // InternalErrors records a failure a caller finds in a decision.
 func (d *Domain) InternalErrors() policyapi.InternalErrors { return d.svc }

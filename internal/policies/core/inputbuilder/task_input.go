@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -9,10 +9,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/policies/core/inputs"
 )
 
-var _ policyapi.TaskInputBuilder = (*Service)(nil)
+var _ policyapi.TaskInputBuilder = Builder{}
 
 // BuildTaskInput uses the published TASK models without creating run facts.
-func (*Service) BuildTaskInput(ctx context.Context, facts policyapi.TaskInputFacts) (json.RawMessage, error) {
+func (Builder) BuildTaskInput(ctx context.Context, facts policyapi.TaskInputFacts) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build task policy input: %w", err)
 	}

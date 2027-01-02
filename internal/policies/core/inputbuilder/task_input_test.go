@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func taskInputFacts() policyapi.TaskInputFacts {
 
 func TestUnitTaskInputPreservesPreCreationFacts(t *testing.T) {
 	facts := taskInputFacts()
-	raw, err := (&Service{}).BuildTaskInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildTaskInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,14 +64,14 @@ func TestUnitTaskInputRefusesMissingAndInconsistentFacts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			facts := taskInputFacts()
 			alter(&facts)
-			if _, err := (&Service{}).BuildTaskInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+			if _, err := (Builder{}).BuildTaskInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
 				t.Fatalf("invalid task facts were not refused: %v", err)
 			}
 		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := (&Service{}).BuildTaskInput(ctx, taskInputFacts()); !errors.Is(err, context.Canceled) {
+	if _, err := (Builder{}).BuildTaskInput(ctx, taskInputFacts()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation became an invented policy input: %v", err)
 	}
 }

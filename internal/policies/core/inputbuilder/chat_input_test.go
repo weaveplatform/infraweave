@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -30,7 +30,7 @@ func TestUnitAPolicyDecidesOnTheChatRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for system, member := range map[accessapi.ChatSystem]string{accessapi.Slack: "slack", accessapi.MicrosoftTeams: "teams"} {
-		input, err := buildLoginInput(t.Context(), chatRequest(system))
+		input, err := (Builder{}).BuildLoginInput(t.Context(), chatRequest(system))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestUnitAnIncompleteChatRequestIsNoInput(t *testing.T) {
 	} {
 		r := chatRequest(accessapi.Slack)
 		change(&r)
-		if raw, err := buildLoginInput(t.Context(), r); !errors.Is(err, policyapi.ErrInput) {
+		if raw, err := (Builder{}).BuildLoginInput(t.Context(), r); !errors.Is(err, policyapi.ErrInput) {
 			t.Errorf("%s: %s, %v", name, raw, err)
 		}
 	}

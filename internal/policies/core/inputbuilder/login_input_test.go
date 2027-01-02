@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -55,7 +55,7 @@ func TestUnitLoginInputDrivesBothRealDialectsWithOriginalIdentityFacts(t *testin
 			facts := loginRequest()
 			for _, member := range []bool{true, false, true} {
 				facts.Session.Member = &member
-				input, err := buildLoginInput(t.Context(), facts)
+				input, err := (Builder{}).BuildLoginInput(t.Context(), facts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -81,7 +81,7 @@ func TestUnitLoginInputPreservesNullEmptyAndUnavailableFacts(t *testing.T) {
 		facts := loginRequest()
 		facts.Session.Teams = teams
 		facts.Session.IDPSubject = nil
-		raw, err := buildLoginInput(t.Context(), facts)
+		raw, err := (Builder{}).BuildLoginInput(t.Context(), facts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,14 +114,14 @@ func TestUnitLoginInputPreservesNullEmptyAndUnavailableFacts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			facts := loginRequest()
 			mutate(&facts)
-			if raw, err := buildLoginInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
+			if raw, err := (Builder{}).BuildLoginInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
 				t.Fatalf("unavailable/invalid facts became usable input: %s, %v", raw, err)
 			}
 		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := buildLoginInput(ctx, loginRequest()); !errors.Is(err, context.Canceled) {
+	if _, err := (Builder{}).BuildLoginInput(ctx, loginRequest()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled login input did not stop: %v", err)
 	}
 }
@@ -135,7 +135,7 @@ func TestUnitLoginInputSeparatesLinkedIdentityFromAuthenticatingSubject(t *testi
 			Provider: provider, Subject: "different-linked-identity-subject",
 		}},
 	}
-	raw, err := buildLoginInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildLoginInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestUnitLoginInputSeparatesLinkedIdentityFromAuthenticatingSubject(t *testi
 		t.Fatalf("linked identity substituted authentication facts: %s", raw)
 	}
 	facts.Session.Machine = true
-	raw, err = buildLoginInput(t.Context(), facts)
+	raw, err = (Builder{}).BuildLoginInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}

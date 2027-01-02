@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -33,7 +33,7 @@ func pushInputFacts() policyapi.PushInputFacts {
 
 func TestUnitPushInputBuilderPreservesDeclaredFacts(t *testing.T) {
 	facts := pushInputFacts()
-	raw, err := (&Service{}).BuildPushInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildPushInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestUnitPushInputBuilderPreservesPullRequestCommentAndFalseValues(t *testin
 		AffectedStacksCount: 2, Diff: []string{}, Labels: []string{}, ActionInitiator: known("reviewer"),
 		HeadOwner: known("acme"), Approved: known(false), Mergeable: known(false), Undiverged: known(true), Comment: known("plan please"),
 	})
-	raw, err := (&Service{}).BuildPushInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildPushInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestUnitPushInputBuilderRefusesUnavailableOrInvalidFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			facts := pushInputFacts()
 			tc.change(&facts)
-			if raw, err := (&Service{}).BuildPushInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
+			if raw, err := (Builder{}).BuildPushInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
 				t.Fatalf("invalid facts produced input=%s error=%v", raw, err)
 			}
 		})

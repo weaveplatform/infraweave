@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -48,7 +48,7 @@ func TestUnitApprovalReviewFactsDriveBothRegoDialects(t *testing.T) {
 		Current: policyapi.ReviewGroupFacts{Approvals: []policyapi.ReviewFacts{review}},
 		Older:   policyapi.ReviewGroupFacts{Rejections: []policyapi.ReviewFacts{older}},
 	})
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestUnitApprovalReviewFactsRejectUnavailableMetadata(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			facts := approvalReviewFacts()
 			mutate(&facts)
-			_, err := (&Service{}).BuildRunInput(t.Context(), facts)
+			_, err := (Builder{}).BuildRunInput(t.Context(), facts)
 			if !errors.Is(err, policyapi.ErrInput) || strings.Contains(err.Error(), "private-review-note") {
 				t.Fatalf("invalid review metadata did not fail safely: %v", err)
 			}
@@ -167,7 +167,7 @@ func TestUnitApprovalReviewFactsPreserveNullAbsenceAndAdminVariants(t *testing.T
 			review.Session = known(
 				policyapi.SessionFacts{Machine: machine, Admin: known(marker), Teams: policyapi.Fact[[]string]{Known: true}, StackID: policyapi.Fact[string]{Known: true}},
 			)
-			raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+			raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 			if err != nil {
 				t.Fatal(err)
 			}

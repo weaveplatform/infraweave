@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -13,7 +13,7 @@ import (
 func TestUnitInitializationInputUsesAssignmentFacts(t *testing.T) {
 	facts := inputFacts()
 	facts.Type, facts.Run.State = policyapi.Initialization, kernel.RunStateReady
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestUnitInitializationInputUsesAssignmentFacts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := facts
 			change(&f)
-			if _, err := (&Service{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
+			if _, err := (Builder{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
 				t.Fatalf("unsupported/unavailable initialization fact: %v", err)
 			}
 		})

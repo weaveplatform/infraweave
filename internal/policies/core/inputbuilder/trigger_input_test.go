@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -34,7 +34,7 @@ func TestUnitTriggerInputPreservesTerminalOwnerFacts(t *testing.T) {
 			facts := terminalInputFacts()
 			facts.Run.State = state
 			(*facts.Trigger.History.Value)[1].State = state
-			raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+			raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 			if err != nil {
 				t.Fatalf("terminal trigger facts were refused: %v", err)
 			}
@@ -83,7 +83,7 @@ func TestUnitTriggerInputRefusesUnavailableOrContradictoryFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			facts := terminalInputFacts()
 			tc.change(&facts)
-			if _, err := (&Service{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+			if _, err := (Builder{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
 				t.Fatalf("invalid terminal facts were accepted: %v", err)
 			}
 		})
@@ -91,7 +91,7 @@ func TestUnitTriggerInputRefusesUnavailableOrContradictoryFacts(t *testing.T) {
 	facts := terminalInputFacts()
 	facts.Trigger.TriggerAbsent = false
 	facts.Trigger.History = policyapi.Fact[[]policyapi.TransitionFacts]{}
-	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 	if err != nil {
 		t.Fatal(err)
 	}

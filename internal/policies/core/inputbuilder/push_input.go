@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 // BuildPushInput uses the contract's typed projection without reading another
 // domain's persistence or substituting unknown provider facts.
-func (*Service) BuildPushInput(ctx context.Context, facts policyapi.PushInputFacts) (json.RawMessage, error) {
+func (Builder) BuildPushInput(ctx context.Context, facts policyapi.PushInputFacts) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build push policy input: %w", err)
 	}

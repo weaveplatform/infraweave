@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 
 // BuildRunInput uses the same field models and validation as the published
 // contract. It deliberately does not read a database or recover secret values.
-func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts) (json.RawMessage, error) {
+func (Builder) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build policy input: %w", err)
 	}
@@ -105,6 +105,12 @@ func initializationDocument(facts policyapi.RunInputFacts, run inputs.ApprovalRu
 	}, nil
 }
 
+// Builder builds the input each policy type evaluates from facts its caller
+// read, each in the published contract's field models.
+type Builder struct{}
+
+// inputBuilder converts facts to contract fields; invalid is set once one is
+// unavailable or out of range, which refuses the whole input.
 type inputBuilder struct{ invalid bool }
 
 // owner is what the run of facts belongs to: its stack or its module, the

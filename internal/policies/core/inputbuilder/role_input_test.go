@@ -1,4 +1,4 @@
-package policy
+package inputbuilder
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ func TestUnitRunInputPreservesStackRolePublicAndImmutableIDs(t *testing.T) {
 			facts.Type = kind
 			id := kernel.NewULID()
 			facts.Stack.Roles = known([]policyapi.RoleFacts{{ID: id, Slug: "deployer", Name: "Deployment role"}})
-			raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+			raw, err := (Builder{}).BuildRunInput(t.Context(), facts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -69,7 +69,7 @@ func TestUnitRunInputRefusesInvalidStackRoleFacts(t *testing.T) {
 			case "null":
 				facts.Stack.Roles.Value = nil
 			}
-			if raw, err := (&Service{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
+			if raw, err := (Builder{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) || raw != nil {
 				t.Fatalf("invalid roles produced input=%s error=%v", raw, err)
 			}
 		})
