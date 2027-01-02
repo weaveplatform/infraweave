@@ -1,6 +1,8 @@
 package heartbeat_test
 
 import (
+	"context"
+	"errors"
 	"os"
 	"testing"
 
@@ -56,6 +58,20 @@ func TestAccHeartbeats(t *testing.T) {
 	}
 	if got := seen(); len(got) != 0 {
 		t.Errorf("a stopped process is listed: %+v", got)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := heartbeat.Seen(canceled, db); !errors.Is(err, context.Canceled) {
+		t.Errorf("a canceled read answers %v", err)
+	}
+	// A row of another shape stands for one that can't be read.
+	if _, err := db.Exec(ctx, `INSERT INTO process_heartbeats (id, mode, version, commit, started_at, seen_at, checks)
+VALUES ('0198a000-0000-7000-8000-000000000001', 'serve', '', '', now(), now(), '"none"')`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := heartbeat.Seen(ctx, db); err == nil {
+		t.Errorf("checks that are no list read as %+v", got)
 	}
 
 	db.Close()
