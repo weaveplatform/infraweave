@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.1.1](https://github.com/weaveplatform/infraweave/compare/v0.1.0...v0.1.1) (2027-01-02)
+
+
+### Features
+
+* **access:** ask before a terraform login ([#2095](https://github.com/weaveplatform/infraweave/issues/2095)) ([ef36d00](https://github.com/weaveplatform/infraweave/commit/ef36d0010d3479bdaf561cd414ac8026c0119406))
+* **access:** match Spacelift's login lifetime and keep line breaks in Teams ([#2093](https://github.com/weaveplatform/infraweave/issues/2093)) ([c748285](https://github.com/weaveplatform/infraweave/commit/c748285d2a5fb20111c54a4e296f4d5c9b7c14a0))
+* **api:** complete the fields, permissions and parity of finished phases ([#1993](https://github.com/weaveplatform/infraweave/issues/1993)) ([9ef9683](https://github.com/weaveplatform/infraweave/commit/9ef9683b88f082d696e7ed5c90beee76e6e2e93c))
+* **api:** describe the APIs in OpenAPI 3.1.0 ([#2149](https://github.com/weaveplatform/infraweave/issues/2149)) ([866e710](https://github.com/weaveplatform/infraweave/commit/866e71051f1cf42bf1c1cd376afe8e41d1a23732))
+* **audit:** record, search and ship the audit trail ([#2146](https://github.com/weaveplatform/infraweave/issues/2146)) ([d739362](https://github.com/weaveplatform/infraweave/commit/d7393626748f7ca128c3d6dbdf49ad810c2133e9))
+* **events:** connect, follow and act on runs in Microsoft Teams ([#2046](https://github.com/weaveplatform/infraweave/issues/2046)) ([bd0713e](https://github.com/weaveplatform/infraweave/commit/bd0713e9bc71660f6e41d5b883cc9a0223587dbb))
+* **events:** notification routing, message templates and the inbox ([#2023](https://github.com/weaveplatform/infraweave/issues/2023)) ([ca54bec](https://github.com/weaveplatform/infraweave/commit/ca54beca1b63fb9a939bc12a93e27200d6630688))
+* **events:** run messages, channel access and run actions in Slack ([#2032](https://github.com/weaveplatform/infraweave/issues/2032)) ([3744d9a](https://github.com/weaveplatform/infraweave/commit/3744d9a38bfea6755e52ad4b926d6e6716f36e8a))
+* **events:** webhooks, pull request comments and live streams ([#2026](https://github.com/weaveplatform/infraweave/issues/2026)) ([818c43b](https://github.com/weaveplatform/infraweave/commit/818c43bc7728c6cd31a9dc408520a03d7b7d7ca7))
+* **lab:** hold a release until every cloud capability profile passed ([#2085](https://github.com/weaveplatform/infraweave/issues/2085)) ([4d7856a](https://github.com/weaveplatform/infraweave/commit/4d7856af77ee6d49378218164bc7b18bf3a93f1a))
+* **lab:** keep a cloud run's credential federation records ([#2086](https://github.com/weaveplatform/infraweave/issues/2086)) ([322307a](https://github.com/weaveplatform/infraweave/commit/322307aac8302f91534edb2c7ccef73d39e3f094))
+* **lab:** test Microsoft Teams every night with real messages ([#2077](https://github.com/weaveplatform/infraweave/issues/2077)) ([5aaa25f](https://github.com/weaveplatform/infraweave/commit/5aaa25f1cd372ae59cd199dc8acae89282c64235)), refs [#2056](https://github.com/weaveplatform/infraweave/issues/2056)
+* **lab:** test Slack every night with real messages ([#2060](https://github.com/weaveplatform/infraweave/issues/2060)) ([6b655ed](https://github.com/weaveplatform/infraweave/commit/6b655edc92e96cb41c76efdb0afeb73b3f6b05a6))
+* **observe:** serve metrics and usage, and settle the audit and platform health designs ([#2134](https://github.com/weaveplatform/infraweave/issues/2134)) ([b07cd6b](https://github.com/weaveplatform/infraweave/commit/b07cd6b567f0ec1aa3b993b43cbd1403d9c50147))
+* **observe:** show run diagnostics and platform health ([#2147](https://github.com/weaveplatform/infraweave/issues/2147)) ([44ff68c](https://github.com/weaveplatform/infraweave/commit/44ff68cec60f7edef85f0cf7cc3c2d4f7c41b2ad))
+* **observe:** trace requests and serve account, worker and resource metrics ([#2143](https://github.com/weaveplatform/infraweave/issues/2143)) ([7bb50a6](https://github.com/weaveplatform/infraweave/commit/7bb50a6c8824e1872045884d1c1d6fb0f8f656f7))
+* **observe:** trace runs, measure outgoing calls and workers, and name audit actions ([#2145](https://github.com/weaveplatform/infraweave/issues/2145)) ([4d757be](https://github.com/weaveplatform/infraweave/commit/4d757be6375b55f3523835ef46590e04a901a343))
+* Pod annotations, custom plan policy inputs and three lab and CI fixes ([#2000](https://github.com/weaveplatform/infraweave/issues/2000)) ([b565f26](https://github.com/weaveplatform/infraweave/commit/b565f26e14538e691d3c0bf4abaea3788a15a22f))
+* **runs:** download a run's trace as a Jaeger file ([#2148](https://github.com/weaveplatform/infraweave/issues/2148)) ([76791d3](https://github.com/weaveplatform/infraweave/commit/76791d3e638396c29e0ed7e99e49b74365fb8ac4))
+* **workers:** keep runs in place and wait for new cloud identities to replicate ([#1983](https://github.com/weaveplatform/infraweave/issues/1983)) ([65d13d8](https://github.com/weaveplatform/infraweave/commit/65d13d8fdefd4cd8575a892e89156a48cbb9b706))
+
+
+### Bug Fixes
+
+* **api:** match the OpenAPI 3.1.0 scenarios to their steps ([#2150](https://github.com/weaveplatform/infraweave/issues/2150)) ([e7d9fb8](https://github.com/weaveplatform/infraweave/commit/e7d9fb820f0622b628bba12d3bc2df8042057caa))
+* **ci:** pull the cloud runs' Docker Hub images through the mirror ([#2138](https://github.com/weaveplatform/infraweave/issues/2138)) ([51194c1](https://github.com/weaveplatform/infraweave/commit/51194c19f6a530165fd1b5fdc636d5c318055f53))
+* end a commit check deadlock and report custom roles a cloud run left ([#2081](https://github.com/weaveplatform/infraweave/issues/2081)) ([1727621](https://github.com/weaveplatform/infraweave/commit/172762170b59a49809327247136b2c39fc103711))
+* **events:** disconnect a team when its Teams app is removed ([#2076](https://github.com/weaveplatform/infraweave/issues/2076)) ([175c26e](https://github.com/weaveplatform/infraweave/commit/175c26e431949c6560514650d342a99b3a471369))
+* **lab:** build the release check's GitHub query ([#2092](https://github.com/weaveplatform/infraweave/issues/2092)) ([0cae364](https://github.com/weaveplatform/infraweave/commit/0cae3647ae82714d6c76a7853d47abfd7c44bd2e))
+* **lab:** find the audit records of a credential federation run ([#2020](https://github.com/weaveplatform/infraweave/issues/2020)) ([96b8e15](https://github.com/weaveplatform/infraweave/commit/96b8e15c1f5c0881b2cd5fc96c6c91511b3f2107))
+* **lab:** give Azure's hosting deployment time to be destroyed ([#2041](https://github.com/weaveplatform/infraweave/issues/2041)) ([b47d2bd](https://github.com/weaveplatform/infraweave/commit/b47d2bd781a3e53e832ca91ea67fd79c08dade74))
+* **lab:** give each publication of a commit its own version ([#2038](https://github.com/weaveplatform/infraweave/issues/2038)) ([43f50f0](https://github.com/weaveplatform/infraweave/commit/43f50f03aaf383b7dfc3418f3fd82494a10dc082))
+* **lab:** hold every chat setting as a secret ([#2073](https://github.com/weaveplatform/infraweave/issues/2073)) ([757ed12](https://github.com/weaveplatform/infraweave/commit/757ed126a87836c5254d57fabe79d6c516cc2dd9))
+* **lab:** hold the chat check's ports until they are used ([#2144](https://github.com/weaveplatform/infraweave/issues/2144)) ([0b1fb7c](https://github.com/weaveplatform/infraweave/commit/0b1fb7c4e52223b7109142327ddf752cc776d2c6))
+* **lab:** keep live runs going past a removed Teams bot and a GitHub 500 ([#2079](https://github.com/weaveplatform/infraweave/issues/2079)) ([08c502a](https://github.com/weaveplatform/infraweave/commit/08c502a700db954ad4550234174547ea6d9ac0e5))
+* **lab:** keep the azure sign-in fresh and take its platform down cleanly ([#2031](https://github.com/weaveplatform/infraweave/issues/2031)) ([6e1a5b5](https://github.com/weaveplatform/infraweave/commit/6e1a5b5aa3965a6fddabc15fee90cd990594268c))
+* **lab:** keep the coverage of main's own runs in every baseline ([#2027](https://github.com/weaveplatform/infraweave/issues/2027)) ([baa6667](https://github.com/weaveplatform/infraweave/commit/baa666739ba6c65799a7e41b071af8f19a08f24e))
+* **lab:** leave Slack's own notes in the channel, and hide the IDs ([#2072](https://github.com/weaveplatform/infraweave/issues/2072)) ([f642acf](https://github.com/weaveplatform/infraweave/commit/f642acf922c12274a1679af2f920ea8f111f8d3d))
+* **lab:** match Google Cloud audit records by the object a run read ([#2022](https://github.com/weaveplatform/infraweave/issues/2022)) ([54501e8](https://github.com/weaveplatform/infraweave/commit/54501e83214396eeef45ab1a4ea55db7ba73401e))
+* **lab:** name the pull request that merged while failing ([#2104](https://github.com/weaveplatform/infraweave/issues/2104)) ([a2caf01](https://github.com/weaveplatform/infraweave/commit/a2caf01ce7ba282afe04e3f7e2770e693bb3ef9b))
+* **lab:** pass the FIPS check on Azure and the bucket grant on GCP ([#2140](https://github.com/weaveplatform/infraweave/issues/2140)) ([06ae56f](https://github.com/weaveplatform/infraweave/commit/06ae56fbef6b0c50694331eb658450306bd9f318))
+* **lab:** post Azure DevOps plan comments in time and report provider errors ([#1999](https://github.com/weaveplatform/infraweave/issues/1999)) ([abc0929](https://github.com/weaveplatform/infraweave/commit/abc0929d681e44caf2f9faa455cbf71d82178a76))
+* **lab:** repeat a Teams clean-up that Microsoft fails for a moment ([#2084](https://github.com/weaveplatform/infraweave/issues/2084)) ([40898b7](https://github.com/weaveplatform/infraweave/commit/40898b77be6b96f98de9f93011cec4de795d4f23))
+* **lab:** skip cloud capability profiles that nothing changed ([#2088](https://github.com/weaveplatform/infraweave/issues/2088)) ([fa437a0](https://github.com/weaveplatform/infraweave/commit/fa437a02ce0b42f61f19c8335b74691bfc1270be))
+* **lab:** start on aws with 4 vCPUs of quota ([#1982](https://github.com/weaveplatform/infraweave/issues/1982)) ([ae2d908](https://github.com/weaveplatform/infraweave/commit/ae2d90872c9122886b3eb66397916de66d043bcc))
+* **lab:** wait for a counted run to be listed ([#2025](https://github.com/weaveplatform/infraweave/issues/2025)) ([24f31b1](https://github.com/weaveplatform/infraweave/commit/24f31b1b22c7582ea7f3d5bf22a8499bb7114847))
+* **lab:** wait until a new platform answers steadily ([#2070](https://github.com/weaveplatform/infraweave/issues/2070)) ([321fa68](https://github.com/weaveplatform/infraweave/commit/321fa6854fbe2df2917ee67e677b7edcf1ece784))
+* **queue:** hand back a job claimed while the replica stops ([#2036](https://github.com/weaveplatform/infraweave/issues/2036)) ([666e28e](https://github.com/weaveplatform/infraweave/commit/666e28ee54462fc92070bdf56a792a4cc21be097))
+* **state:** lock and unlock with a POST, which every proxy passes ([#2074](https://github.com/weaveplatform/infraweave/issues/2074)) ([fb3524f](https://github.com/weaveplatform/infraweave/commit/fb3524f22f89656518c3729861df9bbdc7857007))
+* **vcs:** deliver the last check report, and four more fixes from the Azure lab run ([#2050](https://github.com/weaveplatform/infraweave/issues/2050)) ([366aa10](https://github.com/weaveplatform/infraweave/commit/366aa10087fc95edff57a7a758556a36707689ef))
+* **vcs:** hold an integration while a stack or module binds to it ([#2153](https://github.com/weaveplatform/infraweave/issues/2153)) ([1b472e7](https://github.com/weaveplatform/infraweave/commit/1b472e7c2342504a95b189131b5e903f3b35da91))
+* **vcs:** resolve an annotated tag pushed to GitHub ([#2099](https://github.com/weaveplatform/infraweave/issues/2099)) ([7f2a55f](https://github.com/weaveplatform/infraweave/commit/7f2a55f808e28acd65aad06a6ca5cdab817467d2))
+* **vcs:** wait out rate limits and say why a delivery failed ([#2133](https://github.com/weaveplatform/infraweave/issues/2133)) ([da93522](https://github.com/weaveplatform/infraweave/commit/da935220596ac5aac36893039c10b63b1fae5ff7))
+* **vendors:** retry a release index that was never read ([#2052](https://github.com/weaveplatform/infraweave/issues/2052)) ([701ecf2](https://github.com/weaveplatform/infraweave/commit/701ecf276deaf31376f145a5dc427c9e7058b1ed))
+* wait for new Azure client secrets and retry a false Cloud Run startup timeout ([#2047](https://github.com/weaveplatform/infraweave/issues/2047)) ([91bf422](https://github.com/weaveplatform/infraweave/commit/91bf42255c25408b4b900fbe09eebd1e867d9212))
+* **workers:** give no run to a poll its launcher gave up ([#2080](https://github.com/weaveplatform/infraweave/issues/2080)) ([fa5410a](https://github.com/weaveplatform/infraweave/commit/fa5410a50fb33b75109ac4d338956b942b95a7c5))
+
 ## 0.1.0 (2026-12-24)
 
 
