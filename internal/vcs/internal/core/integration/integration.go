@@ -114,6 +114,9 @@ type Store interface {
 	// Get reads acct's integration id, locked FOR UPDATE when lock is set;
 	// ErrNotFound when acct lacks it.
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (Integration, error)
+	// Hold reads acct's integration id and keeps it from being deleted
+	// until the caller's transaction ends; ErrNotFound when acct lacks it.
+	Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Integration, error)
 	// Default reads acct's default integration of provider; ErrNotFound
 	// when it has none.
 	Default(ctx context.Context, acct kernel.AccountID, provider string) (Integration, error)
@@ -652,9 +655,12 @@ func (s *Service) locked(ctx context.Context, acct kernel.AccountID, id, provide
 	return in, nil
 }
 
-// Bindable implements stacksapi.StackIntegrations.
+// Bindable implements stacksapi.StackIntegrations. It holds the integration,
+// so a delete waits for the caller's transaction and then detaches what that
+// transaction bound; a plain read would let the delete finish first and the
+// bind commit the ID of an integration that is gone.
 func (s *Service) Bindable(ctx context.Context, acct kernel.AccountID, space kernel.ULID, provider string, id kernel.ULID) error {
-	in, err := s.store.Get(ctx, acct, id, false)
+	in, err := s.store.Hold(ctx, acct, id)
 	if errors.Is(err, ErrNotFound) || err == nil && in.Provider != CanonicalProvider(provider) {
 		return fmt.Errorf("%w: %s %s", stacksapi.ErrNoIntegration, provider, id)
 	}

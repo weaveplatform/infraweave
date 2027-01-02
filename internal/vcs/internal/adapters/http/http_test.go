@@ -37,6 +37,10 @@ func (s *store) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID, _ boo
 	return in, nil
 }
 
+func (s *store) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Integration, error) {
+	return s.Get(ctx, acct, id, false)
+}
+
 // Default is the account's first integration of provider.
 func (s *store) Default(_ context.Context, _ kernel.AccountID, provider string) (integration.Integration, error) {
 	if s.fail != nil {

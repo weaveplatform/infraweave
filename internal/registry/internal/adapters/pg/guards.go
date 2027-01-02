@@ -22,13 +22,14 @@ func Keys() []integrity.Key {
 // Held are the registry columns that hold other domains' rows: a
 // module's account, space, worker pool and VCS integration, and the
 // context or the policy each of its attachments names, the run of each
-// test run of its versions and of each version's PARSE run, and the space or
-// account a share of a module names.
+// test run of its versions and of each version's PARSE run, the space or
+// account a share of a module names, and a GPG key's account.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "modules", Columns: []string{"account_id", "space_id"}},
 		{Entity: "worker_pool", Table: "modules", Columns: []string{"account_id", "worker_pool_id"}},
+		{Entity: "account", Table: "gpg_keys", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "terraform_providers", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "terraform_providers", Columns: []string{"account_id", "space_id"}},
 		{

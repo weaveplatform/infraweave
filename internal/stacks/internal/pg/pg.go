@@ -40,12 +40,14 @@ func Stream() migrate.Stream {
 }
 
 // Held are the stacks columns that hold other domains' rows: a stack's
-// account, its space within that account, and the worker pool it names.
+// account, its space within that account, and the worker pool and the VCS
+// integration it names.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "stacks", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "stacks", Columns: []string{"account_id", "space_id"}},
 		{Entity: "worker_pool", Table: "stacks", Columns: []string{"account_id", "worker_pool_id"}},
+		{Entity: "vcs_integration", Table: "stacks", Columns: []string{"account_id", "vcs_integration_id"}},
 	}
 }
 

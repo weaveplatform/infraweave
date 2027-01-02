@@ -22,7 +22,7 @@
 // stack in some spaces, and Labels the labels of some stacks. Purge deletes a
 // batch of a deleted account's stacks, with their hooks, labels and
 // stars, and reports whether none is left. Held names the columns that
-// hold the access domain's accounts and spaces, and Keys declares the
+// hold other domains' rows, and Keys declares the
 // stacks' key, which other domains' held columns name. Every
 // method joins the transaction its context carries, and a write of a taken
 // slug is a *stacks.SlugTaken. Dependencies is the dependency package's
