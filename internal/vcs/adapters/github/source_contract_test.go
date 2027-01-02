@@ -6,10 +6,10 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/gitfetch"
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/github"
-	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/rawgit"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port/sourcetest"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 )
 
 // TestE2EGitHubSourceContract runs the source contract against the

@@ -1947,7 +1947,7 @@ with to the empty repository at its one argument, a clone URL: commits
 `base`, `tagged` (with the annotated tag `v1`), `head` on `main`, and
 `dev` on `head`. Every date and the identity are fixed and no git
 configuration is read, so each push writes the commits
-`internal/vcs/adapters/labrepo` names. `main` is pushed first and alone, so a host
+`internal/vcs/vcstest/labrepo` names. `main` is pushed first and alone, so a host
 that takes an empty repository's first branch as its default takes it.
 The `hosted-vcs-providers` roots run it from each repository's
 `local-exec` provisioner, with the executable the run passes as their

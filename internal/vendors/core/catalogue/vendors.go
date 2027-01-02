@@ -9,7 +9,6 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 )
 
@@ -17,7 +16,7 @@ import (
 type Store interface {
 	// Add stores the releases of kind it does not hold, and reports how
 	// many it added.
-	Add(ctx context.Context, kind vendorsapi.Vendor, rs []index.Release) (int, error)
+	Add(ctx context.Context, kind vendorsapi.Vendor, rs []Release) (int, error)
 	// Versions are the stored releases of kind, in no order.
 	Versions(ctx context.Context, kind vendorsapi.Vendor) ([]string, error)
 }
@@ -29,12 +28,12 @@ var Kinds = []vendorsapi.Vendor{vendorsapi.Terraform, vendorsapi.OpenTofu, vendo
 // Service is the version catalogue.
 type Service struct {
 	store   Store
-	indexes map[vendorsapi.Vendor]index.Reader
+	indexes map[vendorsapi.Vendor]Reader
 }
 
 // New is the catalogue over store, refreshed from indexes, one reader
 // for each of Kinds.
-func New(store Store, indexes map[vendorsapi.Vendor]index.Reader) *Service {
+func New(store Store, indexes map[vendorsapi.Vendor]Reader) *Service {
 	return &Service{store: store, indexes: indexes}
 }
 
@@ -119,7 +118,7 @@ func (s *Service) Effective(ctx context.Context, kind vendorsapi.Vendor, constra
 	if err != nil {
 		return "", err
 	}
-	r, ok := index.Resolve(rs, cs)
+	r, ok := Resolve(rs, cs)
 	if !ok {
 		return "", &kernel.Invalid{
 			Detail: fmt.Sprintf(
@@ -140,19 +139,19 @@ func (s *Service) Effective(ctx context.Context, kind vendorsapi.Vendor, constra
 var ErrStored = errors.New("a stored release does not parse")
 
 // releases are kind's stored releases, newest first.
-func (s *Service) releases(ctx context.Context, kind vendorsapi.Vendor) ([]index.Release, error) {
+func (s *Service) releases(ctx context.Context, kind vendorsapi.Vendor) ([]Release, error) {
 	versions, err := s.store.Versions(ctx, kind)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
-	out := make([]index.Release, len(versions))
+	out := make([]Release, len(versions))
 	for i, raw := range versions {
 		v, err := version.Parse(raw)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s %q", ErrStored, kind, raw)
 		}
-		out[i] = index.Release{Version: v}
+		out[i] = Release{Version: v}
 	}
-	slices.SortFunc(out, func(a, b index.Release) int { return b.Version.Compare(a.Version) })
+	slices.SortFunc(out, func(a, b Release) int { return b.Version.Compare(a.Version) })
 	return out, nil
 }

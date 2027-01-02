@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/iac/version"
-	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index/indextest"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
 
 // listed is a reader that lists versions in its order, or fails with err.
@@ -22,14 +22,14 @@ type listed struct {
 	err      error
 }
 
-func (l listed) Releases(context.Context) ([]index.Release, error) {
-	out := make([]index.Release, len(l.versions))
+func (l listed) Releases(context.Context) ([]catalogue.Release, error) {
+	out := make([]catalogue.Release, len(l.versions))
 	for i, s := range l.versions {
 		v, err := version.Parse(s)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = index.Release{Version: v}
+		out[i] = catalogue.Release{Version: v}
 	}
 	return out, l.err
 }
@@ -40,7 +40,7 @@ func TestUnitCheck(t *testing.T) {
 	good := listed{versions: []string{"1.6.0", "1.5.7", "1.5.0"}}
 	indextest.Run(t, good, indextest.TerraformFacts)
 	for name, c := range map[string]struct {
-		r    index.Reader
+		r    catalogue.Reader
 		f    indextest.Facts
 		want string
 	}{

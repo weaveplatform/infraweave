@@ -8,8 +8,7 @@
 // or withdrawn, and none whose version is a prerelease or does not parse,
 // as Terragrunt's alpha, beta and release-candidate tags do not. An index
 // that cannot be read, or that lists no stable release, is ErrIndex,
-// naming the index and why. Resolve picks the newest of a list of
-// releases that constraints allow.
+// naming the index and why.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 // ref: decision 0016
@@ -21,7 +20,6 @@
 //
 // # Dependencies
 //
-// It imports the standard library and iac/version. The vendors domain's
-// core package reads its releases; its root constructs the
-// readers.
+// It imports the standard library, iac/version and vendors/core/catalogue,
+// whose Reader each is. The vendors domain's root constructs the readers.
 package index

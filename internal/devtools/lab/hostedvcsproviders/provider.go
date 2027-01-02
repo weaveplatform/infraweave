@@ -378,7 +378,7 @@ func (r *Registry) Names() []string {
 // Providers are the registered providers in registration order.
 func (r *Registry) Providers() []Provider { return slices.Clone(r.providers) }
 
-// The tests' variables, which internal/vcs/adapters/labrepo reads.
+// The tests' variables, which internal/vcs/vcstest/labrepo reads.
 const (
 	EnvTestHost       = "INFRAWEAVE_TEST_VCS_HOST"
 	EnvTestUser       = "INFRAWEAVE_TEST_VCS_USER"

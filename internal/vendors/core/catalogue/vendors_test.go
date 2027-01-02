@@ -12,7 +12,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac"
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
@@ -23,7 +22,7 @@ type store struct {
 	err  error
 }
 
-func (s *store) Add(_ context.Context, kind vendorsapi.Vendor, rs []index.Release) (int, error) {
+func (s *store) Add(_ context.Context, kind vendorsapi.Vendor, rs []catalogue.Release) (int, error) {
 	if s.err != nil {
 		return 0, s.err
 	}
@@ -47,10 +46,10 @@ type reader struct {
 	err      error
 }
 
-func (r reader) Releases(context.Context) ([]index.Release, error) {
-	out := make([]index.Release, len(r.versions))
+func (r reader) Releases(context.Context) ([]catalogue.Release, error) {
+	out := make([]catalogue.Release, len(r.versions))
 	for i, s := range r.versions {
-		out[i] = index.Release{Version: must(s)}
+		out[i] = catalogue.Release{Version: must(s)}
 	}
 	return out, r.err
 }
@@ -71,7 +70,7 @@ func TestUnitRefresh(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	st := &store{held: map[vendorsapi.Vendor][]string{vendorsapi.OpenTofu: {"1.6.0"}}}
 	tofu := &reader{versions: []string{"1.7.0", "1.6.0"}}
-	svc := catalogue.New(st, map[vendorsapi.Vendor]index.Reader{
+	svc := catalogue.New(st, map[vendorsapi.Vendor]catalogue.Reader{
 		vendorsapi.Terraform: reader{versions: []string{"1.5.7", "1.6.0", "1.5.0"}},
 		vendorsapi.OpenTofu:  tofu,
 	})
@@ -200,7 +199,7 @@ type counted struct {
 	reads int
 }
 
-func (c *counted) Releases(ctx context.Context) ([]index.Release, error) {
+func (c *counted) Releases(ctx context.Context) ([]catalogue.Release, error) {
 	c.reads++
 	return c.reader.Releases(ctx)
 }
@@ -212,7 +211,7 @@ func TestUnitAnIndexNeverReadIsRetried(t *testing.T) {
 	down := errors.New("index down")
 	terraform := &counted{reader: reader{err: down}}
 	tofu := &counted{reader: reader{versions: []string{"1.7.0"}}}
-	svc := catalogue.New(&store{held: map[vendorsapi.Vendor][]string{}}, map[vendorsapi.Vendor]index.Reader{
+	svc := catalogue.New(&store{held: map[vendorsapi.Vendor][]string{}}, map[vendorsapi.Vendor]catalogue.Reader{
 		vendorsapi.Terraform: terraform, vendorsapi.OpenTofu: tofu,
 	})
 	log := slog.New(slog.DiscardHandler)

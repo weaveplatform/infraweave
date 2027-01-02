@@ -21,7 +21,7 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 	"github.com/go-chi/chi/v5"
 
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
+	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"

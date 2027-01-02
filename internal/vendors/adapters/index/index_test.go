@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index/indextest"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 	"github.com/weaveplatform/infraweave/test/githubapi"
 )
 
@@ -230,7 +231,7 @@ func TestUnitErrors(t *testing.T) {
 		}))
 	}
 	for name, c := range map[string]struct {
-		r    index.Reader
+		r    catalogue.Reader
 		want string
 	}{
 		"a failing server":   {index.OpenTofu{Client: http.DefaultClient, URL: answer(http.StatusBadGateway, "")}, "502"},

@@ -11,9 +11,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
-	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/postgres"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
 
 // TestMain migrates the platform stream and the vendors stream alone.
@@ -29,12 +29,12 @@ func pool(t *testing.T) *pgxpool.Pool {
 	return p
 }
 
-func release(s string, published time.Time) index.Release {
+func release(s string, published time.Time) catalogue.Release {
 	v, err := version.Parse(s)
 	if err != nil {
 		panic(err)
 	}
-	return index.Release{Version: v, Published: published}
+	return catalogue.Release{Version: v, Published: published}
 }
 
 // TestAccStore adds only the releases it does not hold, keeps each
@@ -44,13 +44,13 @@ func TestAccStore(t *testing.T) {
 	db := pool(t)
 	s := postgres.New(db)
 	at := time.Date(2023, 9, 7, 20, 27, 48, 0, time.UTC)
-	n, err := s.Add(ctx, vendorsapi.Terraform, []index.Release{
+	n, err := s.Add(ctx, vendorsapi.Terraform, []catalogue.Release{
 		release("1.5.7", at), release("1.6.0", time.Time{}),
 	})
 	if err != nil || n != 2 {
 		t.Fatalf("Add = %d, %v", n, err)
 	}
-	n, err = s.Add(ctx, vendorsapi.Terraform, []index.Release{
+	n, err = s.Add(ctx, vendorsapi.Terraform, []catalogue.Release{
 		release("1.5.7", at.Add(time.Hour)), release("1.6.0", time.Time{}), release("1.6.1", at),
 	})
 	if err != nil || n != 1 {

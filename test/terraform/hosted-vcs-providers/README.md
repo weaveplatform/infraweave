@@ -29,7 +29,7 @@ Every repository is named `infraweave-lab-<Unix time>-<run ID>`, from the
 executable the `lab_executable` variable names, which pushes the same
 fixed history to each: a base commit, an annotated tag `v1`, `main`'s
 head and a `dev` branch. Its dates are fixed, so the commit hashes are
-the constants in `internal/vcs/adapters/labrepo`, which
+the constants in `internal/vcs/vcstest/labrepo`, which
 `hostedvcsproviders.TestUnitSeedPushesTheHistoryLabrepoNames` checks.
 
 The integration reaches both repositories. A run's token must reach only

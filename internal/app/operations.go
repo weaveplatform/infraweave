@@ -25,8 +25,8 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	operatorapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
@@ -438,7 +438,7 @@ var errFeature = errors.New("names no feature of its kind")
 // of nested objects, where no value means any value but null.
 func gateOf(op *openapi3.Operation, mt *bodyMedia) (featuresapi.Gate, error) {
 	name, _ := op.Extensions["x-infraweave-feature"].(string)
-	if f, ok := catalogue.Lookup(name); !ok || f.Kind != catalogue.Capability {
+	if !featuresdomain.IsCapability(name) {
 		return featuresapi.Gate{}, fmt.Errorf("x-infraweave-feature %q %w", name, errFeature)
 	}
 	g := featuresapi.Gate{Feature: name}
@@ -475,7 +475,7 @@ func optionsOf(at string, s *openapi3.Schema, open map[*openapi3.Schema]bool, ou
 		}
 		if ok {
 			option, _ := ext["feature"].(string)
-			if f, ok := catalogue.Lookup(option); !ok || f.Kind != catalogue.Option {
+			if !featuresdomain.IsOption(option) {
 				return nil, fmt.Errorf("property %s's x-infraweave-feature %q %w",
 					pointer, option, errFeature)
 			}

@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
 
 // Facts are what a reader of an index must find in it: releases it lists,
@@ -64,7 +65,7 @@ const none = "> 999.0.0"
 // keeps and against f: it lists releases, every one stable, newest first
 // and each once; it lists f's releases; each of f's constraints resolves
 // to its release; and a constraint no release satisfies resolves to none.
-func Check(ctx context.Context, r index.Reader, f Facts) error {
+func Check(ctx context.Context, r catalogue.Reader, f Facts) error {
 	rs, err := r.Releases(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrContract, err)
@@ -98,7 +99,7 @@ func Check(ctx context.Context, r index.Reader, f Facts) error {
 			continue
 		}
 		got := ""
-		if rel, ok := index.Resolve(rs, cs); ok {
+		if rel, ok := catalogue.Resolve(rs, cs); ok {
 			got = rel.Version.String()
 		}
 		if got != res.Version {
@@ -110,7 +111,7 @@ func Check(ctx context.Context, r index.Reader, f Facts) error {
 }
 
 // Run fails t with Check's every break of the contract.
-func Run(t *testing.T, r index.Reader, f Facts) {
+func Run(t *testing.T, r catalogue.Reader, f Facts) {
 	t.Helper()
 	if err := Check(t.Context(), r, f); err != nil {
 		t.Fatal(err)

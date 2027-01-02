@@ -90,7 +90,7 @@ const indexTimeout = time.Minute
 func New(d Deps) *Domain {
 	web := outbound.Client(outbound.New(outbound.VendorIndex, nil))
 	web.Timeout = indexTimeout
-	svc := catalogue.New(postgres.New(d.DB), map[vendorsapi.Vendor]index.Reader{
+	svc := catalogue.New(postgres.New(d.DB), map[vendorsapi.Vendor]catalogue.Reader{
 		vendorsapi.Terraform:  index.HashiCorp{URL: d.Settings.TerraformIndex, Client: web},
 		vendorsapi.OpenTofu:   index.OpenTofu{URL: d.Settings.OpenTofuIndex, Client: web},
 		vendorsapi.Terragrunt: index.GitHub{URL: d.Settings.TerragruntIndex, Client: web},

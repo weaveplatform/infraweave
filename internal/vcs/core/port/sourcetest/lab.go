@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
-	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 )
 
 // LabEnv returns the lab the vcs suite names, failing t, naming each

@@ -12,8 +12,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
 
 // StreamName is the vendors stream's name in schema_migrations.
@@ -45,7 +45,7 @@ ON CONFLICT (vendor, version) DO NOTHING`
 
 // Add stores the releases of kind it does not hold, and reports how many
 // it added. A release it holds keeps its time.
-func (s *Store) Add(ctx context.Context, kind vendorsapi.Vendor, rs []index.Release) (int, error) {
+func (s *Store) Add(ctx context.Context, kind vendorsapi.Vendor, rs []catalogue.Release) (int, error) {
 	versions := make([]string, len(rs))
 	published := make([]*time.Time, len(rs))
 	for i, r := range rs {

@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
-	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 

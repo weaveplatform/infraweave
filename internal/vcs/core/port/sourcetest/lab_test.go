@@ -15,8 +15,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 )
 
 // fatalRecorder records the message a Fatalf would end the test with.

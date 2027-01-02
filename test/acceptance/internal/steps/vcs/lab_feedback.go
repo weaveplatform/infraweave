@@ -23,7 +23,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
+	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"

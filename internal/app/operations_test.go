@@ -20,8 +20,8 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	eventsdomain "github.com/weaveplatform/infraweave/internal/events"
+	featuresdomain "github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
@@ -206,7 +206,6 @@ func TestUnitAPIOperations(t *testing.T) {
 		}
 	}
 	for key, op := range ops {
-		f, known := catalogue.Lookup(op.Gate.Feature)
 		switch {
 		case strings.HasSuffix(key, " "+accessapi.LoginPattern),
 			inbound[key],
@@ -225,10 +224,10 @@ func TestUnitAPIOperations(t *testing.T) {
 				t.Errorf("%s names %s; a route outside the API documents names none",
 					key, op.Gate.Feature)
 			}
-		case !known || f.Kind != catalogue.Capability:
+		case !featuresdomain.IsCapability(op.Gate.Feature):
 			t.Errorf("%s names %q, not a capability of the catalogue", key, op.Gate.Feature)
 		case strings.Contains(key, " "+OperatorBaseURL+"/"):
-			if op.Gate.Feature != catalogue.Operator {
+			if !featuresdomain.IsOperator(op.Gate.Feature) {
 				t.Errorf("%s names %s, not operator", key, op.Gate.Feature)
 			}
 		}

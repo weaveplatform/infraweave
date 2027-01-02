@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/iac/version"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 )
 
 // The vendors' public release indexes, which the vendors settings name
@@ -24,45 +25,19 @@ const (
 	DefaultTerragruntURL = "https://api.github.com/repos/gruntwork-io/terragrunt/releases"
 )
 
-// Release is a stable release an index lists.
-type Release struct {
-	Version version.Version
-	// Published is when the vendor published it, or zero when the index
-	// does not say.
-	Published time.Time
-}
-
-// Reader reads a vendor's release index.
-type Reader interface {
-	// Releases are the index's stable releases, newest first: no
-	// prerelease and none the vendor withdrew.
-	Releases(ctx context.Context) ([]Release, error)
-}
-
 // ErrIndex is an index that could not be read or that lists no stable
 // release; the error names the index and why.
 var ErrIndex = errors.New("release index unreadable")
 
-// Resolve is the newest of rs, newest first, that cs allows, and false
-// when none does.
-func Resolve(rs []Release, cs version.Constraints) (Release, bool) {
-	for _, r := range rs {
-		if cs.Allows(r.Version) {
-			return r, true
-		}
-	}
-	return Release{}, false
-}
-
 // newest is rs newest first with each version once, or ErrIndex when rs
 // is empty, which an index with releases never is: a format the reader no
 // longer understands shows as one listing nothing.
-func newest(source string, rs []Release) ([]Release, error) {
+func newest(source string, rs []catalogue.Release) ([]catalogue.Release, error) {
 	if len(rs) == 0 {
 		return nil, fmt.Errorf("%w: %s lists no stable release", ErrIndex, source)
 	}
-	slices.SortStableFunc(rs, func(a, b Release) int { return b.Version.Compare(a.Version) })
-	return slices.CompactFunc(rs, func(a, b Release) bool {
+	slices.SortStableFunc(rs, func(a, b catalogue.Release) int { return b.Version.Compare(a.Version) })
+	return slices.CompactFunc(rs, func(a, b catalogue.Release) bool {
 		return a.Version.Compare(b.Version) == 0
 	}), nil
 }
@@ -132,8 +107,8 @@ type hashicorpRelease struct {
 const Withdrawn = "withdrawn"
 
 // Releases reads every page of the index.
-func (h HashiCorp) Releases(ctx context.Context) ([]Release, error) {
-	var out []Release
+func (h HashiCorp) Releases(ctx context.Context) ([]catalogue.Release, error) {
+	var out []catalogue.Release
 	after := ""
 	for range maxPages {
 		u, err := url.Parse(h.URL)
@@ -157,7 +132,7 @@ func (h HashiCorp) Releases(ctx context.Context) ([]Release, error) {
 			}
 			// A release whose time does not parse is listed without one.
 			published, _ := time.Parse(time.RFC3339Nano, r.Created)
-			out = append(out, Release{Version: v, Published: published})
+			out = append(out, catalogue.Release{Version: v, Published: published})
 		}
 		if len(page) < HashiCorpPage {
 			return newest(h.URL, out)
@@ -175,7 +150,7 @@ type OpenTofu struct {
 }
 
 // Releases reads the index.
-func (o OpenTofu) Releases(ctx context.Context) ([]Release, error) {
+func (o OpenTofu) Releases(ctx context.Context) ([]catalogue.Release, error) {
 	var idx struct {
 		Versions []struct {
 			ID string `json:"id"`
@@ -184,10 +159,10 @@ func (o OpenTofu) Releases(ctx context.Context) ([]Release, error) {
 	if _, err := getJSON(ctx, o.Client, o.URL, &idx); err != nil {
 		return nil, err
 	}
-	out := make([]Release, 0, len(idx.Versions))
+	out := make([]catalogue.Release, 0, len(idx.Versions))
 	for _, r := range idx.Versions {
 		if v, ok := stable(r.ID); ok {
-			out = append(out, Release{Version: v})
+			out = append(out, catalogue.Release{Version: v})
 		}
 	}
 	return newest(o.URL, out)
@@ -220,7 +195,7 @@ type githubRelease struct {
 }
 
 // Releases reads every page of the index.
-func (g GitHub) Releases(ctx context.Context) ([]Release, error) {
+func (g GitHub) Releases(ctx context.Context) ([]catalogue.Release, error) {
 	base, err := url.Parse(g.URL)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIndex, err)
@@ -228,7 +203,7 @@ func (g GitHub) Releases(ctx context.Context) ([]Release, error) {
 	q := base.Query()
 	q.Set("per_page", strconv.Itoa(GitHubPage))
 	base.RawQuery = q.Encode()
-	var out []Release
+	var out []catalogue.Release
 	pages := 0
 	for at := base; at != nil; {
 		var page []githubRelease
@@ -243,7 +218,7 @@ func (g GitHub) Releases(ctx context.Context) ([]Release, error) {
 			}
 			// A release whose time does not parse is listed without one.
 			published, _ := time.Parse(time.RFC3339Nano, r.Published)
-			out = append(out, Release{Version: v, Published: published})
+			out = append(out, catalogue.Release{Version: v, Published: published})
 		}
 		pages++
 		if at, err = nextPage(base, at, header.Values("Link")); err != nil {

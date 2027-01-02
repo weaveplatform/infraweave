@@ -6,10 +6,10 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/bitbucketdc"
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/gitfetch"
-	"github.com/weaveplatform/infraweave/internal/vcs/adapters/labrepo"
 	"github.com/weaveplatform/infraweave/internal/vcs/adapters/rawgit"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/core/port/sourcetest"
+	"github.com/weaveplatform/infraweave/internal/vcs/vcstest/labrepo"
 )
 
 // TestE2EBitbucketDataCenterSourceContract runs the source contract
