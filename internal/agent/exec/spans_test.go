@@ -33,7 +33,7 @@ func TestUnitSpanLimit(t *testing.T) {
 	s.endHook("")
 	s.received(sent(1000, 10))
 	const limit = 5000
-	data, err := s.take(nil, "", limit)
+	data, err := s.take(nil, strings.Clone, "", limit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +71,23 @@ func TestUnitSpanLimit(t *testing.T) {
 		}
 	}
 
-	if data, err = s.take(nil, "", limit); err != nil || len(data) > 1000 {
+	if data, err = s.take(nil, strings.Clone, "", limit); err != nil || len(data) > 1000 {
 		t.Errorf("the next take holds %d bytes of the last one's spans, %v", len(data), err)
+	}
+}
+
+// A tool's span can come before the run masks a word in it.
+func TestUnitSpansHideWhatIsMaskedLater(t *testing.T) {
+	s := newSpans(t.Context(), "", "", time.Now)
+	s.begin(wire.WorkerStatePLANNING)
+	s.received([]*tracepb.ResourceSpans{{ScopeSpans: []*tracepb.ScopeSpans{{Spans: []*tracepb.Span{{Name: "read m4sk-w0rd"}}}}}})
+	masked := func(text string) string { return strings.ReplaceAll(text, "m4sk-w0rd", "*****") }
+	data, err := s.take(nil, masked, "no m4sk-w0rd", MaxTrace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "m4sk-w0rd") || !strings.Contains(string(data), "read *****") || !strings.Contains(string(data), "no *****") {
+		t.Errorf("the spans are kept as %q", data)
 	}
 }
 

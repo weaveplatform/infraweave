@@ -173,6 +173,26 @@ func TestUnitExecSpansNameHooksAndTheProviderCache(t *testing.T) {
 	}
 }
 
+// A word that ::add-mask names is in the hooks that came before it took
+// effect, and in the hook that names it.
+func TestUnitExecSpansHideWhatARunMasks(t *testing.T) {
+	w := newWorld(t)
+	w.h.Spec.Hooks = map[string][]string{"before_plan": {
+		": m4sk-w0rd", ": " + strings.Repeat("x", 195) + "m4sk-w0rd", "echo ::add-mask m4sk-w0rd",
+	}}
+	if err := w.run(); err != nil {
+		t.Fatal(err)
+	}
+	got := w.spans("PLANNING")
+	for hook, want := range map[string]string{
+		"before_plan 1": ": *****", "before_plan 2": ": " + strings.Repeat("x", 195) + "***…", "before_plan 3": "echo ::add-mask *****",
+	} {
+		if command := attribute(got[hook], kernel.HookCommandAttribute); command != want {
+			t.Errorf("the command of %s is kept as %q", hook, command)
+		}
+	}
+}
+
 func TestUnitExecSpansOfAFailure(t *testing.T) {
 	w := newWorld(t)
 	w.h.Spec.Hooks = map[string][]string{"before_init": {"(exit 3)"}}

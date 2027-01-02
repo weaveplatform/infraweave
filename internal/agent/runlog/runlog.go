@@ -174,6 +174,10 @@ func (l *Log) Add(words ...[]byte) {
 	l.lines.Add(words...)
 }
 
+// Sync waits until every line written before it is read, so that Masked
+// hides each word they add.
+func (l *Log) Sync(ctx context.Context) error { return l.sync(ctx, false) }
+
 // Masked answers s with what the log masks hidden, for text of the run that
 // leaves it by another way than the log.
 func (l *Log) Masked(s string) string {

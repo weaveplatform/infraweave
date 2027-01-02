@@ -136,7 +136,8 @@ func (s *spans) cached(cache bool) {
 }
 
 // beginHook starts the span of a hook, below the state's or, once the run
-// ended, the root.
+// ended, the root. Its command is whole until take, as a mask that came after
+// a cut would miss the part of a secret the cut left.
 func (s *spans) beginHook(name, command string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -230,12 +231,33 @@ func lasted(s *tracepb.Span) uint64 {
 	return s.GetEndTimeUnixNano() - s.GetStartTimeUnixNano()
 }
 
+// hide masks what the spans say of the run, and then shortens the hooks'
+// commands.
+func (s *spans) hide(masked func(string) string) {
+	for _, span := range append([]*tracepb.Span{s.root}, s.ended...) {
+		if span.GetStatus() != nil {
+			span.Status.Message = masked(span.GetStatus().GetMessage())
+		}
+		for _, a := range span.GetAttributes() {
+			if a.GetKey() == kernel.HookCommandAttribute {
+				hideValue(a.GetValue(), func(command string) string { return shortened(masked(command)) })
+			}
+		}
+	}
+	s.size = 0
+	for _, t := range s.tools {
+		hide([]*tracepb.ResourceSpans{{Resource: t.resource, ScopeSpans: []*tracepb.ScopeSpans{{Spans: []*tracepb.Span{t.span}}}}}, masked)
+		s.size += weight(t.span)
+	}
+}
+
 // take ends the state's span, if one runs, failed with failure unless that
 // is empty, and answers what was recorded since the last take, at most
-// limit bytes encoded. The root span is in every answer as it is so far,
+// limit bytes encoded. It masks all of it, since a word the run masks can be
+// in a span that came before. The root span is in every answer as it is so far,
 // so whichever object is the last names the whole execution, and a runner
 // that is killed leaves the earlier ones complete.
-func (s *spans) take(resource *resourcepb.Resource, failure string, limit int) ([]byte, error) {
+func (s *spans) take(resource *resourcepb.Resource, masked func(string) string, failure string, limit int) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	state := s.state
@@ -247,6 +269,7 @@ func (s *spans) take(resource *resourcepb.Resource, failure string, limit int) (
 		s.root.Status = failed(failure)
 	}
 	s.root.EndTimeUnixNano = nanos(s.now())
+	s.hide(masked)
 	own := &tracepb.ResourceSpans{Resource: resource, ScopeSpans: []*tracepb.ScopeSpans{{
 		Scope: &commonpb.InstrumentationScope{Name: "infraweave.runner", Version: buildinfo.Version()},
 		Spans: append([]*tracepb.Span{s.root}, s.ended...),
@@ -322,7 +345,7 @@ func (r *run) saveSpans(ctx context.Context, rep wire.RunReport) {
 			return named && value != "" || e == "TF_PLUGIN_CACHE_DIR"
 		}))
 	}
-	data, err := r.spans.take(r.resource(), r.log.Masked(failure(rep)), MaxTrace)
+	data, err := r.taken(ctx, failure(rep))
 	if err == nil {
 		r.export(ctx, data)
 		err = r.scratch()
@@ -342,6 +365,18 @@ func (r *run) saveSpans(ctx context.Context, rep wire.RunReport) {
 		_, _ = fmt.Fprintf(r.log, "infraweave: the %s trace is not saved: %v\n", rep.State, err)
 		r.d.Log.WarnContext(ctx, "trace not saved", "run", r.h.Run, "state", rep.State, "error", err)
 	}
+}
+
+// taken are the spans recorded since the last ones, masked as the log is once
+// it has read every line so far. Without that wait a word the last lines mask
+// could be in them, so a wait that fails leaves them out.
+func (r *run) taken(ctx context.Context, failure string) ([]byte, error) {
+	unread := r.log.Sync(ctx)
+	data, err := r.spans.take(r.resource(), r.log.Masked, failure, MaxTrace)
+	if unread != nil {
+		return nil, unread //nolint:wrapcheck // names the log
+	}
+	return data, err
 }
 
 // scratch makes the run's temporary directory when its preparation did not
