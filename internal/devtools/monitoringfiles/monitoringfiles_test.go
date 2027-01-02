@@ -36,7 +36,7 @@ func read(t *testing.T, file string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(raw)
+	return strings.ReplaceAll(string(raw), "\r\n", "\n") // as a Windows checkout has them
 }
 
 // served are the labels of each series infraweave serves, by its name in a
