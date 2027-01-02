@@ -6,7 +6,7 @@ info:
     The installation operator's API: organizations, their
     first accounts and their break-glass credentials; tiers, the billing
     switch and each organization's tier and grants; the queue's dead jobs;
-    and the data key's rotation. Only an operator
+    the data key's rotation; and the installation's status. Only an operator
     token, which an operator key from auth.operator.keys exchanges for at
     POST /api/v1/auth/token, reaches it; any other credential answers 401.
     Spacelift has no counterpart, so it is outside the parity surface.
@@ -35,6 +35,10 @@ tags:
   - name: Queue
     description: >-
       The queue's dead jobs, across every organization.
+  - name: Status
+    description: >-
+      Whether the installation works: its processes, dependencies, queues and
+      worker pools.
   - name: Secrets
     description: >-
       The data key that seals secrets at rest.

@@ -311,3 +311,35 @@ func TestUnitConfigRetention(t *testing.T) {
 		})
 	}
 }
+
+// silent is a bucket whose reads end with err.
+type silent struct {
+	recorder
+
+	err error
+}
+
+func (s *silent) Get(context.Context, string) (io.ReadCloser, error) { return nil, s.err }
+
+func TestUnitReach(t *testing.T) {
+	c := objectstore.Defaults()
+	c.Buckets.States = "states-bucket"
+	def, states := &silent{err: objectstore.ErrNotFound}, &silent{err: objectstore.ErrNotFound}
+	s, err := objectstore.New(c, func(bucket string) (objectstore.Bucket, error) {
+		if bucket == "states-bucket" {
+			return states, nil
+		}
+		return def, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reach(t.Context()); err != nil {
+		t.Errorf("buckets that answer: %v", err)
+	}
+	states.err = errors.New("connection refused")
+	if err := s.Reach(t.Context()); !errors.Is(err, states.err) || strings.Count(err.Error(), "bucket ") != 1 ||
+		!strings.Contains(err.Error(), "states-bucket") {
+		t.Errorf("a bucket that doesn't answer: %v", err)
+	}
+}

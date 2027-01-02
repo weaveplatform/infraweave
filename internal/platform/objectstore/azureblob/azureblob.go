@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/streaming"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blockblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
@@ -186,8 +187,10 @@ func isNotFound(err error) bool {
 	return errors.As(err, &re) && re.StatusCode == http.StatusNotFound
 }
 
+// notFound maps a blob that doesn't exist to ErrNotFound, but not a missing
+// container.
 func notFound(op, key string, err error) error {
-	if isNotFound(err) {
+	if isNotFound(err) && !bloberror.HasCode(err, bloberror.ContainerNotFound) {
 		return objectstore.ErrNotFound
 	}
 	return fmt.Errorf("azureblob: %s %s: %w", op, key, err)

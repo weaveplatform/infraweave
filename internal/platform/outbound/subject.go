@@ -112,6 +112,9 @@ func (t transport) record(r *http.Request, resp *http.Response, err error, ended
 	if !ok {
 		return
 	}
+	if t.dependency == ObjectStore && err == nil && resp.StatusCode == http.StatusNotFound && noObject(peek(resp)) {
+		ended = outcomeOK
+	}
 	c := Call{Subject: about, Ended: ended}
 	switch {
 	case c.Succeeded():
@@ -128,6 +131,13 @@ func (t transport) record(r *http.Request, resp *http.Response, err error, ended
 		c.Message = clean(string(peek(resp)), r)
 	}
 	(*to).Record(c)
+}
+
+// noObject reports whether a 404 of an object store says that the object, and
+// not its bucket, doesn't exist. The store then works: it is how the health
+// check, which asks for an object no one stores, sees it recover.
+func noObject(answer []byte) bool {
+	return bytes.Contains(answer, []byte("NoSuchKey")) || bytes.Contains(answer, []byte("BlobNotFound"))
 }
 
 // peek reads the start of resp's body and leaves the body as it was.

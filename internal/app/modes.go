@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/heartbeat"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
@@ -155,6 +156,7 @@ func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 	health := observe.NewHealth(time.Now)
 	databaseChecks(health, db)
 	keyringCheck(health, keys)
+	storeChecks(health, objs.store)
 	// One listening connection per process; every subscriber subscribes
 	// before it runs, so none misses the first Resync.
 	l := notify.NewListener(db.ConnConfig, log)
@@ -197,6 +199,7 @@ func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 	if err := domains.Cloud.Ready(ctx); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	health.Startup("signing_keys", domains.Access.LoadSigningKeys)
 	if m.API {
 		revoked, _ := l.Subscribe(notify.Invalidate) // one of notify.Channels, so never an error
 		wg.Go(func() { domains.Access.WatchSessions(background, revoked) })
@@ -245,6 +248,10 @@ func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		}
 	}
 	wg.Go(func() { l.Run(background) })
+	if err := health.Measure(meters.Meter("infraweave/health")); err != nil {
+		return err //nolint:wrapcheck // names the instrument
+	}
+	wg.Go(func() { beat(background, health, heartbeat.New(db.Primary(), m.String()), log) })
 	routes := observe.Routes{Metrics: scrape, Profiles: c.Server.AdminPprof}
 	if m.API && c.Telemetry.AccountMetrics.Enabled {
 		routes.Accounts = observe.NewAccountMetrics(
@@ -256,7 +263,7 @@ func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		m,
 		g,
 		domains,
-		platform(db.Primary(), provider),
+		platform(db.Primary(), provider, domains),
 		blobRecords,
 		health,
 		routes,
@@ -296,6 +303,44 @@ func keyringCheck(h *observe.Health, keys *crypt.Keyring) {
 	})
 }
 
+// storeChecks registers that every bucket answers, for startup. A store that
+// fails later leaves the process ready, since taking every replica out of the
+// load balancer would make a storage outage a total one.
+//
+// ref: decision 0017 § "Health"
+func storeChecks(h *observe.Health, s objectstore.Store) {
+	h.Startup("objectstore", s.Reach)
+	h.Degrading("objectstore", s.Reach)
+}
+
+// beat refreshes the health checks' results and writes them as the process's
+// heartbeat until ctx ends, and then deletes the heartbeat.
+func beat(ctx context.Context, h *observe.Health, heart *heartbeat.Heart, log *slog.Logger) {
+	tick := time.NewTicker(heartbeat.Every)
+	defer tick.Stop()
+	failing := false
+	for {
+		err := heart.Beat(ctx, h.Refresh(ctx))
+		if err != nil && ctx.Err() == nil && !failing {
+			log.Warn("the process's heartbeat was not written", "error", err)
+		}
+		failing = err != nil
+		select {
+		case <-ctx.Done():
+			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), lastBeat)
+			defer cancel()
+			if err := heart.Stop(last); err != nil {
+				log.Warn("the process's heartbeat was not deleted", "error", err)
+			}
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// lastBeat bounds the deletion of the heartbeat of a process that stops.
+const lastBeat = 2 * time.Second
+
 // handlers are mode m's two listeners' handlers: the API, behind the
 // controls whose state g holds, serving the operations of the domains d
 // and the installation's own through p, and holding objects as b, or nil
@@ -328,8 +373,9 @@ func postgresGuards(ctx context.Context, wg *sync.WaitGroup, c config.Server, db
 }
 
 // platform is the installation's own operations' reach: the queue on pool,
-// and the data key's rotation, wrapped by provider, whatever its age.
-func platform(pool keysDB, provider kek.Provider) Platform {
+// the data key's rotation, wrapped by provider, whatever its age, and what
+// the installation's status joins.
+func platform(pool keysDB, provider kek.Provider, d Domains) Platform {
 	q := queue.New(pool)
 	return Platform{
 		Queues: q,
@@ -337,6 +383,9 @@ func platform(pool keysDB, provider kek.Provider) Platform {
 		RotateKey: func(ctx context.Context) (uint32, error) {
 			return rotateKeys(ctx, pool, q, provider, 0)
 		},
+		Processes:    func(ctx context.Context) ([]heartbeat.Process, error) { return heartbeat.Seen(ctx, pool) },
+		Dependencies: d.Health,
+		Pools:        d.Workers.PoolStatuses,
 	}
 }
 

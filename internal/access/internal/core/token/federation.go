@@ -38,6 +38,10 @@ func NewFederation(store Store, policy Policy, now func() time.Time) *Federation
 // authn.keys.rotate. It creates no first key.
 func (f *FederationService) Rotate(ctx context.Context) error { return f.keys.rotate(ctx) }
 
+// Load opens the active key, if there is one, so that a server that can't sign
+// says so before it is asked to.
+func (f *FederationService) Load(ctx context.Context) error { return f.keys.load(ctx) }
+
 // Sign signs claims as a JWT with the active federation key, under its
 // algorithm, its kid in the header, creating the first key when there is
 // none; replicas that do so together agree on one. The caller sets every

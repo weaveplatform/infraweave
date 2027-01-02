@@ -90,3 +90,25 @@ Feature: Observability and health
     Then "GET /debug/pprof/heap" on the admin listener answers a Go profile
     And "GET /debug/pprof/" on the admin listener answers 200
     And "GET /debug/pprof/heap" on the API listener answers 404
+
+  @objectstore
+  Scenario: A server whose object store stops answering stays ready and says so
+    Given the scenario's servers reach the object store through a relay of their own
+    And a running infraweave server
+    Then "GET /startupz" on the admin listener eventually answers 200
+    And a scrape of the server eventually shows 'infraweave_health_check{check="objectstore"}' at 1
+    When the scenario's object store stops answering
+    Then "GET /readyz?verbose" on the admin listener eventually reports the check "objectstore" as degraded
+    And "GET /readyz" on the admin listener answers 200
+    And a scrape of the server eventually shows 'infraweave_health_check{check="objectstore"}' at 0
+    When the scenario's object store answers again
+    Then a scrape of the server eventually shows 'infraweave_health_check{check="objectstore"}' at 1
+
+  Scenario: A scheduler that claims no jobs is not ready
+    Given a running infraweave scheduler
+    Then "GET /readyz" on the admin listener eventually answers 200
+    When another client locks the jobs table
+    Then "GET /readyz?verbose" on the admin listener eventually reports the check "queue_claims" as fail
+    And "GET /readyz" on the admin listener answers 503
+    When the jobs table is unlocked
+    Then "GET /readyz" on the admin listener eventually answers 200

@@ -62,6 +62,22 @@ func (k *keySet) signer(ctx context.Context) (signer.Signer, error) {
 	return sg, nil
 }
 
+// load opens the active key as the first signature would. Under onUse, a
+// purpose with no key yet has none to open.
+func (k *keySet) load(ctx context.Context) error {
+	if k.onUse {
+		keys, err := k.store.Keys(ctx, k.purpose)
+		if err != nil {
+			return fmt.Errorf("read %s signing keys: %w", k.purpose, err)
+		}
+		if len(keys) == 0 {
+			return nil
+		}
+	}
+	_, err := k.signer(ctx)
+	return err
+}
+
 // activeKey returns the active key's ID, creating the first key when the
 // purpose has none. Bootstrapping goes through Rotate, so replicas that
 // start together on an empty table agree on one key.

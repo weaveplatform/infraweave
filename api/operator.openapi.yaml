@@ -4,7 +4,7 @@ info:
   title: infraweave operator API
   version: 0.1.0
   description: >-
-    The installation operator's API: organizations, their first accounts and their break-glass credentials; tiers, the billing switch and each organization's tier and grants; the queue's dead jobs; and the data key's rotation. Only an operator token, which an operator key from auth.operator.keys exchanges for at POST /api/v1/auth/token, reaches it; any other credential answers 401. Spacelift has no counterpart, so it is outside the parity surface.
+    The installation operator's API: organizations, their first accounts and their break-glass credentials; tiers, the billing switch and each organization's tier and grants; the queue's dead jobs; the data key's rotation; and the installation's status. Only an operator token, which an operator key from auth.operator.keys exchanges for at POST /api/v1/auth/token, reaches it; any other credential answers 401. Spacelift has no counterpart, so it is outside the parity surface.
 servers:
   - url: /operator/v1
     description: The operator API's prefix on the server's single listener.
@@ -24,6 +24,9 @@ tags:
   - name: Queue
     description: >-
       The queue's dead jobs, across every organization.
+  - name: Status
+    description: >-
+      Whether the installation works: its processes, dependencies, queues and worker pools.
   - name: Secrets
     description: >-
       The data key that seals secrets at rest.
@@ -1076,6 +1079,38 @@ paths:
           $ref: '#/components/responses/ApiDisabled'
         default:
           $ref: '#/components/responses/Problem'
+  /status:
+    get:
+      summary: Read the installation's status
+      description: >-
+        What every server process last said of itself, whether the systems they depend on work, and how far the queues and the worker pools are behind. An orchestrator should use each process's own health probes instead, which don't need the database.
+      operationId: installationStatus
+      x-infraweave-feature: operator
+      tags:
+        - Status
+      x-infraweave-cost: standard
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationStatus'
+          description: The installation's status.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
   /tiers:
     get:
       summary: List tiers
@@ -1655,6 +1690,41 @@ components:
         nextCursor:
           type: string
           description: Pass as cursor to fetch the next page. Absent on the last page.
+    DependencyError:
+      description: Why the last failed call failed. Absent before the first one.
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          description: The HTTP status of the answer, or unreachable when no answer came.
+          type: string
+        message:
+          description: The start of the answer, without any value the request was sent with.
+          type: string
+    DependencyStatus:
+      description: Whether a system the installation depends on works, from how calls to it ended.
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          description: objectstore, kek or signer.
+          type: string
+        status:
+          description: >-
+            UNKNOWN before the first call, as for a key service the installation doesn't use, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+          type: string
+          enum: [FAILING, HEALTHY, UNKNOWN]
+        lastSuccessAt:
+          description: >-
+            When a call last succeeded, in Unix seconds. It can be up to a minute behind. Absent before the first one.
+          type: integer
+          format: int64
+        lastFailureAt:
+          description: When a call last failed, in Unix seconds. Absent before the first one.
+          type: integer
+          format: int64
+        lastError:
+          $ref: '#/components/schemas/DependencyError'
     Entitlement:
       description: 'An organization''s tier and grants, and what they entitle it to while billing is on: the tier''s features and the granted ones, less features.disabled and every feature whose requirements that leaves out, with each limit''s value from a grant, else the tier.'
       type: object
@@ -1703,6 +1773,54 @@ components:
           description: Limit values set above or below the tier's, by limit name.
           items:
             $ref: '#/components/schemas/LimitGrant'
+    HealthCheck:
+      description: How a health check of a process last ended.
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          description: What is checked, such as postgres.
+          type: string
+        status:
+          description: >-
+            Whether it passed. A process with a degraded check still serves, and one with a failed check doesn't.
+          type: string
+          enum: [ok, degraded, fail]
+        error:
+          description: Why it didn't pass. Absent when it passed.
+          type: string
+    InstallationStatus:
+      description: >-
+        What runs in the installation and whether it works: its server processes, the systems they depend on, its job queues and its worker pools.
+      type: object
+      required: [processes, versionsAgree, dependencies, queues, workerPools]
+      properties:
+        processes:
+          description: >-
+            The server processes seen in the last minute, by mode and then by when they started.
+          type: array
+          items:
+            $ref: '#/components/schemas/ServerProcess'
+        versionsAgree:
+          description: >-
+            Whether all the processes run the same version and commit. It is false for a while during a rolling upgrade.
+          type: boolean
+        dependencies:
+          description: The object store, the key service and the signer.
+          type: array
+          items:
+            $ref: '#/components/schemas/DependencyStatus'
+        queues:
+          description: Every job queue.
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueStatus'
+        workerPools:
+          description: >-
+            Every account's worker pools, and the installation's public one when it has workers.
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkerPoolStatus'
     LimitGrant:
       description: One limit's granted value.
       type: object
@@ -1901,6 +2019,61 @@ components:
           type: boolean
           default: false
           description: Release an abandoned controller binding, requiring a different key and no remaining workers or active assignments.
+    QueueStatus:
+      description: The jobs of one queue.
+      type: object
+      required: [name, pending, running, dead, oldestPendingSeconds]
+      properties:
+        name:
+          description: The queue.
+          type: string
+        pending:
+          description: The jobs that are due and wait for a scheduler.
+          type: integer
+          format: int32
+        running:
+          description: The jobs a scheduler runs.
+          type: integer
+          format: int32
+        dead:
+          description: The jobs that used up their attempts and wait for an operator.
+          type: integer
+          format: int32
+        oldestPendingSeconds:
+          description: How long the oldest pending job has been due, 0 without one.
+          type: integer
+          format: int64
+    ServerProcess:
+      description: A server process, as it last reported itself. It reports every 15 seconds.
+      type: object
+      required: [id, mode, version, commit, startedAt, seenAt, checks]
+      properties:
+        id:
+          description: The process's ID, new each time it starts.
+          type: string
+        mode:
+          description: >-
+            What the process runs: serve, scheduler, or serve,scheduler for a process that runs both.
+          type: string
+        version:
+          description: The version it runs.
+          type: string
+        commit:
+          description: The commit it was built from.
+          type: string
+        startedAt:
+          description: When it started, in Unix seconds.
+          type: integer
+          format: int64
+        seenAt:
+          description: When it last reported, in Unix seconds.
+          type: integer
+          format: int64
+        checks:
+          description: Its health checks, by name.
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheck'
     Tier:
       description: 'A tier: a set of features and a set of limit values.'
       type: object
@@ -2000,6 +2173,36 @@ components:
         nextCursor:
           type: string
           description: Pass as cursor to fetch the next page. Absent on the last page.
+    WorkerPoolStatus:
+      description: The registered workers of one worker pool, by status.
+      type: object
+      required: [id, name, idle, busy, drained, offline]
+      properties:
+        id:
+          description: The pool's ULID, or public for the installation's public workers.
+          type: string
+        account:
+          description: The ULID of the account the pool belongs to. Absent for the public workers.
+          type: string
+        name:
+          description: The pool's name.
+          type: string
+        idle:
+          description: The workers that wait for a run.
+          type: integer
+          format: int32
+        busy:
+          description: The workers that run one.
+          type: integer
+          format: int32
+        drained:
+          description: The workers that take no new run.
+          type: integer
+          format: int32
+        offline:
+          description: The workers that stopped polling.
+          type: integer
+          format: int32
   securitySchemes:
     bearerAuth:
       type: http

@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
@@ -188,10 +189,14 @@ func (b *Bucket) upload(ctx context.Context, key string, id *string, r io.Reader
 }
 
 // notFound maps S3's 404s, NoSuchKey from GetObject and a bodiless 404
-// from HeadObject, to ErrNotFound.
+// from HeadObject, to ErrNotFound, but not a bucket that doesn't exist.
 func notFound(op, key string, err error) error {
-	var re *awshttp.ResponseError
-	if errors.As(err, &re) && re.HTTPStatusCode() == http.StatusNotFound {
+	var (
+		re      *awshttp.ResponseError
+		refusal smithy.APIError
+	)
+	missing := errors.As(err, &refusal) && refusal.ErrorCode() == "NoSuchBucket"
+	if errors.As(err, &re) && re.HTTPStatusCode() == http.StatusNotFound && !missing {
 		return objectstore.ErrNotFound
 	}
 	return fmt.Errorf("s3: %s %s: %w", op, key, err)

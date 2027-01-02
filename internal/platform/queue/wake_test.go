@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -112,6 +113,9 @@ func TestUnitWorkersClaimFailure(t *testing.T) {
 			polls <- q
 		}
 	}
+	if err := w.Claiming(); !errors.Is(err, ErrStalled) {
+		t.Errorf("workers that don't run: %v", err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -119,6 +123,9 @@ func TestUnitWorkersClaimFailure(t *testing.T) {
 		close(done)
 	}()
 	<-polls
+	if err := w.Claiming(); !errors.Is(err, ErrStalled) || !strings.Contains(err.Error(), "default") {
+		t.Errorf("workers whose claims fail: %v", err)
+	}
 	cancel()
 	<-done
 	if got := strings.Count(out.String(), "queue claim failed"); got != 1 {

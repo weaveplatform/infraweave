@@ -334,7 +334,13 @@ func TestUnitFederationStoreFailures(t *testing.T) {
 	if _, _, err := f.FederationKey(ctx, "k"); !errors.Is(err, errDown) {
 		t.Errorf("FederationKey = %v", err)
 	}
+	if err := f.Load(ctx); !errors.Is(err, errDown) {
+		t.Errorf("Load = %v", err)
+	}
 	store.err = nil
+	if err := f.Load(ctx); err != nil || len(store.live(token.Federation)) != 0 {
+		t.Errorf("Load of no key = %v, %d keys", err, len(store.live(token.Federation)))
+	}
 	store.inert = true
 	if _, err := f.FederationKeys(ctx); !errors.Is(err, token.ErrNoKey) {
 		t.Errorf("FederationKeys on a store that applies nothing = %v, want ErrNoKey", err)

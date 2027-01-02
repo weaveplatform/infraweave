@@ -276,7 +276,7 @@ Checks per process mode:
 | Process mode | Startup checks | Readiness checks |
 |---|---|---|
 | `serve` | config decoded; schema at the version this binary expects (decision 0005); signing keys loaded (decision 0006); object storage bucket reachable | PostgreSQL answers `SELECT 1` through the pool |
-| `scheduler` | as `serve` for schema; every queue kind has a registered handler | PostgreSQL answers; the lease loop has completed a poll within twice its interval |
+| `scheduler` | as `serve`; every queue kind has a registered handler | PostgreSQL answers; the lease loop has completed a poll within twice its interval |
 | `launcher` | registered with the server with a valid pool token; the container runtime (Docker or Kubernetes) answers | the server answered a poll within three poll intervals; the runtime answers |
 | `vcs-agent` | connected to the server with a valid VCS agent pool token (decision 0012) | the server answered a poll within three poll intervals |
 | `flows-agent` | connected to the agent gateway with a valid Flows agent pool token; the container runtime answers ([0018](0018-flows-runtime.md)) | the gateway socket is open; the runtime answers |
@@ -287,7 +287,9 @@ Checks per process mode:
   operations that need it fail with their own errors and a degraded entry
   appears in `/readyz?verbose`, but the process stays ready: removing every
   replica from the load balancer would turn a storage outage into a total
-  outage.
+  outage. The check asks each bucket for an object that no one stores, so it
+  needs no permission beyond the server's own, and runs with the heartbeat
+  every 15 seconds, never within a probe.
 - `/readyz?verbose` and `/startupz?verbose` answer JSON
   `{"status": "ok"|"fail", "checks": {"<name>": {"status": …, "error": …}}}`.
   Without `verbose`, the body is `ok` or `fail`.
@@ -435,13 +437,16 @@ and latest check results every 15 seconds. `installationStatus`,
 `GET /operator/v1/status` on the operator API, answers:
 
 - the processes seen in the last minute with their checks, and whether their
-  versions agree; `infraweave all` is one process of mode `serve,scheduler`;
+  versions and commits agree; `infraweave all` is one process of mode `serve,scheduler`;
 - the status of `objectstore`, `kek` and `signer`;
 - each queue's pending, running and dead jobs and its oldest pending age;
 - each worker pool's workers by status.
 
 It never replaces the probes: an orchestrator decides about one process from
 that process's own answer, which doesn't need the database to be read.
+
+A process deletes its record as it stops. The records of processes that could
+not are deleted after 10 minutes.
 
 #### Logs over OTLP
 

@@ -66,6 +66,19 @@ func sendFor(t *testing.T, rt http.RoundTripper, r *http.Request) string {
 	return string(body)
 }
 
+func TestUnitAnObjectStoreWithoutTheObjectWorks(t *testing.T) {
+	for body, recorded := range map[string]bool{
+		"<Code>NoSuchKey</Code>": true, "<Code>BlobNotFound</Code>": true,
+		"<Code>NoSuchBucket</Code>": false, "": false,
+	} {
+		got := keeping(t)
+		sendFor(t, Transport(ObjectStore, answering(http.StatusNotFound, body)), request(t.Context(), t, "https://store.example/k", nil))
+		if (len(*got) == 1 && (*got)[0].Succeeded()) != recorded {
+			t.Errorf("%q: recorded %+v", body, *got)
+		}
+	}
+}
+
 func TestUnitCallsAreRecordedForTheirSubject(t *testing.T) {
 	about := Subject{Account: kernel.NewAccountID(), Kind: "vcs_integration", ID: kernel.NewULID()}
 	for name, c := range map[string]struct {

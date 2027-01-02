@@ -331,6 +331,12 @@ func TestUnitTokenStoreFailures(t *testing.T) {
 	) {
 		t.Errorf("Issue = %v, want the signer's error", err)
 	}
+	if err := token.New(failing, issuer, token.Policy{}, time.Now).Load(ctx); !errors.Is(err, errDown) {
+		t.Errorf("Load = %v, want the signer's error", err)
+	}
+	if err := svc.Load(ctx); err != nil {
+		t.Errorf("Load = %v", err)
+	}
 }
 
 type failingSigner struct{ *memStore }

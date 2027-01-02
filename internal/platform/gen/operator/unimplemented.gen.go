@@ -114,6 +114,10 @@ func (UnimplementedStrict) SecretsRotate(context.Context, SecretsRotateRequestOb
 	return nil, &problem.NotImplementedError{OperationID: "secretsRotate", Route: "POST /secrets/rotate"}
 }
 
+func (UnimplementedStrict) InstallationStatus(context.Context, InstallationStatusRequestObject) (InstallationStatusResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "installationStatus", Route: "GET /status"}
+}
+
 func (UnimplementedStrict) Tiers(context.Context, TiersRequestObject) (TiersResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "tiers", Route: "GET /tiers"}
 }

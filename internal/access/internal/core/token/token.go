@@ -137,6 +137,10 @@ func New(store Store, issuer string, policy Policy, now func() time.Time) *Servi
 	}
 }
 
+// Load opens the active key, creating the first one when there is none, so
+// that a server that can't sign says so before it is asked to.
+func (s *Service) Load(ctx context.Context) error { return s.keys.load(ctx) }
+
 // WithRunIssuer makes iss the iss of in-run API tokens, which a run's
 // tools may verify apart from every other token; empty keeps the issuer.
 func (s *Service) WithRunIssuer(iss string) *Service {

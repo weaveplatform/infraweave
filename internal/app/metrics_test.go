@@ -35,6 +35,7 @@ var instrumentNames = []string{
 	"http.server.request.duration",
 	"infraweave.cloud.azure.rotation.failing",
 	"infraweave.db.pool.acquire_duration",
+	"infraweave.health.check",
 	"infraweave.db.pool.connections",
 	"infraweave.db.size",
 	"infraweave.dependency.duration",
