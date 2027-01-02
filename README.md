@@ -5,7 +5,7 @@
 [![Go Version](https://img.shields.io/github/go-mod/go-version/weaveplatform/infraweave?logo=go)](go.mod)
 [![Go Reference](https://pkg.go.dev/badge/github.com/weaveplatform/infraweave/pkg/sdk.svg)](https://pkg.go.dev/github.com/weaveplatform/infraweave/pkg/sdk)
 [![License](https://img.shields.io/github/license/weaveplatform/infraweave)](LICENSE)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3-6BA539?logo=openapiinitiative&logoColor=white)](api/api.openapi.yaml)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-6BA539?logo=openapiinitiative&logoColor=white)](api/api.openapi.yaml)
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-certified%20Go%20module-0A66C2)](docs/research/decisions/0013-secrets-at-rest.md#fips-140-3)
 
 infraweave is a containerised, self-hosted platform for running infrastructure

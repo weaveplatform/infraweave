@@ -10,7 +10,7 @@ Feature: Served API specification
 
   Scenario: The bundle is what its fragments say
     Then the bundle is up to date with api/src/api
-    And the API validates as OpenAPI 3.0.3
+    And the API validates as OpenAPI 3.1.0
 
   Scenario: The Stacks family is served in full
     Then every reference operation tagged "Stacks" is in the API with the same method, path and operationId

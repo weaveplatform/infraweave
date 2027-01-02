@@ -117,10 +117,10 @@ under `/spaces/{id}`.
 
 ## Schemas
 
-| GraphQL | OpenAPI 3.0.3 |
+| GraphQL | OpenAPI 3.1.0 |
 |---|---|
 | `T!` | listed in `required` |
-| `T` (nullable) | `nullable: true` |
+| `T` (nullable) | `type: [<type>, 'null']`; a reference is left out of `required` instead |
 | enum | `type: string` + `enum` |
 | union / interface | `oneOf` + `discriminator: {propertyName: kind}` |
 | object field returning another resource | `$ref: <Type>Ref` (`{id}` only), which also breaks recursion |

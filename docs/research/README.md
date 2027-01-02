@@ -103,7 +103,7 @@ exclusion is recorded with its evidence.
 | terraform-provider-spacelift | v1.57.0 | MIT |
 | Go | 1.27.4 | module baseline |
 | chi | v5.5.0 | |
-| kin-openapi | v0.152.0 | OpenAPI 3.0.3 validation |
+| kin-openapi | v0.152.0 | OpenAPI 3.1.0 validation |
 | oapi-codegen | v2.8.1 | strict chi server and client |
 | godog | v0.16.0 | Gherkin acceptance |
 

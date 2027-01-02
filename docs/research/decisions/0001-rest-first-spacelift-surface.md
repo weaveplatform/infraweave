@@ -274,7 +274,7 @@ Decision 0023 records its design.
 Implemented:
 
 - `make verify-reference` checks that the committed reference is exactly what
-  the snapshots generate, and that it validates as OpenAPI 3.0.3.
+  the snapshots generate, and that it validates as OpenAPI 3.1.0.
 - `test/acceptance/features/api/reference_spec.feature` checks that every root
   field is accounted for and that no mutation is RPC-shaped, and checks the
   core collections, ids moved from inputs into paths, and auth.
