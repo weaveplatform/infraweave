@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -379,5 +380,105 @@ func TestAccStackHoldRace(t *testing.T) {
 		return d.Stacks.Stacks().Hold(ctx, acct, ids["deleted"]) //nolint:wrapcheck // read as is
 	}); !errors.Is(err, stacksapi.ErrNotFound) {
 		t.Errorf("a hold of a deleted stack = %v, want ErrNotFound", err)
+	}
+}
+
+// TestAccVCSIntegrationBindRace checks the bind of a stack and of a module
+// to a VCS integration as the server wires the three domains: a delete of
+// the integration that starts while a transaction binds to it waits for
+// it, then detaches what it committed, so neither keeps the ID of an
+// integration that is gone.
+func TestAccVCSIntegrationBindRace(t *testing.T) {
+	w := newHoldWorld(t)
+	binds := map[string]func(ctx context.Context, integration kernel.ULID) error{
+		"stacks": func(ctx context.Context, integration kernel.ULID) error {
+			_, err := w.d.Stacks.API().StackCreate(ctx, api.StackCreateRequestObject{
+				Body: &api.StackCreateRequest{Input: api.StackInput{
+					Name: "Bound", Namespace: new("acme"), Repository: "infra", Branch: "main",
+					Provider: new(api.VCSProviderGITLAB), Space: new("hold"),
+					VcsIntegrationId: new(integration.String()),
+				}},
+			})
+			return err //nolint:wrapcheck // the test reads it as it is
+		},
+		"modules": func(ctx context.Context, integration kernel.ULID) error {
+			if err := w.d.VCS.ModuleIntegrations().
+				Bindable(ctx, w.acct, w.acct.ULID, "GITLAB", integration); err != nil {
+				return err //nolint:wrapcheck // as above
+			}
+			_, err := tx.Q(ctx, w.q).Exec(ctx, `INSERT INTO modules (account_id, id, slug, name,
+					terraform_provider, space_id, provider, namespace, repository, branch,
+					workflow_tool, vcs_integration_id)
+				VALUES ($1, $2, 'terraform-aws-vpc', 'vpc', 'aws', $3, 'GITLAB', 'acme',
+					'terraform-aws-vpc', 'main', 'TERRAFORM_FOSS', $4)`,
+				w.acct, kernel.NewULID(), w.acct.ULID, integration)
+			return err //nolint:wrapcheck // as above
+		},
+	}
+	for table, bind := range binds {
+		t.Run(table, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(w.admin, time.Minute)
+			defer cancel()
+			created, err := w.d.VCS.API().GitlabIntegrationCreate(ctx, api.GitlabIntegrationCreateRequestObject{
+				Body: &api.GitlabIntegrationCreateRequest{
+					ApiHost: "https://gitlab.example.com", PrivateToken: "token",
+					CustomInput: &api.CustomVCSInput{Name: table, SpaceID: "hold"},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			name := created.(api.GitlabIntegrationCreate201JSONResponse).Body.Id
+			integration, err := kernel.ParseULID(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var (
+				bound, deleted error
+				wg             sync.WaitGroup
+			)
+			binding, release, gone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			wg.Go(func() {
+				bound = tx.Do(ctx, w.q, tx.Options{}, func(ctx context.Context) error {
+					err := bind(ctx, integration)
+					close(binding)
+					<-release
+					return err
+				})
+			})
+			<-binding
+			wg.Go(func() {
+				defer close(gone)
+				_, deleted = w.d.VCS.API().GitlabIntegrationDelete(ctx,
+					api.GitlabIntegrationDeleteRequestObject{GitlabIntegrationId: name})
+			})
+			// A delete that does not wait ends here instead, and the count
+			// below finds what it left behind.
+			for waiting := false; !waiting; {
+				select {
+				case <-gone:
+					waiting = true
+				default:
+					if err := w.q.QueryRow(ctx, `SELECT count(*) > 0 FROM pg_stat_activity
+						WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+						close(release)
+						t.Fatal(err)
+					}
+				}
+			}
+			close(release)
+			wg.Wait()
+			if bound != nil || deleted != nil {
+				t.Fatalf("bind = %v, delete = %v", bound, deleted)
+			}
+			var rows, left int
+			if err := w.q.QueryRow(ctx, `SELECT count(*), count(vcs_integration_id) FROM `+table+
+				` WHERE account_id = $1`, w.acct).Scan(&rows, &left); err != nil {
+				t.Fatal(err)
+			}
+			if rows != 1 || left != 0 {
+				t.Errorf("%d of %d %s name the deleted integration", left, rows, table)
+			}
+		})
 	}
 }

@@ -246,6 +246,13 @@ func (s *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, 
 	return one(scan(tx.Q(ctx, s.db).QueryRow(ctx, query, acct, id)))
 }
 
+// Hold reads acct's integration id FOR KEY SHARE, the lock a key check
+// takes: binds do not wait for each other, and a delete waits for them.
+func (s *Store) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Integration, error) {
+	return one(scan(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+columns+` FROM vcs_integrations i
+		WHERE i.account_id = $1 AND i.id = $2 FOR KEY SHARE`, acct, id)))
+}
+
 // Default reads acct's default integration of provider.
 func (s *Store) Default(ctx context.Context, acct kernel.AccountID, provider string) (integration.Integration, error) {
 	return one(scan(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+columns+` FROM vcs_integrations i

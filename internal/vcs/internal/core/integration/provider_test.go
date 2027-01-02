@@ -42,6 +42,10 @@ func (s *providerStore) Get(_ context.Context, acct kernel.AccountID, id kernel.
 	return integration.Integration{}, integration.ErrNotFound
 }
 
+func (s *providerStore) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Integration, error) {
+	return s.Get(ctx, acct, id, false)
+}
+
 func (s *providerStore) Secrets(context.Context, kernel.AccountID, kernel.ULID) (integration.Secrets, error) {
 	s.secretReads++
 	return integration.Secrets{Credential: []byte("account-key")}, nil
