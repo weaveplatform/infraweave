@@ -8,6 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // PreviewStore is what the service needs of storage for feature previews;
@@ -183,7 +184,10 @@ func (s *Service) FeaturePreviews(ctx context.Context, p kernel.Principal) (Prev
 // transaction is after this returns, so the answer uses enabled rather
 // than reading the opt-in back.
 func (s *Service) SetAccountFeaturePreviews(ctx context.Context, p kernel.Principal, enabled bool) (Previews, error) {
-	if err := s.SetFeaturePreviewsEnabled(ctx, p.AccountID, enabled); err != nil {
+	err := s.recorded(ctx, p, audit.AccountSetFeaturePreviewsEnabled, p.AccountID.ULID, func(ctx context.Context) error {
+		return s.SetFeaturePreviewsEnabled(ctx, p.AccountID, enabled)
+	})
+	if err != nil {
 		return Previews{}, err
 	}
 	mine, err := s.readPersonal(ctx, p)
@@ -200,7 +204,10 @@ func (s *Service) SetPersonalFeaturePreviews(ctx context.Context, p kernel.Princ
 	if p.MemberID.IsZero() {
 		return Previews{}, ErrNoMember
 	}
-	if err := s.SetPersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID, enabled); err != nil {
+	err := s.recorded(ctx, p, audit.UserSetFeaturePreviewsEnabled, p.MemberID.ULID, func(ctx context.Context) error {
+		return s.SetPersonalFeaturePreviewsEnabled(ctx, p.AccountID, p.MemberID, enabled)
+	})
+	if err != nil {
 		return Previews{}, err
 	}
 	return s.afterPersonalWrite(ctx, p)
@@ -220,10 +227,25 @@ func (s *Service) SetPersonalFeaturePreview(ctx context.Context, p kernel.Princi
 	if !s.preview(feature) {
 		return Previews{}, ErrNoPreview
 	}
-	if err := s.store.SetPersonalFeaturePreview(ctx, p.AccountID, p.MemberID, feature, enabled); err != nil {
-		return Previews{}, err //nolint:wrapcheck // the store names itself
+	err := s.recorded(ctx, p, audit.UserSetFeaturePreviewEnabled, p.MemberID.ULID, func(ctx context.Context) error {
+		//nolint:wrapcheck // the store names itself
+		return s.store.SetPersonalFeaturePreview(ctx, p.AccountID, p.MemberID, feature, enabled)
+	})
+	if err != nil {
+		return Previews{}, err
 	}
 	return s.afterPersonalWrite(ctx, p)
+}
+
+// recorded runs write and records, in the same transaction, that p did
+// action to the account or member id.
+func (s *Service) recorded(ctx context.Context, p kernel.Principal, action string, id kernel.ULID, write func(context.Context) error) error {
+	return s.inTx(ctx, func(ctx context.Context) error {
+		if err := write(ctx); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, action, audit.Resource("", id, "", "")) //nolint:wrapcheck // the trail names the write
+	})
 }
 
 // afterPersonalWrite answers the feature previews as p sees them after a

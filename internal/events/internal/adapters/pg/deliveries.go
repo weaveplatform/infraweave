@@ -28,12 +28,17 @@ func (s *Store) OwnedEndpoint(ctx context.Context, account kernel.AccountID, id 
 	return s.endpoint(ctx, id.String(), `account_id = $1 AND id = $2 AND kind = 'stack'`, account, id)
 }
 
+// AuditEndpoint reads account's audit webhook with its secrets.
+func (s *Store) AuditEndpoint(ctx context.Context, account kernel.AccountID) (calling.Endpoint, error) {
+	return s.endpoint(ctx, "audit", `account_id = $1 AND kind = 'audit'`, account)
+}
+
 func (s *Store) endpoint(ctx context.Context, name, where string, args ...any) (calling.Endpoint, error) {
 	var out calling.Endpoint
 	var space *kernel.ULID
 	var sealed []byte
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, id, space_id, coalesce(slug, ''), endpoint, enabled, retry_on_failure, secret_sealed FROM webhooks
-WHERE `+where, args...).Scan(&out.Account, &out.ID, &space, &out.Slug, &out.URL, &out.Enabled, &out.Retry, &sealed)
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, id, space_id, coalesce(slug, ''), endpoint, enabled, retry_on_failure, include_runs, secret_sealed FROM webhooks
+WHERE `+where, args...).Scan(&out.Account, &out.ID, &space, &out.Slug, &out.URL, &out.Enabled, &out.Retry, &out.Runs, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return calling.Endpoint{}, fmt.Errorf("%w: %q", webhooks.ErrNotFound, name)
 	}

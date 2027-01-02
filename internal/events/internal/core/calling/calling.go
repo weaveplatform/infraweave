@@ -30,7 +30,8 @@ import (
 )
 
 // Endpoint is a webhook with what a request to it needs. A stack's or
-// module's has an Owner in the place of a Slug.
+// module's has an Owner in the place of a Slug. Runs is whether an audit
+// webhook is sent run state changes.
 type Endpoint struct {
 	ID             kernel.ULID
 	Account        kernel.AccountID
@@ -39,6 +40,7 @@ type Endpoint struct {
 	Owner          *Owner
 	URL            string
 	Enabled, Retry bool
+	Runs           bool
 	Secret         *crypt.Value
 	Headers        []webhooks.Header
 }
@@ -186,7 +188,7 @@ func (s *Service) Deliver(ctx context.Context, m port.Message) (func(context.Con
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.compose(ep, m, rule, body)
+	r, err := s.compose(ep, m.DeliveryID(), m.Event.Kind, rule, body)
 	if err != nil {
 		return nil, err
 	}
@@ -199,9 +201,9 @@ func (s *Service) Deliver(ctx context.Context, m port.Message) (func(context.Con
 	if out.failure != nil && ctx.Err() != nil {
 		return nil, fmt.Errorf("the request was interrupted: %w", ctx.Err())
 	}
-	attempt := s.keep(ctx, ep, m, r, out)
+	attempt := s.keep(ctx, ep, m.DeliveryID(), r, out)
 	attempt.At = started
-	record := func(ctx context.Context) error { return s.record(ctx, attempt) }
+	record := func(ctx context.Context) error { return s.Record(ctx, attempt) }
 	switch {
 	case out.failure == nil:
 		return func(ctx context.Context) error {
@@ -333,10 +335,10 @@ func (s *Service) failed(ctx context.Context, ep Endpoint, failure error) error 
 // keep stores the bodies of an attempt, without any of ep's secrets. A body
 // that can't be stored is left out: sending again to keep a record would
 // repeat a delivery that has been made.
-func (s *Service) keep(ctx context.Context, ep Endpoint, m port.Message, r request, out outcome) Attempt {
+func (s *Service) keep(ctx context.Context, ep Endpoint, delivery kernel.ULID, r request, out outcome) Attempt {
 	hide := redactorOf(ep)
 	a := Attempt{
-		ID: kernel.NewULID(), Webhook: ep.ID, Delivery: m.DeliveryID(), Account: ep.Account, Status: out.status,
+		ID: kernel.NewULID(), Webhook: ep.ID, Delivery: delivery, Account: ep.Account, Status: out.status,
 		Exchange: Exchange{Request: []Header{}, Response: []Header{}},
 	}
 	for _, f := range r.fields {
@@ -381,7 +383,8 @@ func BodyKeys(a Attempt) (request, response string) {
 	return base + "/request", base + "/response"
 }
 
-func (s *Service) record(ctx context.Context, a Attempt) error {
+// Record keeps a in the log, in the transaction on ctx.
+func (s *Service) Record(ctx context.Context, a Attempt) error {
 	if err := s.d.Store.RecordAttempt(ctx, a); err != nil {
 		return err //nolint:wrapcheck // the store names the write
 	}

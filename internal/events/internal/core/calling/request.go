@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/net/http/httpguts"
 
-	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/egress"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
@@ -73,7 +73,7 @@ func reserved(name string) bool {
 // rule, the defaults.
 //
 // ref: decision 0015 § "HTTP delivery"
-func (s *Service) compose(ep Endpoint, m port.Message, rule policyapi.WebhookMessage, body []byte) (request, error) {
+func (s *Service) compose(ep Endpoint, delivery kernel.ULID, kind string, rule policyapi.WebhookMessage, body []byte) (request, error) {
 	r := request{method: http.MethodPost, body: body}
 	if rule.Method != nil && *rule.Method != "" {
 		r.method = strings.ToUpper(*rule.Method)
@@ -81,7 +81,7 @@ func (s *Service) compose(ep Endpoint, m port.Message, rule policyapi.WebhookMes
 			return request{}, unsent("%q is not an HTTP method", *rule.Method)
 		}
 	}
-	r.fields = []field{{name: deliveryID, value: m.DeliveryID().String()}, {name: eventKind, value: m.Event.Kind}}
+	r.fields = []field{{name: deliveryID, value: delivery.String()}, {name: eventKind, value: kind}}
 	if ep.Secret != nil {
 		if webhooks.ShortSecret(ep.Secret.Reveal()) {
 			return request{}, unsent("the signing secret is shorter than the %d bytes FIPS 140-3 asks for", webhooks.MinFIPSSecret)

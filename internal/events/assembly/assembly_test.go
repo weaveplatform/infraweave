@@ -1,6 +1,7 @@
 package assembly
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -27,7 +28,7 @@ func TestUnitDomainBindings(t *testing.T) {
 			Feedback: feedback{},
 			Settings: Defaults(),
 			Usage:    DefaultUsage(),
-			Inbox:    DefaultInbox(),
+			Inbox:    DefaultInbox(), Audit: DefaultAudit(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
 			Slack:    DefaultSlack(), Teams: DefaultTeams(),
@@ -44,7 +45,12 @@ func TestUnitDomainBindings(t *testing.T) {
 		t.Fatalf("duplicate subscription = %v", err)
 	}
 	tasks := d.Cron()
-	if len(tasks) != 3 || tasks[2].Kind != PruneInbox || tasks[2].Every != time.Hour || tasks[0].Kind != Prune || tasks[0].Every != time.Hour || tasks[1].Kind != AssessUsage ||
+	if len(tasks) != 5 || tasks[4].Kind.Name != "audit.sweep" || tasks[4].Every != 5*time.Second || tasks[3].Kind != PruneAudit || tasks[3].Every != 24*time.Hour ||
+		tasks[2].Kind != PruneInbox ||
+		tasks[2].Every != time.Hour ||
+		tasks[0].Kind != Prune ||
+		tasks[0].Every != time.Hour ||
+		tasks[1].Kind != AssessUsage ||
 		tasks[1].Every != 24*time.Hour {
 		t.Fatalf("periodic tasks %+v", tasks)
 	}
@@ -64,6 +70,9 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account webhook_secret_headers account_id",
 		"account webhook_deliveries account_id",
 		"account webhook_failure_counts account_id",
+		"account audit_ship_cursors account_id",
+		"account audit_trail_destinations account_id",
+		"account audit_run_state_changes account_id",
 		"account slack_app_config account_id",
 		"account slack_oauth_states account_id",
 		"account slack_integrations account_id",
@@ -87,7 +96,7 @@ func TestUnitDomainBindings(t *testing.T) {
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 10 || len(d.Jobs()) != 4 {
+	if len(SealedColumns()) != 11 || len(d.Jobs()) != 5 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
@@ -109,7 +118,7 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 			Feedback: feedback{},
 			Settings: Defaults(),
 			Usage:    DefaultUsage(),
-			Inbox:    DefaultInbox(),
+			Inbox:    DefaultInbox(), Audit: DefaultAudit(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
 			Slack:    DefaultSlack(), Teams: DefaultTeams(),
@@ -172,5 +181,31 @@ func TestAccWebhooksOfTheDomain(t *testing.T) {
 	}
 	if used, err := d.SpaceGuard().SpaceInUse(t.Context(), w.account, kernel.NewULID()); err != nil || used {
 		t.Errorf("a space without webhooks is in use: %v, %v", used, err)
+	}
+}
+
+// stackRoles answers a stack's bindings.
+type stackRoles struct {
+	accessapi.Bindings
+
+	held []accessapi.RoleBinding
+	err  error
+}
+
+func (r stackRoles) ByActor(_ context.Context, _ kernel.AccountID, actor string, _ kernel.ULID) ([]accessapi.RoleBinding, error) {
+	if actor != accessapi.ActorStack {
+		return nil, errMeter
+	}
+	return r.held, r.err
+}
+
+func TestUnitAStacksRolesAreNamedOnce(t *testing.T) {
+	held := []accessapi.RoleBinding{{Role: "space-admin"}, {Role: "space-reader"}, {Role: "space-admin"}}
+	got, err := rolesOf(stackRoles{held: held})(t.Context(), kernel.NewAccountID(), kernel.NewULID())
+	if err != nil || !slices.Equal(got, []string{"space-admin", "space-reader"}) {
+		t.Errorf("roles %v, %v", got, err)
+	}
+	if _, err := rolesOf(stackRoles{err: errMeter})(t.Context(), kernel.NewAccountID(), kernel.NewULID()); !errors.Is(err, errMeter) {
+		t.Errorf("without the bindings: %v", err)
 	}
 }

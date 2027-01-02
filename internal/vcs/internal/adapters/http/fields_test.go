@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -52,6 +53,9 @@ func TestUnitProviderReadsNameTheULID(t *testing.T) {
 // writes is a transaction the fixture store ignores.
 type writes struct{ pgx.Tx }
 
+func (writes) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (writes) Commit(context.Context) error   { return nil }
 func (writes) Rollback(context.Context) error { return nil }
 

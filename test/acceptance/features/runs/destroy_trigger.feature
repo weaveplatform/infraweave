@@ -80,6 +80,9 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names "manages no resources"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action              | of            | times |
+      | run.trigger_destroy | RUN {destroy} | 1     |
 
   @op:runDestroyTrigger @op:runConfirm @case:failure
   Scenario: A plan policy denies a destroy run or holds it for confirmation, and a disabled or locked stack is refused

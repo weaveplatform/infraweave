@@ -258,7 +258,7 @@ func (s Server) TerraformProviderVersionRegisterPlatformV2(
 	if err != nil {
 		return nil, err
 	}
-	signed, err := s.providerVersions.RegisterPlatform(ctx, p.AccountID, id, provider.PlatformInput{
+	signed, err := s.providerVersions.RegisterPlatform(ctx, p, id, provider.PlatformInput{
 		OS: req.Body.Os, Arch: req.Body.Architecture, ArchiveSHA256: req.Body.ArchiveChecksum,
 		ArchiveSize: req.Body.ArchiveSize, BinarySHA256: req.Body.BinaryChecksum,
 	})
@@ -292,7 +292,7 @@ func (s Server) TerraformProviderVersionUpdate(ctx context.Context, req api.Terr
 	if err != nil {
 		return nil, err
 	}
-	pv, err := s.providerVersions.Describe(ctx, p.AccountID, id, strict.IfMatch(req.Params.IfMatch),
+	pv, err := s.providerVersions.Describe(ctx, p, id, strict.IfMatch(req.Params.IfMatch),
 		describedAs(*req.Body))
 	if err != nil {
 		return nil, providerVersionError(err)
@@ -331,7 +331,7 @@ func (s Server) TerraformProviderVersionPatch(ctx context.Context, req api.Terra
 		return in, pv.Version, err //nolint:wrapcheck // answered by providerVersionError
 	}
 	write := func(in api.TerraformProviderVersionUpdateRequest, expect kernel.Expect) (port.ProviderVersion, error) {
-		return s.providerVersions.Describe(ctx, p.AccountID, id, expect, describedAs(in)) //nolint:wrapcheck // as above
+		return s.providerVersions.Describe(ctx, p, id, expect, describedAs(in)) //nolint:wrapcheck // as above
 	}
 	pv, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
 	if err != nil {
@@ -367,7 +367,7 @@ func (s Server) TerraformProviderVersionDelete(ctx context.Context, req api.Terr
 	if err != nil {
 		return nil, err
 	}
-	pv, platforms, err := s.providerVersions.Delete(ctx, p.AccountID, id, strict.IfMatch(req.Params.IfMatch))
+	pv, platforms, err := s.providerVersions.Delete(ctx, p, id, strict.IfMatch(req.Params.IfMatch))
 	if err != nil {
 		return nil, providerVersionError(err)
 	}
@@ -393,7 +393,7 @@ func (s Server) TerraformProviderVersionPublish(
 	if err != nil {
 		return nil, err
 	}
-	pv, err := s.providerVersions.Publish(ctx, p.AccountID, id)
+	pv, err := s.providerVersions.Publish(ctx, p, id)
 	if err != nil {
 		return nil, providerVersionError(err)
 	}
@@ -414,7 +414,7 @@ func (s Server) TerraformProviderVersionRevoke(ctx context.Context, req api.Terr
 	if err != nil {
 		return nil, err
 	}
-	pv, err := s.providerVersions.Revoke(ctx, p.AccountID, id)
+	pv, err := s.providerVersions.Revoke(ctx, p, id)
 	if err != nil {
 		return nil, providerVersionError(err)
 	}
@@ -436,7 +436,7 @@ func (s Server) TerraformProviderVersionVerify(ctx context.Context, req api.Terr
 	if err != nil {
 		return nil, err
 	}
-	pv, err := s.providerVersions.Verify(ctx, p.AccountID, id)
+	pv, err := s.providerVersions.Verify(ctx, p, id)
 	if err != nil {
 		return nil, providerVersionError(err)
 	}

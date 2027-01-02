@@ -25,15 +25,17 @@ var (
 const insert = `
 INSERT INTO audit_trail_entries (account_id, id, actor_username, actor_run, action, event_type,
     affected_type, affected_id, affected_metadata, related_type, related_id, related_metadata,
-    body, remote_ip, identity_ulid, owner_login, created_at)
+    body, remote_ip, identity_ulid, owner_login, created_at, session_id, oauth_scopes, actor_run_stack, operation)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, nullif($14, ''), $15,
-    nullif($16, ''), $17)`
+    nullif($16, ''), $17, $18, $19, $20, nullif($21, ''))`
 
 // Record inserts e into its account's trail inside the transaction on ctx,
 // so the entry exists exactly when the change does; without a transaction
 // it returns ErrNoTransaction. It assigns the entry's ID, sets CreatedAt
 // when it is zero, and returns the entry as stored. Each secret of the
-// action's request in Body is stored as its hash.
+// action's request in Body is stored as its hash. An empty Body and
+// RemoteIP are those of the request WithRequest put on ctx, and the fields
+// of WithDetails join the body. The session that acted is the request's.
 func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error) {
 	if err := validate(e); err != nil {
 		return kernel.AuditEntry{}, err
@@ -41,13 +43,9 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 	if !tx.In(ctx) {
 		return kernel.AuditEntry{}, ErrNoTransaction
 	}
-	body, err := sanitize(e.Action, e.Body)
+	e, err := ready(ctx, e)
 	if err != nil {
 		return kernel.AuditEntry{}, err
-	}
-	e.Body, e.ID = body, kernel.NewULID()
-	if e.CreatedAt.IsZero() {
-		e.CreatedAt = time.Now()
 	}
 	var related kernel.AuditResource
 	if e.RelatedResource != nil {
@@ -57,13 +55,30 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 		e.Action, e.EventType, e.AffectedResource.Type, e.AffectedResource.ID,
 		jsonb(e.AffectedResource.Metadata), text(related.Type), text(related.ID),
 		jsonb(related.Metadata), jsonb(e.Body), e.RemoteIP, e.IdentityULID, e.OwnerLogin,
-		e.CreatedAt)
+		e.CreatedAt, e.SessionID, e.OAuthScopes, e.Actor.Stack, e.Operation)
 	if err != nil {
 		return kernel.AuditEntry{}, fmt.Errorf(
 			"record audit entry %s: %w",
 			e.Action,
 			sql.Unavailable(err),
 		)
+	}
+	tx.AfterCommit(ctx, func(ctx context.Context) { count(ctx, e.EventType) })
+	return e, nil
+}
+
+// ready is e, which validate accepts, as Record stores it.
+func ready(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error) {
+	if err := complete(ctx, &e); err != nil {
+		return kernel.AuditEntry{}, err
+	}
+	body, err := sanitize(e.Action, e.Body)
+	if err != nil {
+		return kernel.AuditEntry{}, err
+	}
+	e.Body, e.ID = body, kernel.NewULID()
+	if e.CreatedAt.IsZero() {
+		e.CreatedAt = time.Now()
 	}
 	return e, nil
 }

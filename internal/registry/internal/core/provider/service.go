@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
@@ -87,9 +88,18 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, typ string, in
 			Account: p.AccountID, Type: typ, Space: space, Description: in.Description,
 			Labels: sorted(in.Labels), Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
-		return s.store.CreateProvider(ctx, out) //nolint:wrapcheck // the store names the write
+		if err := s.store.CreateProvider(ctx, out); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderCreate, resource(typ)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// resource is the provider typ as an audit entry names it: a provider has no
+// other ID than its type.
+func resource(typ string) kernel.AuditResource {
+	return kernel.AuditResource{Type: "TERRAFORM_PROVIDER", ID: typ}
 }
 
 // SpaceOf is the space of acct's provider typ, for the access domain's
@@ -153,18 +163,21 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, typ string, ex
 		cur.Version++
 		cur.UpdatedAt = s.now()
 		out = cur
-		return s.store.WriteProvider(ctx, cur, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProvider(ctx, cur, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderUpdate, resource(typ)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
-// Delete deletes acct's provider typ when expect accepts its version, with
+// Delete deletes p's account's provider typ when expect accepts its version, with
 // its versions, and answers it as it was. Its type is free again at once.
 // The route has decided TERRAFORM_PROVIDER_DELETE on the provider's space.
-func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string, expect kernel.Expect) (port.Provider, error) {
+func (s *Service) Delete(ctx context.Context, p kernel.Principal, typ string, expect kernel.Expect) (port.Provider, error) {
 	var out port.Provider
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		cur, err := s.store.Provider(ctx, acct, typ, port.Update)
+		cur, err := s.store.Provider(ctx, p.AccountID, typ, port.Update)
 		if errors.Is(err, port.ErrNotFound) {
 			return &Missing{Kind: "provider", ID: typ}
 		} else if err != nil {
@@ -175,11 +188,14 @@ func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string,
 		}
 		out = cur
 		if s.versions != nil {
-			if err := s.versions.deleteOf(ctx, acct, typ); err != nil {
+			if err := s.versions.deleteOf(ctx, p.AccountID, typ); err != nil {
 				return err
 			}
 		}
-		return s.store.DeleteProvider(ctx, acct, typ, cur.Version) //nolint:wrapcheck // the store names the write
+		if err := s.store.DeleteProvider(ctx, p.AccountID, typ, cur.Version); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderDelete, resource(typ)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -192,14 +208,14 @@ var ErrAlreadyPrivate = errors.New("provider is already private")
 // way as ErrAlreadyPrivate.
 var ErrAlreadyPublic = errors.New("provider is already public")
 
-// SetVisibility makes acct's provider typ public or private. Setting the
+// SetVisibility makes p's account's provider typ public or private. Setting the
 // visibility it already has is refused with ErrAlreadyPrivate or
 // ErrAlreadyPublic. The route has decided TERRAFORM_PROVIDER_SET_VISIBILITY
 // on the provider's space.
-func (s *Service) SetVisibility(ctx context.Context, acct kernel.AccountID, typ string, public bool) (port.Provider, error) {
+func (s *Service) SetVisibility(ctx context.Context, p kernel.Principal, typ string, public bool) (port.Provider, error) {
 	var out port.Provider
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		cur, err := s.store.Provider(ctx, acct, typ, port.Update)
+		cur, err := s.store.Provider(ctx, p.AccountID, typ, port.Update)
 		switch {
 		case errors.Is(err, port.ErrNotFound):
 			return &Missing{Kind: "provider", ID: typ}
@@ -213,7 +229,10 @@ func (s *Service) SetVisibility(ctx context.Context, acct kernel.AccountID, typ 
 		out = cur
 		prior := cur.Version
 		out.Public, out.Version, out.UpdatedAt = public, cur.Version+1, s.now()
-		return s.store.WriteProvider(ctx, out, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProvider(ctx, out, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderSetVisibility, resource(typ)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }

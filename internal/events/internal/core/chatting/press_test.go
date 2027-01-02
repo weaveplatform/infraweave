@@ -37,7 +37,7 @@ func TestUnitAPressIsAnsweredWithWhatItDid(t *testing.T) {
 			t.Errorf("answered %+v, %v", out, err)
 		}
 	}
-	if len(w.did) != 1 || len(w.trail) != 1 || len(w.answers)+len(w.jobs) != 0 {
+	if len(w.did) != 1 || len(w.answers)+len(w.jobs) != 0 {
 		t.Errorf("did %v, answered %+v, queued %v", w.did, w.answers, w.jobs)
 	}
 	w.may = map[accessapi.Action]bool{read: true}
@@ -59,11 +59,11 @@ func TestUnitAPressThatFailsForNowIsFinishedByItsJob(t *testing.T) {
 	w.everything()
 	w.fail = "act"
 	out, err := s.Press(t.Context(), "default", "d", pressed(chatting.Confirm))
-	if err != nil || !strings.Contains(out.Answer.Text, "still working") || len(w.jobs) != 1 || len(w.trail) != 0 {
+	if err != nil || !strings.Contains(out.Answer.Text, "still working") || len(w.jobs) != 1 {
 		t.Fatalf("answered %+v, %v; queued %v", out, err, w.jobs)
 	}
 	w.fail, w.did = "", nil
-	if err := s.Act(t.Context(), job(w.jobs[0], 1)); err != nil || len(w.did) != 1 || len(w.trail) != 1 {
+	if err := s.Act(t.Context(), job(w.jobs[0], 1)); err != nil || len(w.did) != 1 {
 		t.Errorf("the job did %v, %v", w.did, err)
 	}
 	w.fail = "act"

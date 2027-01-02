@@ -136,13 +136,13 @@ func TestAccAModuleVersionOutcomeAppendsOneEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.ver.Annotate(t.Context(), h.acct, h.module, again.ID, new("n")); err != nil {
+	if _, err := h.d.ver.Annotate(t.Context(), by(h.acct, "alice"), h.module, again.ID, new("n")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.ver.Yank(t.Context(), h.acct, h.module, again.ID, "alice", nil); err != nil {
+	if _, err := h.d.ver.Yank(t.Context(), by(h.acct, "alice"), h.module, again.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.ver.Delete(t.Context(), h.acct, h.module, again.ID); err != nil {
+	if _, err := h.d.ver.Delete(t.Context(), by(h.acct, "alice"), h.module, again.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -242,7 +242,7 @@ func TestAccARegistryAnswersAReleasesFacts(t *testing.T) {
 	if len(got.Consumers) != 0 {
 		t.Errorf("the release's consumers are %v, want none", got.Consumers)
 	}
-	if _, err := h.d.ver.Delete(t.Context(), h.acct, h.module, v.ID); err != nil {
+	if _, err := h.d.ver.Delete(t.Context(), by(h.acct, "alice"), h.module, v.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.d.Releases().Release(t.Context(), h.acct, h.module, v.ID); !errors.Is(err, policyapi.ErrReleaseGone) {

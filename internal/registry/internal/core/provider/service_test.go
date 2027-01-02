@@ -142,24 +142,24 @@ func TestUnitProviderDelete(t *testing.T) {
 	if _, err := f.svc.Create(ctx, f.p, "widgets", provider.Input{Space: "legacy", Description: new("W")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Delete(ctx, f.p.AccountID, "widgets", kernel.ExpectVersions(2)); !errors.Is(err, kernel.ErrStale) {
+	if _, err := f.svc.Delete(ctx, f.p, "widgets", kernel.ExpectVersions(2)); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("Delete at version 2 = %v, want kernel.ErrStale", err)
 	}
-	got, err := f.svc.Delete(ctx, f.p.AccountID, "widgets", kernel.ExpectVersions(1))
+	got, err := f.svc.Delete(ctx, f.p, "widgets", kernel.ExpectVersions(1))
 	if err != nil || got.Type != "widgets" || *got.Description != "W" {
 		t.Errorf("Delete = %+v, %v", got, err)
 	}
 	if _, err := f.svc.Get(ctx, f.p.AccountID, "widgets"); !errors.As(err, new(*provider.Missing)) {
 		t.Errorf("Get after the delete = %v, want a *provider.Missing", err)
 	}
-	if _, err := f.svc.Delete(ctx, f.p.AccountID, "widgets", kernel.Expect{}); !errors.As(err, new(*provider.Missing)) {
+	if _, err := f.svc.Delete(ctx, f.p, "widgets", kernel.Expect{}); !errors.As(err, new(*provider.Missing)) {
 		t.Errorf("a second Delete = %v, want a *provider.Missing", err)
 	}
 	if _, err := f.svc.Create(ctx, f.p, "widgets", provider.Input{Space: "legacy"}); err != nil {
 		t.Errorf("Create after the delete = %v", err)
 	}
 	f.store.fail["Provider"] = true
-	if _, err := f.svc.Delete(ctx, f.p.AccountID, "widgets", kernel.Expect{}); !errors.Is(err, errDown) {
+	if _, err := f.svc.Delete(ctx, f.p, "widgets", kernel.Expect{}); !errors.Is(err, errDown) {
 		t.Errorf("Delete when the store fails = %v, want its error", err)
 	}
 }
@@ -169,7 +169,7 @@ func TestUnitProviderDelete(t *testing.T) {
 func TestUnitProviderReads(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture()
-	other := kernel.Principal{AccountID: kernel.NewAccountID()}
+	other := kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	for _, typ := range []string{"zeta", "alpha"} {
 		if _, err := f.svc.Create(ctx, f.p, typ, provider.Input{Space: "team"}); err != nil {
 			t.Fatal(err)
@@ -216,28 +216,27 @@ func TestUnitProviderVisibility(t *testing.T) {
 	if _, err := f.svc.Create(ctx, f.p, "widgets", provider.Input{Space: "legacy"}); err != nil {
 		t.Fatal(err)
 	}
-	acct := f.p.AccountID
-	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", false); !errors.Is(err, provider.ErrAlreadyPrivate) ||
+	if _, err := f.svc.SetVisibility(ctx, f.p, "widgets", false); !errors.Is(err, provider.ErrAlreadyPrivate) ||
 		err.Error() != "provider is already private" {
 		t.Errorf("private again = %v, want provider is already private", err)
 	}
 	f.now = f.now.Add(time.Minute)
-	got, err := f.svc.SetVisibility(ctx, acct, "widgets", true)
+	got, err := f.svc.SetVisibility(ctx, f.p, "widgets", true)
 	if err != nil || !got.Public || got.Version != 2 || !got.UpdatedAt.Equal(f.now) {
 		t.Errorf("public = %+v, %v", got, err)
 	}
-	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", true); !errors.Is(err, provider.ErrAlreadyPublic) ||
+	if _, err := f.svc.SetVisibility(ctx, f.p, "widgets", true); !errors.Is(err, provider.ErrAlreadyPublic) ||
 		err.Error() != "provider is already public" {
 		t.Errorf("public again = %v, want provider is already public", err)
 	}
-	if got, err := f.svc.SetVisibility(ctx, acct, "widgets", false); err != nil || got.Public || got.Version != 3 {
+	if got, err := f.svc.SetVisibility(ctx, f.p, "widgets", false); err != nil || got.Public || got.Version != 3 {
 		t.Errorf("private = %+v, %v", got, err)
 	}
-	if _, err := f.svc.SetVisibility(ctx, acct, "nosuch", true); !errors.As(err, new(*provider.Missing)) {
+	if _, err := f.svc.SetVisibility(ctx, f.p, "nosuch", true); !errors.As(err, new(*provider.Missing)) {
 		t.Errorf("an unknown provider = %v, want a *provider.Missing", err)
 	}
 	f.store.fail["Provider"] = true
-	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", true); !errors.Is(err, errDown) {
+	if _, err := f.svc.SetVisibility(ctx, f.p, "widgets", true); !errors.Is(err, errDown) {
 		t.Errorf("when the store fails = %v, want its error", err)
 	}
 }

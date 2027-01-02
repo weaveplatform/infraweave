@@ -153,7 +153,7 @@ func TestUnitWorkerPollSignals(t *testing.T) {
 		<-time.After(10 * time.Second)
 		if _, err := f.svc.DrainSet(
 			ctx,
-			w.Account,
+			by(w.Account),
 			w.Pool.String(),
 			w.ID.String(),
 			true,
@@ -172,7 +172,7 @@ func TestUnitWorkerPollSignals(t *testing.T) {
 		pending(t, ch)
 		if _, err := f.svc.DrainSet(
 			ctx,
-			w.Account,
+			by(w.Account),
 			w.Pool.String(),
 			w.ID.String(),
 			false,
@@ -185,7 +185,7 @@ func TestUnitWorkerPollSignals(t *testing.T) {
 
 		ch = f.poll(b, worker.PollInput{})
 		pending(t, ch)
-		if err := f.svc.Cycle(ctx, w.Account, w.Pool.String()); err != nil {
+		if err := f.svc.Cycle(ctx, by(w.Account), w.Pool.String()); err != nil {
 			t.Fatal(err)
 		}
 		if h := <-ch; h.err != nil || !slices.Equal(h.got.Signals, []string{worker.SignalCycle}) ||
@@ -319,14 +319,14 @@ func TestUnitWorkerManage(t *testing.T) {
 	acct := w.Account
 	for name, err := range map[string]error{
 		"pool not a ULID": func() error {
-			_, err := f.svc.DrainSet(ctx, acct, "nope", w.ID.String(), true)
+			_, err := f.svc.DrainSet(ctx, by(acct), "nope", w.ID.String(), true)
 			return err
 		}(),
 		"another account's pool": func() error {
-			_, err := f.svc.DrainSet(ctx, kernel.NewAccountID(), w.Pool.String(), w.ID.String(), true)
+			_, err := f.svc.DrainSet(ctx, by(kernel.NewAccountID()), w.Pool.String(), w.ID.String(), true)
 			return err
 		}(),
-		"cycle of an unknown pool": f.svc.Cycle(ctx, acct, kernel.NewULID().String()),
+		"cycle of an unknown pool": f.svc.Cycle(ctx, by(acct), kernel.NewULID().String()),
 		"search of an unknown pool": func() error {
 			_, err := f.svc.Search(ctx, acct, "nope", search.Input{})
 			return err
@@ -341,7 +341,7 @@ func TestUnitWorkerManage(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"nope", kernel.NewULID().String()} {
-		_, err := f.svc.DrainSet(ctx, acct, w.Pool.String(), id, true)
+		_, err := f.svc.DrainSet(ctx, by(acct), w.Pool.String(), id, true)
 		if m, ok := errors.AsType[*pool.Missing](err); !ok || m.Kind != "worker" || m.ID != id {
 			t.Errorf("drain of worker %q = %v", id, err)
 		}
@@ -363,7 +363,7 @@ func TestUnitWorkerManage(t *testing.T) {
 		t.Errorf("suggest = %v", err)
 	}
 	f.store.fail = "Cycle"
-	if err := f.svc.Cycle(ctx, acct, w.Pool.String()); !errors.Is(err, errDown) {
+	if err := f.svc.Cycle(ctx, by(acct), w.Pool.String()); !errors.Is(err, errDown) {
 		t.Errorf("cycle = %v", err)
 	}
 	of, err := f.svc.OfPools(ctx, acct, []kernel.ULID{w.Pool})

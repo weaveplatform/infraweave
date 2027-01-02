@@ -82,6 +82,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 		})
 	})
 	harness.ProcessOnly(sc, `^both servers restart with the features "([^"]+)" switched off$`, w.RestartWithout)
+	harness.ProcessOnly(sc, `^both servers restart with every feature switched on$`, func(ctx context.Context) error { return w.RestartWithout(ctx, "") })
 }
 
 // evaluations are the records of policy's evaluations, newest first, none

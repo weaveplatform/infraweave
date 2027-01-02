@@ -125,7 +125,7 @@ func TestUnitGroups(t *testing.T) {
 	ctx := t.Context()
 	s := &store{acct: kernel.NewAccountID(), groups: map[kernel.ULID]group.Group{}}
 	svc := group.NewService(group.Deps{Store: s, Now: func() time.Time { return t0 }})
-	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: s.acct, Login: "alice"}
+	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: s.acct, Login: "alice", Source: "api", Identity: "admin"}
 
 	g, err := svc.Create(ctx, p, "192.0.2.1", "ops", "operators")
 	if err != nil || g.Name != "ops" || g.Description != "operators" || !g.CreatedAt.Equal(t0) ||

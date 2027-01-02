@@ -54,6 +54,12 @@ Feature: Stacks
     Then it answers 200
     When token "h" sends "GET /api/v1/stacks/infra-two" through A
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action       | of              | times |
+      | stack.create | STACK infra     | 1     |
+      | stack.update | STACK infra     | 1     |
+      | stack.reslug | STACK infra-two | 1     |
+      | stack.delete | STACK infra-two | 1     |
 
   @op:stackCreate @op:stackUpdate @op:stack @op:stacks @op:stackReslug @op:stackDisable @op:stackEnable @op:stackUnlock @op:starSet @case:failure
   Scenario: A stack needs a name, a repository, a branch, a free slug and a space the account holds
@@ -137,6 +143,7 @@ Feature: Stacks
     When token "m" sends "DELETE /api/v1/stacks/infra" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_DELETE"'
+    And the accountAdmin account's audit trail holds nothing by the noRole key
 
   @op:stackLock @op:stackUnlock @case:success @case:denial @case:failure
   Scenario: A lock is lifted by its holder or forced by an admin, and refuses every other lock
@@ -159,6 +166,14 @@ Feature: Stacks
     When token "m" sends "POST /api/v1/stacks/infra/unlock" through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_UNLOCK_FORCE"'
+    And the accountAdmin account's audit trail holds by the noRole key:
+      | action       | of          | times |
+      | stack.lock   | STACK infra | 2     |
+      | stack.unlock | STACK infra | 1     |
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action       | of          | times |
+      | stack.lock   | STACK infra | 1     |
+      | stack.unlock | STACK infra | 1     |
 
   @op:starSet @op:stackDisable @op:stackEnable @op:stack @case:success
   Scenario: Each caller's stars are its own, and an admin disables and enables a stack
@@ -176,6 +191,13 @@ Feature: Stacks
     And the answer's isDisabled is 'true'
     When token "h" sends "POST /api/v1/stacks/infra/enable" through A
     Then the answer's isDisabled is 'false'
+    And the accountAdmin account's audit trail holds by the noRole key:
+      | action         | of          | times |
+      | stack.set_star | STACK infra | 2     |
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action        | of          | times |
+      | stack.disable | STACK infra | 1     |
+      | stack.enable  | STACK infra | 1     |
 
   @op:stackCreate @op:stackPatch @case:failure @case:success
   Scenario: A stack's labels are 1 to 255 characters with no control characters or edge whitespace, at most 100, each once

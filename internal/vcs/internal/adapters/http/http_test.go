@@ -201,7 +201,7 @@ func newFixture(t *testing.T) fixture {
 			return api.VCSIntegrationDetails{}, errBoom
 		},
 	}, nil)
-	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct})
+	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"})
 	return fixture{
 		srv: srv, store: st, spaces: sp, users: us, modules: ms, ctx: ctx, acct: acct,
 		gitlab: gitlab.String(), cloud: cloud.String(),

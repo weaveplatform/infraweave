@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
@@ -54,11 +55,11 @@ func (s *Service) Resolve(ctx context.Context, acct kernel.AccountID, id string)
 	return k, err //nolint:wrapcheck // the store names the read
 }
 
-// Describe sets the description of acct's key id, spelt in either case,
+// Describe sets the description of p's account's key id, spelt in either case,
 // to description, nil clearing it, when expect accepts its version. A
 // revoked key is described too.
-func (s *Service) Describe(ctx context.Context, acct kernel.AccountID, id string, expect kernel.Expect, description *string) (port.GPGKey, error) {
-	return s.write(ctx, acct, id, expect, func(k *port.GPGKey) error {
+func (s *Service) Describe(ctx context.Context, p kernel.Principal, id string, expect kernel.Expect, description *string) (port.GPGKey, error) {
+	return s.write(ctx, p, audit.GPGKeyUpdate, id, expect, func(k *port.GPGKey) error {
 		k.Description = description
 		return nil
 	})
@@ -73,7 +74,7 @@ func (r *Revoked) Error() string { return "key already revoked by " + r.By }
 // login. A key is revoked once; its row stays, so its key ID is never
 // registered again.
 func (s *Service) Revoke(ctx context.Context, p kernel.Principal, id string) (port.GPGKey, error) {
-	return s.write(ctx, p.AccountID, id, kernel.Expect{}, func(k *port.GPGKey) error {
+	return s.write(ctx, p, audit.GPGKeyRevoke, id, kernel.Expect{}, func(k *port.GPGKey) error {
 		if k.RevokedBy != nil {
 			return &Revoked{By: *k.RevokedBy}
 		}
@@ -83,14 +84,19 @@ func (s *Service) Revoke(ctx context.Context, p kernel.Principal, id string) (po
 	})
 }
 
-// write runs change on acct's key id in one transaction that holds its
-// row, and writes the result with a raised version.
-func (s *Service) write(ctx context.Context, acct kernel.AccountID, id string, expect kernel.Expect, change func(*port.GPGKey) error) (port.GPGKey, error) {
+// resource is k as an audit entry names it: by the key ID the API gives it.
+func resource(k port.GPGKey) kernel.AuditResource {
+	return audit.Resource("GPG_KEY", k.ID, k.KeyID, k.Name)
+}
+
+// write runs change on p's account's key id in one transaction that holds
+// its row, writes the result with a raised version and records action.
+func (s *Service) write(ctx context.Context, p kernel.Principal, action, id string, expect kernel.Expect, change func(*port.GPGKey) error) (port.GPGKey, error) {
 	keyID := strings.ToUpper(id)
 	var k port.GPGKey
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		k, err = s.store.Key(ctx, acct, keyID, port.Update)
+		k, err = s.store.Key(ctx, p.AccountID, keyID, port.Update)
 		if errors.Is(err, port.ErrNotFound) {
 			return &Missing{ID: id}
 		}
@@ -106,7 +112,10 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, id string, e
 		prior := k.Version
 		k.Version++
 		k.UpdatedAt = s.now()
-		return s.store.WriteKey(ctx, k, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteKey(ctx, k, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, action, resource(k)) //nolint:wrapcheck // the trail names the write
 	})
 	return k, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -137,8 +146,14 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 		Description: in.Description, Armor: key.Armor, SigningSubkeyIDs: key.SigningSubkeyIDs,
 		Version: 1, CreatedBy: p.Login, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.store.CreateKey(ctx, k); err != nil {
-		return port.GPGKey{}, err //nolint:wrapcheck // the store names the write
+	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.CreateKey(ctx, k); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, audit.GPGKeyCreate, resource(k)) //nolint:wrapcheck // the trail names the write
+	})
+	if err != nil {
+		return port.GPGKey{}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
 	return k, nil
 }

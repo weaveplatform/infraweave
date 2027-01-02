@@ -61,6 +61,11 @@ Feature: Contexts
     Then it answers 200
     When token "h" sends "GET /api/v1/contexts/shared" through B
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action         | of             | times |
+      | context.create | CONTEXT shared | 1     |
+      | context.update | CONTEXT shared | 2     |
+      | context.delete | CONTEXT shared | 1     |
 
   @op:contextConfigAdd @op:contextConfigSet @op:contextConfigDelete @op:contextConfigElement @op:contextAttach @op:contextDetach @op:contextAttachedStack @case:success
   Scenario: A context's elements are added, set and deleted, and its attachments made, changed and removed
@@ -97,6 +102,13 @@ Feature: Contexts
     Then it answers 200
     When token "h" sends "GET /api/v1/contexts/shared/attached-stack?id={att}" through B
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                | of             | times |
+      | context.add_config    | CONTEXT shared | 2     |
+      | context.set_config    | CONTEXT shared | 2     |
+      | context.delete_config | CONTEXT shared | 1     |
+      | context.attach        | CONTEXT shared | 2     |
+      | context.detach        | CONTEXT shared | 1     |
 
   @op:searchContexts @op:searchContextsSuggestions @op:attachableContextsInSpace @op:searchSpaceContexts @op:searchSpaceContextsSuggestions @case:success
   Scenario: Searches find the contexts the caller reads, and those a stack in a space may attach
@@ -171,6 +183,7 @@ Feature: Contexts
     When token "m" sends "DELETE /api/v1/contexts/open" through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"CONTEXT_DELETE"'
+    And the accountAdmin account's audit trail holds nothing by the noRole key
 
   @op:contexts @op:context @op:contextCreateV2 @op:contextUpdateV2 @op:contextPatch @op:contextDelete @op:contextConfigAdd @op:contextConfigSet @op:contextConfigDelete @op:contextConfigElement @op:contextAttach @op:contextDetach @op:contextAttachedStack @op:searchContexts @op:attachableContextsInSpace @op:searchSpaceContexts @op:searchSpaceContextsSuggestions @case:failure
   Scenario: A context needs a name, a free slug, sound elements and stacks in its reach

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -168,8 +169,11 @@ type (
 )
 
 func (open) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return nothing{}, nil }
-func (nothing) Commit(context.Context) error                        { return nil }
-func (nothing) Rollback(context.Context) error                      { return nil }
+func (nothing) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+func (nothing) Commit(context.Context) error   { return nil }
+func (nothing) Rollback(context.Context) error { return nil }
 
 type fixture struct {
 	srv   http.Server
@@ -217,7 +221,7 @@ func newFixture(t *testing.T) *fixture {
 		return space, nil
 	})
 	wk := worker.New(worker.Deps{Store: workers{s: f.store}, DB: open{}})
-	f.srv = http.New(svc, images.New(f.store), wk, f.az, f.sp)
+	f.srv = http.New(svc, images.New(f.store, open{}), wk, f.az, f.sp)
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -297,7 +301,7 @@ func second[T any](_ T, err error) error { return err }
 func signedIn(t *testing.T) context.Context {
 	t.Helper()
 	return kernel.WithPrincipal(t.Context(), kernel.Principal{
-		Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: kernel.NewAccountID(),
+		Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin",
 	})
 }
 

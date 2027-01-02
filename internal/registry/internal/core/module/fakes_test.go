@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
@@ -25,6 +26,9 @@ var errDown = errors.New("down")
 // that keeps its rows in memory.
 type noTx struct{ pgx.Tx }
 
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (noTx) Commit(context.Context) error   { return nil }
 func (noTx) Rollback(context.Context) error { return nil }
 
@@ -337,7 +341,7 @@ type fixture struct {
 func newFixture(t *testing.T, edit ...func(*module.Deps)) *fixture {
 	t.Helper()
 	acct := kernel.NewAccountID()
-	f := &fixture{store: newStore(), p: kernel.Principal{AccountID: acct}, team: kernel.NewULID(), pool: kernel.NewULID()}
+	f := &fixture{store: newStore(), p: kernel.Principal{AccountID: acct, Source: "okta", Identity: "admin"}, team: kernel.NewULID(), pool: kernel.NewULID()}
 	f.access = &access{
 		nodes: []accessapi.SpaceNode{
 			{ID: acct.ULID, Slug: "root"},

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/account"
@@ -39,6 +41,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 var (
@@ -439,7 +442,9 @@ func newWorld(t *testing.T) *world {
 			}),
 			Holders: holder.NewService(w.held, w.held),
 			Build:   stampedBuild,
-			Atomic:  func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+			Atomic: func(ctx context.Context, fn func(context.Context) error) error {
+				return tx.Do(ctx, begins{}, tx.Options{}, fn)
+			},
 		})},
 		nil,
 		api.StrictHTTPServerOptions{
@@ -884,3 +889,17 @@ func TestUnitUnix(t *testing.T) {
 		t.Error("unix does not saturate")
 	}
 }
+
+// begins begins transactions that write nothing but what the fakes keep.
+type (
+	begins struct{}
+	noTx   struct{ pgx.Tx }
+)
+
+func (begins) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return noTx{}, nil }
+
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+func (noTx) Commit(context.Context) error   { return nil }
+func (noTx) Rollback(context.Context) error { return nil }

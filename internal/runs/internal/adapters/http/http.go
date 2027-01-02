@@ -11,6 +11,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apidelta"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
@@ -179,7 +180,7 @@ func (s Server) ProposeWithOverrides(ctx context.Context, req api.ProposeWithOve
 	if err != nil {
 		return nil, err
 	}
-	in := trigger.Input{Type: kernel.RunTypeProposed}
+	in := trigger.Input{Type: kernel.RunTypeProposed, Action: audit.RunProposeWithOverrides}
 	if req.Body != nil {
 		if req.Body.CommitSha != nil {
 			in.CommitSHA = *req.Body.CommitSha

@@ -54,6 +54,9 @@ Feature: Stopping and killing a run through its worker's poll
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then it answers 200
     And the answer leaves out "blocker"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action   | of        | times |
+      | run.stop | RUN {run} | 1     |
 
   @op:runStop @op:runKill @case:success
   Scenario: A kill ends a plan whose hook ignores the stop, and the run fails with the note "killed"
@@ -72,6 +75,10 @@ Feature: Stopping and killing a run through its worker's poll
     When token "h" sends "GET /api/v1/stacks/infra" through B
     Then it answers 200
     And the answer leaves out "blocker"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action   | of        | times |
+      | run.stop | RUN {run} | 1     |
+      | run.kill | RUN {run} | 1     |
 
   @op:runStop @op:runKill @case:denial
   Scenario: A space reader stops and kills no run that holds its stack's lock

@@ -62,6 +62,12 @@ Feature: Private worker pools
     And the answer's deleted is 'true'
     When token "h" sends "GET /api/v1/worker-pools/{pool}" through B
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action             | of                 | times |
+      | worker_pool.create | WORKER_POOL {pool} | 1     |
+      | worker_pool.update | WORKER_POOL {pool} | 2     |
+      | worker_pool.reset  | WORKER_POOL {pool} | 1     |
+      | worker_pool.delete | WORKER_POOL {pool} | 1     |
 
   @op:searchWorkerPools @op:searchWorkerPoolsSuggestions @op:workerPools @case:success
   Scenario: Searches find the pools in the spaces the caller reads

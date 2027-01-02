@@ -122,8 +122,8 @@ func (m modules) PushVersion(ctx context.Context, pv registryapi.PushedVersion) 
 	return versionOf(v), nil
 }
 
-func (m modules) DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (registryapi.Version, error) {
-	v, err := m.versions.Delete(ctx, acct, module, id)
+func (m modules) DeleteVersion(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (registryapi.Version, error) {
+	v, err := m.versions.Delete(ctx, p, module, id)
 	if err != nil {
 		return registryapi.Version{}, err //nolint:wrapcheck // the service names the write
 	}
@@ -138,8 +138,8 @@ func versionOf(v version.Version) registryapi.Version {
 	}
 }
 
-func (m modules) TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (registryapi.Version, error) {
-	v, err := m.versions.TriggerVersion(ctx, acct, module, id, triggeredBy)
+func (m modules) TriggerVersion(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (registryapi.Version, error) {
+	v, err := m.versions.TriggerVersion(ctx, p, module, id)
 	if err != nil {
 		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
 	}
@@ -183,8 +183,8 @@ func (m modules) PushFacts(ctx context.Context, acct kernel.AccountID, id kernel
 	return facts, nil
 }
 
-func (m modules) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
-	return m.versions.ProposeWorkspace(ctx, acct, module, upload, testIDs, by) //nolint:wrapcheck // the service names the refusal
+func (m modules) ProposeWorkspace(ctx context.Context, p kernel.Principal, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
+	return m.versions.ProposeWorkspace(ctx, p, module, upload, testIDs, by) //nolint:wrapcheck // the service names the refusal
 }
 
 func (m modules) CommitTests(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, sha string) ([]registryapi.CommitTest, error) {

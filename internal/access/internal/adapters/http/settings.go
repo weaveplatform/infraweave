@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/settings"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -90,8 +91,10 @@ func (s Server) AccountSetPersonalApiKeysEnabled(
 	if err != nil {
 		return nil, err
 	}
-	on, err := s.settings.SetPersonalAPIKeys(ctx, p, req.Body.Enabled,
-		deref(req.Body.DisableExistingKeys))
+	on, err := recorded(ctx, s, p, audit.AccountSetPersonalAPIKeysEnabled, accountOf[bool](p), func(ctx context.Context) (bool, error) {
+		return s.settings.SetPersonalAPIKeys(ctx, p, req.Body.Enabled,
+			deref(req.Body.DisableExistingKeys)) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}
@@ -140,7 +143,9 @@ func (s Server) AccountToggleAPIKeyManagementFromNonHumans(
 	if err != nil {
 		return nil, err
 	}
-	on, err := s.settings.ToggleNonHumanKeyManagers(ctx, p)
+	on, err := recorded(ctx, s, p, audit.AccountToggleAPIKeyManagementFromNonHumans, accountOf[bool](p), func(ctx context.Context) (bool, error) {
+		return s.settings.ToggleNonHumanKeyManagers(ctx, p) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}
@@ -174,7 +179,9 @@ func (s Server) AccountUpdateSecurityEmail(ctx context.Context, req api.AccountU
 	if err != nil {
 		return nil, err
 	}
-	email, err := s.settings.SetSecurityEmail(ctx, p, req.Body.SecurityEmail)
+	email, err := recorded(ctx, s, p, audit.AccountUpdateSecurityEmail, accountOf[string](p), func(ctx context.Context) (string, error) {
+		return s.settings.SetSecurityEmail(ctx, p, req.Body.SecurityEmail) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}
@@ -193,7 +200,9 @@ func (s Server) AccountSetOIDCSubjectTemplate(ctx context.Context, req api.Accou
 	if req.Body.Template != nil {
 		template = *req.Body.Template
 	}
-	effective, err := s.settings.SetOIDCSubjectTemplate(ctx, p, template)
+	effective, err := recorded(ctx, s, p, audit.AccountSetOIDCSubjectTemplate, accountOf[string](p), func(ctx context.Context) (string, error) {
+		return s.settings.SetOIDCSubjectTemplate(ctx, p, template) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}
@@ -261,7 +270,9 @@ func (s Server) AccountSetOAuthRedirectAllowlist(
 	if err != nil {
 		return nil, err
 	}
-	hosts, err := s.settings.SetRedirectHosts(ctx, p, req.Body.Hosts)
+	hosts, err := recorded(ctx, s, p, audit.AccountSetOAuthRedirectAllowlist, accountOf[[]string](p), func(ctx context.Context) ([]string, error) {
+		return s.settings.SetRedirectHosts(ctx, p, req.Body.Hosts) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}
@@ -288,8 +299,10 @@ func (s Server) AccountUpdateAwarenessSourceSurvey(
 	if err != nil {
 		return nil, err
 	}
-	sv, err := s.settings.SetSurvey(ctx, p, settings.Survey{
-		Completed: req.Body.Completed, Response: req.Body.Response,
+	sv, err := recorded(ctx, s, p, audit.AccountUpdateAwarenessSourceSurvey, accountOf[settings.Survey](p), func(ctx context.Context) (settings.Survey, error) {
+		return s.settings.SetSurvey(ctx, p, settings.Survey{
+			Completed: req.Body.Completed, Response: req.Body.Response,
+		}) //nolint:wrapcheck // the handler classifies it
 	})
 	if err != nil {
 		return nil, settingError(err)
@@ -319,7 +332,9 @@ func (s Server) AccountToggleDeletionMark(ctx context.Context, req api.AccountTo
 	if req.Body != nil {
 		reason, description = req.Body.Reason, req.Body.Description
 	}
-	marked, err := s.settings.ToggleDeletionMark(ctx, p, reason, description)
+	marked, err := recorded(ctx, s, p, audit.AccountToggleDeletionMark, accountOf[bool](p), func(ctx context.Context) (bool, error) {
+		return s.settings.ToggleDeletionMark(ctx, p, reason, description) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}

@@ -273,6 +273,31 @@ func (s *Store) Members(ctx context.Context, org kernel.OrganizationID, after ke
 	return out, nil
 }
 
+// AuditTrail lists org's own audit entries. An entry's ID is made when it is
+// recorded, so the newest has the highest.
+func (s *Store) AuditTrail(ctx context.Context, org kernel.OrganizationID, before kernel.ULID, limit int) ([]kernel.OrganizationAuditEntry, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `
+SELECT organization_id, id, actor_kind, actor_id, action, event_type, affected_type, affected_id, body, coalesce(remote_ip, ''), created_at
+FROM organization_audit_trail_entries
+WHERE organization_id = $1 AND ($2::uuid IS NULL OR id < $2)
+ORDER BY id DESC LIMIT $3`, org, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("access: list the organization's audit trail: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (kernel.OrganizationAuditEntry, error) {
+		var e kernel.OrganizationAuditEntry
+		var body []byte
+		err := r.Scan(&e.OrganizationID, &e.ID, &e.ActorKind, &e.ActorID, &e.Action, &e.EventType,
+			&e.AffectedResource.Type, &e.AffectedResource.ID, &body, &e.RemoteIP, &e.CreatedAt)
+		e.Body = body
+		return e, err //nolint:wrapcheck // named below
+	})
+	if err != nil {
+		return nil, fmt.Errorf("access: list the organization's audit trail: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // Member reads org's member id.
 func (s *Store) Member(ctx context.Context, org kernel.OrganizationID, id kernel.MemberID) (orgadmin.Member, error) {
 	m, err := scanMember(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+memberColumns+`

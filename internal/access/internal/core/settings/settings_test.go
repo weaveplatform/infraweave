@@ -336,6 +336,7 @@ func TestUnitOIDCSubjectTemplate(t *testing.T) {
 	member := kernel.Principal{
 		Kind: kernel.PrincipalUser, OrganizationID: kernel.NewOrganizationID(),
 		AccountID: kernel.NewAccountID(), MemberID: kernel.NewMemberID(),
+		Source: "api", Identity: "admin",
 	}
 	if tpl, err := svc.OIDCSubjectTemplate(ctx, member); err != nil || tpl != federation.DefaultSubjectTemplate ||
 		d.asked != accessapi.ActionAccountAdmin || d.space != member.AccountID.ULID {

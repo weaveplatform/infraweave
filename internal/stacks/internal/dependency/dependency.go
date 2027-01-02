@@ -401,7 +401,7 @@ func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event s
 		AffectedResource: kernel.AuditResource{
 			Type: ResourceType, ID: d.ID.String(), Metadata: meta,
 		},
-		RelatedResource: &kernel.AuditResource{Type: "STACK", ID: d.Stack.ID.String()},
+		RelatedResource: new(audit.Resource("STACK", d.Stack.ID, d.Stack.Slug, d.Stack.Name)),
 	}
 	if body != nil {
 		e.Body, _ = json.Marshal(body)

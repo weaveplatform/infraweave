@@ -446,6 +446,7 @@ type RoleBinding struct {
 	ID        kernel.ULID
 	Actor     string
 	ActorID   kernel.ULID
+	RoleID    kernel.ULID
 	Role      string
 	SpaceID   kernel.ULID
 	Space     string

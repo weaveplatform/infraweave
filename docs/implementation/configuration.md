@@ -86,6 +86,9 @@ list of the settings themselves.
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
 | `events.deliveries.retention` | | `INFRAWEAVE_EVENTS_DELIVERIES_RETENTION` | `168h`, above `events.retention`; how long the record of each event's deliveries, with the requests sent to webhooks and their answers, is kept |
 | `events.notifications.retention` | | `INFRAWEAVE_EVENTS_NOTIFICATIONS_RETENTION` | `336h`, more than `0`: how long an entry of the notification inbox stays after its last occurrence |
+| `audit.retention` | | `INFRAWEAVE_AUDIT_RETENTION` | `720h`, whole days, at least `24h`: how long an entry of an account's or an organization's audit trail is kept. A daily job deletes older ones |
+| `audit.webhook.max_attempts` | | `INFRAWEAVE_AUDIT_WEBHOOK_MAX_ATTEMPTS` | `20`, above 0: how often an entry is sent to the audit webhook before the failure is reported in the inbox and the next entry is sent. The waits double from 10 seconds to an hour |
+| `audit.destination.max_attempts` | | `INFRAWEAVE_AUDIT_DESTINATION_MAX_ATTEMPTS` | `20`, above 0: how often a batch is sent to an OpenTelemetry destination before the destination is paused. The waits are the audit webhook's |
 | `events.streams.buffer` | | `INFRAWEAVE_EVENTS_STREAMS_BUFFER` | `1048576` (1 MiB), above 0: the bytes a server-sent event stream holds for a client that reads slowly. A client that makes no room for 10 seconds is sent `end` with the reason `slow-consumer` |
 | `events.streams.max_per_identity` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_IDENTITY` | `20`, above 0: the streams one user or key may have open on one server; the next answers 429 |
 | `events.streams.max_per_replica` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_REPLICA` | `10000`, above 0: the streams one server has open; the next answers 429 |

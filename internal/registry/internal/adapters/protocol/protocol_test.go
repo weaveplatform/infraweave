@@ -98,7 +98,7 @@ func (f *fakes) serve(t *testing.T, p *kernel.Principal, path string, signer boo
 // in plain text for a feature outside the tier, and not found for an
 // object the store no longer holds.
 func TestUnitProtocolAnswersEachFault(t *testing.T) {
-	user := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()}
+	user := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	run := &kernel.Principal{Kind: kernel.PrincipalRun, AccountID: kernel.NewAccountID()}
 	space := kernel.NewULID()
 	const versions, download = Base + "acme/vpc/aws/versions", Base + "acme/vpc/aws/1.0.0/download"
@@ -159,7 +159,7 @@ func TestUnitProtocolListsMetadata(t *testing.T) {
 	f := fakes{read: true, versions: []version.Version{
 		{Number: version.Number{Major: 1}, Metadata: md}, {Number: version.Number{Major: 2}},
 	}}
-	rec := f.serve(t, &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()},
+	rec := f.serve(t, &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"},
 		Base+"acme/vpc/aws/versions", true)
 	want := `{"modules":[{"source":"acme/vpc/aws","versions":[` +
 		`{"root":{"dependencies":[],"path":"","providers":[{"name":"aws","namespace":"hashicorp","source":"hashicorp/aws","version":">= 5.0"}]},` +

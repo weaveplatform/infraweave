@@ -100,7 +100,7 @@ func TestAccAProposedLocalWorkspaceStartsTheModulesTestRuns(t *testing.T) {
 	h.previewable(t, true)
 	archive := tarball(t, map[string]string{"network/main.tf": "terraform {}\n", "network/.infraweave/config.yml": previewConfig})
 	up := h.upload(t, h.module, archive, true)
-	runs, err := h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, up.String(), nil, "alice")
+	runs, err := h.d.Modules().ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, up.String(), nil, "alice")
 	if err != nil {
 		t.Fatalf("ProposeWorkspace = %v", err)
 	}
@@ -125,7 +125,7 @@ func TestAccAProposedLocalWorkspaceStartsTheModulesTestRuns(t *testing.T) {
 	}
 
 	again := h.upload(t, h.module, archive, true)
-	runs, err = h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, again.String(), []string{"c", "z"}, "alice")
+	runs, err = h.d.Modules().ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, again.String(), []string{"c", "z"}, "alice")
 	if err != nil || len(runs) != 1 || h.runs.got[len(h.runs.got)-1].Title != "c" {
 		t.Errorf("a proposal of c and z started %d runs, %v, want c alone", len(runs), err)
 	}
@@ -139,7 +139,7 @@ func TestAccAProposedLocalWorkspaceStartsTheModulesTestRuns(t *testing.T) {
 	}
 	for name, id := range refused {
 		before := len(h.runs.got)
-		_, err := h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, id, nil, "alice")
+		_, err := h.d.Modules().ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, id, nil, "alice")
 		inv, ok := errors.AsType[*kernel.Invalid](err)
 		if !ok || len(inv.Errors) != 1 || inv.Errors[0].Pointer != "/workspace" || len(h.runs.got) != before {
 			t.Errorf("%s: %v, want a refusal at /workspace and no run", name, err)
@@ -149,16 +149,16 @@ func TestAccAProposedLocalWorkspaceStartsTheModulesTestRuns(t *testing.T) {
 	h.previewable(t, false)
 	before := len(h.runs.got)
 	if _, err := h.d.Modules().
-		ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrLocalPreview) ||
+		ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrLocalPreview) ||
 		len(h.runs.got) != before {
 		t.Errorf("a module without local preview: %v, want ErrLocalPreview and no run", err)
 	}
 	h.previewable(t, true)
-	if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", true); err != nil {
+	if _, err := h.d.svc.SetDisabled(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.d.Modules().
-		ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrModuleDisabled) ||
+		ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrModuleDisabled) ||
 		len(h.runs.got) != before {
 		t.Errorf("a disabled module: %v, want ErrModuleDisabled and no run", err)
 	}
@@ -170,7 +170,7 @@ func TestAccAProposedLocalWorkspaceWithNoTestsStartsNothing(t *testing.T) {
 	h := newTestRunHarness(t, "")
 	h.previewable(t, true)
 	up := h.upload(t, h.module, tarball(t, map[string]string{"network/main.tf": "terraform {}\n"}), true)
-	runs, err := h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, up.String(), nil, "alice")
+	runs, err := h.d.Modules().ProposeWorkspace(t.Context(), by(h.acct, "alice"), h.module, up.String(), nil, "alice")
 	if err != nil || len(runs) != 0 || len(h.runs.got) != 0 {
 		t.Errorf("ProposeWorkspace = %v, %v, want no run", runs, err)
 	}

@@ -248,7 +248,7 @@ func TestUnitReplayRefusalsAndFailures(t *testing.T) {
 				}
 				f.store.in.PreviousUntil = &until
 			}
-			_, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: d.Account}, d.Integration, d.ID, "")
+			_, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: d.Account, Source: "api", Identity: "admin"}, d.Integration, d.ID, "")
 			if fault == "previous-valid" {
 				if err != nil {
 					t.Fatal(err)
@@ -325,7 +325,7 @@ func TestUnitReplayRechecksSecretWindowAfterLock(t *testing.T) {
 	}
 	admin := &adminStore{s: f.store, onLock: func() { now = now.Add(2 * time.Second) }}
 	f.svc.d.Admin = admin
-	_, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account}, f.store.d.Integration, f.store.d.ID, "")
+	_, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account, Source: "api", Identity: "admin"}, f.store.d.Integration, f.store.d.ID, "")
 	var conflict *ReplayConflict
 	if !errors.As(err, &conflict) || admin.resets != 0 {
 		t.Fatal("previous window was evaluated before the row lock", err)
@@ -376,7 +376,7 @@ func TestUnitReplayFreshAdmission(t *testing.T) {
 			case "fresh reset deadline":
 				f.store.onLookup = advance
 			}
-			out, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account}, f.store.d.Integration, f.store.d.ID, "")
+			out, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account, Source: "api", Identity: "admin"}, f.store.d.Integration, f.store.d.ID, "")
 			if name == "fresh reset deadline" {
 				if err != nil || !out.Deadline.Equal(now.Add(f.svc.d.Timeout)) {
 					t.Fatal("reset deadline used pre-read clock", out.Deadline, now, err)
@@ -412,7 +412,7 @@ func TestUnitReplayExternalBodyKeepsExpiry(t *testing.T) {
 	f.objects.bodies["inbox/body"] = body
 	admin := &adminStore{s: f.store}
 	f.svc.d.Admin = admin
-	out, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account}, f.store.d.Integration, f.store.d.ID, "")
+	out, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account, Source: "api", Identity: "admin"}, f.store.d.Integration, f.store.d.ID, "")
 	if err != nil || out.Replays != 1 || f.objects.locked != 2 || !f.objects.expires.Equal(wantExpiry) {
 		t.Fatal("external replay did not validate both expiry gates", out, err, f.objects.locked)
 	}

@@ -45,7 +45,7 @@ func (w *world) triggerer(bound bool) *trigger.Service {
 // alice is a member of w's account.
 func (w *world) alice() kernel.Principal {
 	return kernel.Principal{
-		Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: w.acct, Login: "alice",
+		Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: w.acct, Login: "alice", Source: "oidc", Identity: "alice",
 	}
 }
 

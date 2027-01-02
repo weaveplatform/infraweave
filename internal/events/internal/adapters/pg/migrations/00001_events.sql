@@ -91,13 +91,15 @@ CREATE TABLE webhooks (
     secret_sealed bytea,
     enabled boolean NOT NULL,
     retry_on_failure boolean NOT NULL DEFAULT false,
+    include_runs boolean NOT NULL DEFAULT false,
     labels text[] NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     version bigint NOT NULL DEFAULT 1,
     PRIMARY KEY (account_id, id),
     CHECK ((kind = 'named') = (space_id IS NOT NULL AND slug IS NOT NULL AND name IS NOT NULL)),
-    CHECK ((kind = 'stack') = (num_nonnulls(stack_id, module_id) = 1))
+    CHECK ((kind = 'stack') = (num_nonnulls(stack_id, module_id) = 1)),
+    CHECK (kind = 'audit' OR NOT include_runs)
 );
 
 CREATE UNIQUE INDEX webhooks_name ON webhooks (account_id, name) WHERE kind = 'named';
@@ -158,6 +160,73 @@ CREATE TABLE webhook_failure_counts (
 
 COMMENT ON COLUMN webhook_failure_counts.failures IS
     'Deliveries that failed since the last one that did not; no row when there are none.';
+
+-- How far each receiver of the audit trail has come.
+CREATE TABLE audit_ship_cursors (
+    account_id uuid NOT NULL,
+    receiver_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('webhook', 'destination')),
+    position bigint NOT NULL,
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    retry_at timestamptz,
+    held boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (account_id, receiver_id)
+);
+
+COMMENT ON COLUMN audit_ship_cursors.held IS
+    'Whether the receiver is paused: nothing is sent, and position stays for when it is resumed.';
+COMMENT ON COLUMN audit_ship_cursors.position IS
+    'The position of the last entry or run state change that was sent or given up.';
+COMMENT ON COLUMN audit_ship_cursors.attempts IS
+    'Failed attempts at what follows position, which is next tried at retry_at.';
+
+-- OpenTelemetry collectors that get an account's audit trail.
+CREATE TABLE audit_trail_destinations (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    endpoint text NOT NULL CHECK (endpoint <> ''),
+    header_names text[] NOT NULL DEFAULT '{}',
+    headers_sealed bytea,
+    batch_size integer NOT NULL CHECK (batch_size BETWEEN 1 AND 1000),
+    pause_reason text CHECK (pause_reason IN ('REQUESTED', 'SETTINGS_REJECTED', 'DELIVERY_FAILING')),
+    pause_error_status integer,
+    pause_error_message text,
+    pause_error_at timestamptz,
+    rejections integer NOT NULL DEFAULT 0 CHECK (rejections >= 0),
+    created_at timestamptz NOT NULL,
+    state_changed_at timestamptz NOT NULL,
+    last_delivered_at timestamptz,
+    version bigint NOT NULL DEFAULT 1,
+    PRIMARY KEY (account_id, id),
+    CHECK ((cardinality(header_names) = 0) = (headers_sealed IS NULL)),
+    CHECK (pause_error_message IS NULL OR pause_reason <> 'REQUESTED'),
+    CHECK ((pause_error_message IS NULL) = (pause_error_at IS NULL))
+);
+
+COMMENT ON COLUMN audit_trail_destinations.pause_reason IS
+    'Why nothing is sent; null for an active destination.';
+COMMENT ON COLUMN audit_trail_destinations.headers_sealed IS
+    'A JSON object of the values of header_names.';
+COMMENT ON COLUMN audit_trail_destinations.rejections IS
+    'Answers of 400, 401 or 403 in a row.';
+
+CREATE TABLE audit_run_state_changes (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL,
+    position bigint,
+    PRIMARY KEY (account_id, id)
+);
+
+CREATE INDEX audit_run_state_changes_unplaced ON audit_run_state_changes (account_id) WHERE position IS NULL;
+CREATE INDEX audit_run_state_changes_position ON audit_run_state_changes (account_id, position) WHERE position IS NOT NULL;
+CREATE INDEX audit_run_state_changes_created_at ON audit_run_state_changes (created_at);
+
+COMMENT ON TABLE audit_run_state_changes IS
+    'What an audit webhook that includes runs is still to be sent, by the ID of the event. It is no part of the audit trail, whose search never shows it.';
+COMMENT ON COLUMN audit_run_state_changes.position IS
+    'As audit_trail_entries.position, from the same sequence.';
 
 CREATE TABLE slack_app_config (
     account_id uuid PRIMARY KEY,

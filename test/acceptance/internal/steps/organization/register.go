@@ -13,4 +13,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&managedSteps{w: w}).register(sc)
 	(&accountSteps{w: w}).register(sc)
 	(&settingsSteps{w: w}).register(sc)
+	(&trailSteps{w: w}).register(sc)
 }

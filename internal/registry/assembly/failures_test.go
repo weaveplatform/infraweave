@@ -40,20 +40,20 @@ func TestUnitPortsReportAnUnreachableStore(t *testing.T) {
 		"DetachVCS":          func() error { return m.DetachVCS(ctx, acct, id) },
 		"PushFacts":          func() error { return result(m.PushFacts(ctx, acct, id)) },
 		"CommitTests":        func() error { return result(m.CommitTests(ctx, acct, []kernel.ULID{id}, "head")) },
-		"DeleteVersion":      func() error { return result(m.DeleteVersion(ctx, acct, id, id)) },
-		"TriggerVersion":     func() error { return result(m.TriggerVersion(ctx, acct, id, id, "alice")) },
+		"DeleteVersion":      func() error { return result(m.DeleteVersion(ctx, by(acct, "alice"), id, id)) },
+		"TriggerVersion":     func() error { return result(m.TriggerVersion(ctx, by(acct, "alice"), id, id)) },
 		"Pushed":             func() error { return m.Pushed(ctx, registryapi.Push{Account: acct, Module: id}) },
 		"CreateVersion": func() error {
 			return result(m.CreateVersion(ctx, registryapi.NewVersion{Account: acct, Module: id}))
 		},
-		"ProposeWorkspace":     func() error { return result(m.ProposeWorkspace(ctx, acct, id, id.String(), nil, "alice")) },
+		"ProposeWorkspace":     func() error { return result(m.ProposeWorkspace(ctx, by(acct, "alice"), id, id.String(), nil, "alice")) },
 		"ModuleOwners.BySlug":  func() error { return result(owners.BySlug(ctx, acct, "vpc")) },
 		"ModuleOwners.Request": func() error { _, _, err := owners.Request(ctx, acct, id); return err },
 		"PoolModules.OfPools": func() error {
 			return result(d.PoolModules().OfPools(ctx, acct, []kernel.ULID{id}))
 		},
 		"ModuleStars.SetStar": func() error {
-			return result(d.ModuleStars().SetStar(ctx, kernel.Principal{AccountID: acct, Login: "alice"}, "vpc", true))
+			return result(d.ModuleStars().SetStar(ctx, kernel.Principal{AccountID: acct, Login: "alice", Source: "api", Identity: "admin"}, "vpc", true))
 		},
 		"Purge": func() error { return d.Purge(ctx, acct) },
 	} {

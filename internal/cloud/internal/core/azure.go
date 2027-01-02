@@ -566,7 +566,7 @@ func (s *Service) auditAzureOn(ctx context.Context, p kernel.Principal, action, 
 		if module {
 			kind = resourceModule
 		}
-		e.RelatedResource = &kernel.AuditResource{Type: kind, ID: related.ID.String()}
+		e.RelatedResource = new(audit.Resource(kind, related.ID, related.Slug, related.Name))
 	}
 	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
 }

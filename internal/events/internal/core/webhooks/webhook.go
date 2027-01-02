@@ -23,7 +23,8 @@ import (
 // Webhook is an endpoint requests are sent to. Slug and Name identify a
 // named webhook to people, and Headers are the names of its secret headers,
 // sorted. A stack's or module's webhook has an Owner and none of these, nor
-// a space.
+// a space. Nor has the account's audit webhook, and Runs is whether that one
+// is sent run state changes.
 type Webhook struct {
 	ID                   kernel.ULID
 	Account              kernel.AccountID
@@ -32,6 +33,7 @@ type Webhook struct {
 	Slug, Name           string
 	Endpoint             string
 	Enabled, Retry       bool
+	Audit, Runs          bool
 	Labels               []string
 	Headers              []string
 	CreatedAt, UpdatedAt time.Time
@@ -199,12 +201,14 @@ func CheckEndpoint(endpoint string) *kernel.FieldError {
 	return nil
 }
 
-// checkHeaders refuses headers no request could carry: sending them would
-// fail every delivery.
-func checkHeaders(headers []Header) error {
+func checkHeaders(headers []Header) error { return refuse(CheckHeaders("", headers)) }
+
+// CheckHeaders refuses headers no request could carry: sending them would
+// fail every delivery. They are the entries of the map at the pointer under.
+func CheckHeaders(under string, headers []Header) []kernel.FieldError {
 	var errs []kernel.FieldError
 	for i, h := range headers {
-		at := fmt.Sprintf("/entries/%d", i)
+		at := fmt.Sprintf("%s/entries/%d", under, i)
 		switch {
 		case strings.ContainsFunc(h.Name, unicode.IsSpace):
 			errs = append(errs, field(at+"/key", kernel.ReasonFormat, fmt.Sprintf("invalid key %q: whitespace is not allowed", h.Name)))
@@ -215,7 +219,7 @@ func checkHeaders(headers []Header) error {
 			errs = append(errs, field(at+"/value", kernel.ReasonFormat, "the value holds a character an HTTP header can't carry"))
 		}
 	}
-	return refuse(errs)
+	return errs
 }
 
 // slug is the ID of a webhook named name. A letter with a diacritic counts

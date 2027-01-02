@@ -77,9 +77,9 @@ func TestAccAuthorizationSchemeCallerFences(t *testing.T) {
 		p    kernel.Principal
 		want error
 	}{
-		{"no account", kernel.Principal{AccountID: kernel.NewAccountID()}, port.ErrNotFound},
-		{"other account session", kernel.Principal{AccountID: x.acct, SessionID: kernel.NewULID()}, settings.ErrSessionEnded},
-		{"other actor", kernel.Principal{AccountID: x.acct, SessionID: caller.SessionID, Kind: caller.Kind, ActorID: kernel.NewULID()}, settings.ErrSessionEnded},
+		{"no account", kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}, port.ErrNotFound},
+		{"other account session", kernel.Principal{AccountID: x.acct, SessionID: kernel.NewULID(), Source: "api", Identity: "admin"}, settings.ErrSessionEnded},
+		{"other actor", kernel.Principal{AccountID: x.acct, SessionID: caller.SessionID, Kind: caller.Kind, ActorID: kernel.NewULID(), Source: "api", Identity: "admin"}, settings.ErrSessionEnded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := x.s.SetAuthorizationScheme(t.Context(), tc.p, accessapi.LoginPolicies, entry); !errors.Is(err, tc.want) {

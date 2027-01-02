@@ -39,7 +39,7 @@ func (everything) Authorize(context.Context, kernel.Principal, accessapi.Action,
 }
 
 func admin(acct kernel.AccountID) kernel.Principal {
-	return kernel.Principal{Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct}
+	return kernel.Principal{Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct, Source: "api", Identity: "admin"}
 }
 
 // devSpace is a domain over a fresh database whose one organization's
@@ -106,6 +106,7 @@ func claimed(t *testing.T, d *Domain, db *sql.DB, a account.Account) kernel.Prin
 		ActorID:   m.ULID,
 		MemberID:  m,
 		AccountID: a.ID,
+		Source:    "api", Identity: "admin",
 	}
 }
 

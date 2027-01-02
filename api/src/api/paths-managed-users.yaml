@@ -609,7 +609,7 @@ paths:
         policies the policies decide each request.
       operationId: managedUserGroupIntegrationCreate
       x-infraweave-audit-action: managed_user_group_integration.create
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
@@ -674,7 +674,7 @@ paths:
         lose what it gave them at their next request.
       operationId: managedUserGroupIntegrationDelete
       x-infraweave-audit-action: managed_user_group_integration.delete
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
@@ -782,7 +782,7 @@ paths:
         through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: managedUserGroupIntegrationPatch
       x-infraweave-audit-action: managed_user_group_integration.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -850,7 +850,7 @@ paths:
         type never changes. The change holds from the channel's next request.
       operationId: managedUserGroupIntegrationUpdate
       x-infraweave-audit-action: managed_user_group_integration.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -976,7 +976,7 @@ paths:
         element, and nothing is created.
       operationId: managedUserGroupCreateV2
       x-infraweave-audit-action: managed_user_group.create
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
@@ -1040,7 +1040,7 @@ paths:
         members stay managed users of the account.
       operationId: managedUserGroupDelete
       x-infraweave-audit-action: managed_user_group.delete
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
@@ -1149,7 +1149,7 @@ paths:
         through managedUserGroupUpdateV2, so it validates and persists as the PUT does.
       operationId: managedUserGroupPatch
       x-infraweave-audit-action: managed_user_group.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -1215,7 +1215,7 @@ paths:
         Set the description of the account's managed user group.
       operationId: managedUserGroupUpdateV2
       x-infraweave-audit-action: managed_user_group.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -1391,7 +1391,7 @@ paths:
         account's audit trail as managed_user.request_invite. Answers true.
       operationId: managedUserRequestInvite
       x-infraweave-audit-action: managed_user.request_invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: AUTHENTICATED
@@ -1511,7 +1511,7 @@ paths:
         element, and nothing is created.
       operationId: managedUserInviteV2
       x-infraweave-audit-action: managed_user.invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
@@ -1578,7 +1578,7 @@ paths:
         organization, and keep their seat while another account admits them.
       operationId: managedUserDelete
       x-infraweave-audit-action: managed_user.delete
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_DELETE
@@ -1692,7 +1692,7 @@ paths:
         through managedUserUpdate, so it validates and persists as the PUT does.
       operationId: managedUserPatch
       x-infraweave-audit-action: managed_user.update
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
@@ -1764,7 +1764,7 @@ paths:
         rule.
       operationId: managedUserUpdate
       x-infraweave-audit-action: managed_user.update
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
@@ -1892,7 +1892,7 @@ paths:
         accepted their invitation, or has none, answers 409 invalid-state.
       operationId: managedUserResendInvite
       x-infraweave-audit-action: managed_user.resend_invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE

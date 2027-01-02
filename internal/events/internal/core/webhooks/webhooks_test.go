@@ -81,7 +81,7 @@ func (s *store) SetWebhookHeaders(_ context.Context, w webhooks.Webhook, headers
 	for _, h := range headers {
 		w.Headers = webhooks.Labels(append(w.Headers, h.Name))
 	}
-	s.hooks[w.Slug] = w
+	s.hooks[key(w)] = w
 	return s.err("headers")
 }
 

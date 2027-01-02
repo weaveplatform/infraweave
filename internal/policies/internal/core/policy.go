@@ -12,6 +12,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -188,7 +189,10 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Pol
 		if err := s.loginChanged(ctx, p, out.Type); err != nil {
 			return err
 		}
-		return s.changed(ctx, out, policyapi.ChangeCreated)
+		if err := s.changed(ctx, out, policyapi.ChangeCreated); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.PolicyCreate, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return Policy{}, fmt.Errorf("policies: create: %w", err)
@@ -335,7 +339,10 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.loginChanged(ctx, p, out.Type); err != nil {
 			return err
 		}
-		return s.changed(ctx, out, policyapi.ChangeUpdated)
+		if err := s.changed(ctx, out, policyapi.ChangeUpdated); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.PolicyUpdate, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return Policy{}, fmt.Errorf("policies: update: %w", err)
@@ -433,12 +440,20 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		}
 		deleted := out
 		deleted.Version++
-		return s.changed(ctx, deleted, policyapi.ChangeDeleted)
+		if err := s.changed(ctx, deleted, policyapi.ChangeDeleted); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.PolicyDelete, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return Policy{}, fmt.Errorf("policies: delete: %w", err)
 	}
 	return out, nil
+}
+
+// resource is p as an audit entry names it.
+func resource(p Policy) kernel.AuditResource {
+	return audit.Resource("POLICY", p.ID, "", p.Name)
 }
 
 func (s *Service) holdAccount(ctx context.Context, account kernel.AccountID) error {

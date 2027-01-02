@@ -12,6 +12,7 @@ import (
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -542,7 +543,10 @@ func (s *Service) create(ctx context.Context, p kernel.Principal, id kernel.ULID
 				)),
 			}}
 		}
-		return err //nolint:wrapcheck // the store names the write
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, actions[out.Provider].create, audit.Resource("", out.ID, "", out.Name)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -598,7 +602,10 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		}
 		apply(&out, in, s.now())
 		out.Version++
-		return s.store.Write(ctx, out, sec) //nolint:wrapcheck // the store names the write
+		if err := s.store.Write(ctx, out, sec); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, actions[out.Provider].update, audit.Resource("", out.ID, "", out.Name)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -621,7 +628,10 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id, provider s
 				return err //nolint:wrapcheck // the registry names the write
 			}
 		}
-		return s.store.Delete(ctx, p.AccountID, out.ID) //nolint:wrapcheck // the store names it
+		if err := s.store.Delete(ctx, p.AccountID, out.ID); err != nil {
+			return err //nolint:wrapcheck // the store names it
+		}
+		return audit.Change(ctx, p, actions[out.Provider].delete, audit.Resource("", out.ID, "", out.Name)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }

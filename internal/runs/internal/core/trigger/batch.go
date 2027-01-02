@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -98,6 +99,9 @@ func (s *Service) Batch(ctx context.Context, p kernel.Principal, stacks []BatchS
 			}
 			runs[i] = run
 			if fresh {
+				if err := lifecycle.Audit(ctx, p, audit.RunTrigger, run, e.stack); err != nil {
+					return err //nolint:wrapcheck // the trail names the write
+				}
 				created = append(created, run)
 			}
 		}

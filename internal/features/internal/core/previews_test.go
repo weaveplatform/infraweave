@@ -176,7 +176,7 @@ func TestUnitPreviewGate(t *testing.T) {
 			if err := svc.SetPersonalFeaturePreviewsEnabled(ctx, acct, member, !c.set.optedOut); err != nil {
 				t.Fatal(err)
 			}
-			p := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member}
+			p := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"}
 			for name, err := range map[string]error{
 				"Allow":        svc.Allow(kernel.WithPrincipal(ctx, p), c.feature),
 				"AllowAccount": svc.AllowAccount(ctx, org, acct, c.feature),
@@ -237,7 +237,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"not opted in",
 				setting{billing: true},
 				business, nil,
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -245,7 +245,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"opted in, held",
 				setting{true, true, false},
 				business, nil,
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{true, true},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -253,7 +253,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"opted in, outside the tier",
 				setting{true, true, false},
 				free, nil,
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{false, true},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -261,7 +261,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"opted in, billing off holds every preview",
 				setting{optedIn: true},
 				free, nil,
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{true, true},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -269,7 +269,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"opted in, the member opted out",
 				setting{true, true, true},
 				business, nil,
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -277,7 +277,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				"a principal that names no member",
 				setting{true, true, true},
 				business, nil,
-				kernel.Principal{Kind: kernel.PrincipalAPIKey, OrganizationID: org, AccountID: acct},
+				kernel.Principal{Kind: kernel.PrincipalAPIKey, OrganizationID: org, AccountID: acct, Source: "api", Identity: "admin"},
 				want{true, true},
 				[]string{"insights", "vendor-preview"},
 			},
@@ -286,7 +286,7 @@ func TestUnitPreviewGate(t *testing.T) {
 				setting{true, true, false},
 				business,
 				[]string{"insights"},
-				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member},
+				kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: member, Source: "api", Identity: "admin"},
 				want{false, true},
 				[]string{"vendor-preview"},
 			},
@@ -369,6 +369,7 @@ func TestUnitPreviewsEmptyCatalogue(t *testing.T) {
 	}
 	got, err := svc.FeaturePreviews(t.Context(), kernel.Principal{
 		OrganizationID: kernel.NewOrganizationID(), AccountID: acct, MemberID: member,
+		Source: "api", Identity: "admin",
 	})
 	if err != nil || got.Features == nil || len(got.Features) != 0 || !got.Account ||
 		got.Personal == nil || !*got.Personal {
@@ -380,7 +381,7 @@ func TestUnitPreviewsEmptyCatalogue(t *testing.T) {
 // store.
 func TestUnitPreviewSettingsFailures(t *testing.T) {
 	acct, member := kernel.NewAccountID(), kernel.NewMemberID()
-	p := kernel.Principal{OrganizationID: kernel.NewOrganizationID(), AccountID: acct, MemberID: member}
+	p := kernel.Principal{OrganizationID: kernel.NewOrganizationID(), AccountID: acct, MemberID: member, Source: "api", Identity: "admin"}
 	for name, s := range map[string]*store{
 		"opt-in":   {previewErr: errStore},
 		"personal": {personalErr: errStore},
@@ -454,8 +455,9 @@ func TestUnitPreviewSettingWrites(t *testing.T) {
 	acct := kernel.NewAccountID()
 	member := kernel.Principal{
 		OrganizationID: kernel.NewOrganizationID(), AccountID: acct, MemberID: kernel.NewMemberID(),
+		Source: "api", Identity: "admin",
 	}
-	key := kernel.Principal{OrganizationID: member.OrganizationID, AccountID: acct}
+	key := kernel.Principal{OrganizationID: member.OrganizationID, AccountID: acct, Source: "api", Identity: "admin"}
 	active := func(v core.Previews) []bool {
 		out := make([]bool, 0, len(v.Features))
 		for _, f := range v.Features {
@@ -527,8 +529,8 @@ func TestUnitPreviewSettingWrites(t *testing.T) {
 func TestUnitPreviewFeatureSetting(t *testing.T) {
 	ctx := t.Context()
 	org, acct := kernel.NewOrganizationID(), kernel.NewAccountID()
-	member := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
-	key := kernel.Principal{OrganizationID: org, AccountID: acct}
+	member := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID(), Source: "api", Identity: "admin"}
+	key := kernel.Principal{OrganizationID: org, AccountID: acct, Source: "api", Identity: "admin"}
 	type status struct{ active, personal bool }
 	view := func(v core.Previews) map[string]status {
 		out := map[string]status{}

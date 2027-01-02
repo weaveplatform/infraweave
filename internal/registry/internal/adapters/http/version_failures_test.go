@@ -120,6 +120,11 @@ func operations(ctx context.Context, srv http.Server, id string) map[string]func
 func versionServer(ctx context.Context, t *testing.T, f *fixture, s version.Store) http.Server {
 	t.Helper()
 	f.create(ctx, t)
+	if one, ok := s.(*oneVersion); ok {
+		for _, m := range f.store.rows {
+			one.v.Module = m.ID
+		}
+	}
 	return f.srv.WithVersions(version.New(version.Deps{Store: s, Modules: f.store, DB: db{}}))
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -427,7 +428,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug, raw stri
 			}
 		}
 		run.LogsDeletedAt, run.UpdatedAt = &at, at
-		return nil
+		return lifecycle.Audit(ctx, p, audit.RunDeleteLogs, run, st)
 	})
 	return run, err //nolint:wrapcheck // each step names itself
 }

@@ -136,7 +136,7 @@ func (s *Service) DisablePersonal(ctx context.Context, p kernel.Principal, id ke
 	if err := s.manages(ctx, p); err != nil {
 		return Key{}, err
 	}
-	k, _, err := s.revoked("")(
+	k, _, err := s.revoked(ctx, "")(
 		s.d.Store.DisablePersonalAPIKey(ctx, p.AccountID, id, DisabledByAdmin))
 	return k, err
 }

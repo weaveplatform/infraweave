@@ -575,7 +575,7 @@ func TestUnitProviderVersionInput(t *testing.T) {
 		t.Errorf("a version signed by a revoked key = %v, want it refused at signingKeyId", err)
 	}
 	v.keys.key.RevokedAt = nil
-	_, err := v.svc.Create(ctx, kernel.Principal{AccountID: kernel.NewAccountID()}, "widgets", provider.VersionInput{
+	_, err := v.svc.Create(ctx, kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}, "widgets", provider.VersionInput{
 		Number: "1.0.0", SumsSHA256: checksum, SumsSize: 1 << 20,
 		SignatureSHA256: checksum, SignatureSize: provider.MaxSignatureSize + 1,
 	})

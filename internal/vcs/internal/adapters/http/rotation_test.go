@@ -91,7 +91,7 @@ func (a responseRotationApps) App(_ context.Context, in port.Integration) port.A
 func TestUnitWebhookRotationResponseKeepsOwnSecret(t *testing.T) {
 	for _, provider := range []string{integration.GitLab, integration.BitbucketCloud, integration.BitbucketDC, integration.AzureDevOps, integration.GitHubEnterprise} {
 		t.Run(provider, func(t *testing.T) {
-			p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin"}
+			p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", Source: "api", Identity: "admin"}
 			row := integration.Integration{Account: p.AccountID, ID: kernel.NewULID(), Space: kernel.NewULID(), Provider: provider}
 			if provider == integration.GitHubEnterprise {
 				row.Settings.AppID = "1"

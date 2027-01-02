@@ -26,29 +26,33 @@ type Inbox interface {
 
 // Server is the events domain's partial of the API's strict server.
 type Server struct {
-	inbox    Inbox
-	webhooks Webhooks
-	attempts Attempts
-	spaces   Spaces
-	streams  Streams
-	stacks   Stacks
-	slack    Slack
-	teams    Teams
-	log      *slog.Logger
+	inbox        Inbox
+	trail        Trail
+	webhooks     Webhooks
+	attempts     Attempts
+	destinations Destinations
+	spaces       Spaces
+	streams      Streams
+	stacks       Stacks
+	slack        Slack
+	teams        Teams
+	log          *slog.Logger
 }
 
 // Deps are what the operations call. Spaces names the spaces of webhooks,
 // and Log takes what stopped a stream that was already open.
 type Deps struct {
-	Inbox    Inbox
-	Webhooks Webhooks
-	Attempts Attempts
-	Spaces   Spaces
-	Streams  Streams
-	Stacks   Stacks
-	Slack    Slack
-	Teams    Teams
-	Log      *slog.Logger
+	Inbox        Inbox
+	Trail        Trail
+	Webhooks     Webhooks
+	Attempts     Attempts
+	Destinations Destinations
+	Spaces       Spaces
+	Streams      Streams
+	Stacks       Stacks
+	Slack        Slack
+	Teams        Teams
+	Log          *slog.Logger
 }
 
 // New returns the partial over d.
@@ -56,7 +60,19 @@ func New(d Deps) Server {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	return Server{inbox: d.Inbox, webhooks: d.Webhooks, attempts: d.Attempts, spaces: d.Spaces, streams: d.Streams, stacks: d.Stacks, slack: d.Slack, teams: d.Teams, log: d.Log}
+	return Server{
+		inbox:        d.Inbox,
+		trail:        d.Trail,
+		webhooks:     d.Webhooks,
+		attempts:     d.Attempts,
+		destinations: d.Destinations,
+		spaces:       d.Spaces,
+		streams:      d.Streams,
+		stacks:       d.Stacks,
+		slack:        d.Slack,
+		teams:        d.Teams,
+		log:          d.Log,
+	}
 }
 
 // NotificationCount counts the open entries of the caller's account.

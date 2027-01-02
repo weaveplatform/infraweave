@@ -154,6 +154,10 @@ Feature: GPG keys
     And the answer has no member "description"
     When token "h" sends "GET /api/v1/gpg-keys" through B
     Then the answer lists the GPG keys "B50361E549F7E95C"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action         | of                       | times |
+      | gpg_key.create | GPG_KEY B50361E549F7E95C | 1     |
+      | gpg_key.update | GPG_KEY B50361E549F7E95C | 6     |
 
   @op:gpgKeyUpdate @op:gpgKeyPatch @case:failure
   Scenario: A description for an unknown key, with a name, or under a stale ETag is refused

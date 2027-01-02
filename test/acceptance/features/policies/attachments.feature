@@ -174,6 +174,11 @@ Feature: Effective policy attachments
     Then it answers 200
     When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     Then it answers 200
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action        | of              | times |
+      | policy.create | POLICY {policy} | 1     |
+      | policy.attach | STACK infra     | 1     |
+      | policy.detach | STACK infra     | 1     |
 
   @op:autoattachmentForLabels @op:stackPolicyAttachment @case:success
   Scenario: Automatic attachment follows accepted inheritance and policy space changes

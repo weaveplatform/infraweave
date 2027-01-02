@@ -77,7 +77,7 @@ func TestAccDeletingAModuleDeletesItsVersionsAndArchives(t *testing.T) {
 	}, DefaultSettings())
 	first := h.active(t, "0.1.0")
 	yanked := h.active(t, "0.2.0")
-	if _, err := h.d.ver.Yank(t.Context(), h.acct, h.module, yanked.ID, "someone", nil); err != nil {
+	if _, err := h.d.ver.Yank(t.Context(), by(h.acct, "someone"), h.module, yanked.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.src.treeErr = registryapi.ErrTooLarge
@@ -89,7 +89,7 @@ func TestAccDeletingAModuleDeletesItsVersionsAndArchives(t *testing.T) {
 	if got := h.state(t, failed.ID).State; got != version.StateFailed {
 		t.Fatalf("0.3.0 is %s, want FAILED", got)
 	}
-	m, err := h.d.svc.Delete(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", kernel.Expect{})
+	m, err := h.d.svc.Delete(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", kernel.Expect{})
 	if err != nil {
 		t.Fatalf("deleting the module with versions = %v", err)
 	}
@@ -118,7 +118,7 @@ func TestAccDeletingAModuleVersionDeletesItsArchive(t *testing.T) {
 		"network/main.tf": {Data: []byte("variable \"cidr\" {}\n")},
 	}, DefaultSettings())
 	v := h.active(t, "0.1.0")
-	got, err := h.d.Modules().DeleteVersion(t.Context(), h.acct, h.module, v.ID)
+	got, err := h.d.Modules().DeleteVersion(t.Context(), by(h.acct, "alice"), h.module, v.ID)
 	if err != nil {
 		t.Fatalf("DeleteVersion = %v", err)
 	}
@@ -129,7 +129,7 @@ func TestAccDeletingAModuleVersionDeletesItsArchive(t *testing.T) {
 	if keys := h.deletions(t); !slices.Contains(keys, h.key(v.ID)) {
 		t.Errorf("blob.delete removes %v, want %s among them", keys, h.key(v.ID))
 	}
-	if _, err := h.d.Modules().DeleteVersion(t.Context(), h.acct, h.module, v.ID); !errors.Is(err, registryapi.ErrNoVersion) {
+	if _, err := h.d.Modules().DeleteVersion(t.Context(), by(h.acct, "alice"), h.module, v.ID); !errors.Is(err, registryapi.ErrNoVersion) {
 		t.Errorf("a second DeleteVersion = %v, want ErrNoVersion", err)
 	}
 	other := "fedcba9876543210fedcba9876543210fedcba98"
@@ -148,14 +148,19 @@ func TestAccDeletingAModuleVersionDeletesItsArchive(t *testing.T) {
 	}
 
 	yanked := h.active(t, "0.2.0")
-	if _, err := h.d.ver.Yank(t.Context(), h.acct, h.module, yanked.ID, "someone", nil); err != nil {
+	if _, err := h.d.ver.Yank(t.Context(), by(h.acct, "someone"), h.module, yanked.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.Modules().DeleteVersion(t.Context(), h.acct, h.module, yanked.ID); err != nil {
+	if _, err := h.d.Modules().DeleteVersion(t.Context(), by(h.acct, "alice"), h.module, yanked.ID); err != nil {
 		t.Fatalf("deleting the yanked 0.2.0 = %v", err)
 	}
 	h.gone(t, yanked.ID)
 	if keys := h.deletions(t); !slices.Contains(keys, h.key(yanked.ID)) {
 		t.Errorf("blob.delete removes %v, want %s among them", keys, h.key(yanked.ID))
 	}
+}
+
+// by is the member login of acct, as a request names them.
+func by(acct kernel.AccountID, login string) kernel.Principal {
+	return kernel.Principal{AccountID: acct, Login: login, Source: "okta", Identity: "alice"}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 // The audit actions this service records.
@@ -110,7 +111,7 @@ func (s *Service) SetAuthorizationScheme(ctx context.Context, p kernel.Principal
 	if err != nil {
 		return "", err //nolint:wrapcheck // the store names the switch
 	}
-	s.drop(ids)
+	s.drop(ctx, ids)
 	return scheme, nil
 }
 
@@ -128,7 +129,7 @@ func (s *Service) SetPersonalAPIKeys(ctx context.Context, p kernel.Principal, en
 	if err != nil {
 		return false, err //nolint:wrapcheck // the store names the write
 	}
-	s.drop(revoked)
+	s.drop(ctx, revoked)
 	return enabled, nil
 }
 
@@ -272,12 +273,14 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, remoteIP strin
 	if err != nil {
 		return err //nolint:wrapcheck // as above
 	}
-	s.drop(revoked)
+	s.drop(ctx, revoked)
 	return nil
 }
 
-func (s *Service) drop(ids []kernel.ULID) {
-	for _, id := range ids {
-		s.d.Drop(id)
-	}
+func (s *Service) drop(ctx context.Context, ids []kernel.ULID) {
+	tx.AfterCommit(ctx, func(context.Context) {
+		for _, id := range ids {
+			s.d.Drop(id)
+		}
+	})
 }

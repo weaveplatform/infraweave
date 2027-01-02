@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -199,7 +200,7 @@ func checkDoc(key string, h *tar.Header, files int, repeated bool) error {
 // store at once.
 const docsUploads = 16
 
-// UploadDocs replaces the documentation of acct's version id with the
+// UploadDocs replaces the documentation of p's account's version id with the
 // files of archive, a base64-encoded gzipped tarball, whatever the
 // version's status. The archive is read twice, so nothing is written
 // before all of it has passed and no more than docsUploads files are held
@@ -211,11 +212,11 @@ const docsUploads = 16
 // documentation, and its own files to blob.expire.
 //
 // ref: Spacelift's request docs, "Upload Version Docs"; decision 0014 § "Documentation"; C137; C138
-func (s *Versions) UploadDocs(ctx context.Context, acct kernel.AccountID, id kernel.ULID, archive string) (port.ProviderVersion, error) {
+func (s *Versions) UploadDocs(ctx context.Context, p kernel.Principal, id kernel.ULID, archive string) (port.ProviderVersion, error) {
 	if s.objects == nil {
 		return port.ProviderVersion{}, fmt.Errorf("%w: no object store takes provider version files", kernel.ErrUnavailable)
 	}
-	if _, err := s.version(ctx, acct, id, port.NoLock); err != nil {
+	if _, err := s.version(ctx, p.AccountID, id, port.NoLock); err != nil {
 		return port.ProviderVersion{}, err
 	}
 	b, err := base64.StdEncoding.DecodeString(archive)
@@ -228,17 +229,17 @@ func (s *Versions) UploadDocs(ctx context.Context, acct kernel.AccountID, id ker
 	if err := eachDoc(b, func(string, []byte) error { return nil }); err != nil {
 		return port.ProviderVersion{}, err
 	}
-	docs, err := s.putDocs(ctx, acct, id, b)
+	docs, err := s.putDocs(ctx, p.AccountID, id, b)
 	if err != nil {
 		return port.ProviderVersion{}, err
 	}
 	var out port.ProviderVersion
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		v, err := s.version(ctx, acct, id, port.Update)
+		v, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
-		replaced, err := s.store.ReplaceDocs(ctx, acct, id, docs)
+		replaced, err := s.store.ReplaceDocs(ctx, p.AccountID, id, docs)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
@@ -253,7 +254,10 @@ func (s *Versions) UploadDocs(ctx context.Context, acct kernel.AccountID, id ker
 		prior := v.Version
 		v.Version, v.UpdatedAt = v.Version+1, s.now()
 		out = v
-		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProviderVersion(ctx, v, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionUploadDocs, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }

@@ -169,6 +169,9 @@ Feature: Runs queue on their stack
     When token "h" sends "GET /api/v1/stacks/infra/run?id={first}" through A
     Then it answers 200
     And the answer's type is '"TRACKED"'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action           | of           | times |
+      | run.set_priority | RUN {second} | 1     |
 
   @op:searchRuns @op:searchRunsSuggestions @case:success
   Scenario: A search finds the runs newest first, by a filter and from an offset, with its total and suggestions

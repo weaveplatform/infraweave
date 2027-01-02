@@ -88,7 +88,7 @@ func (s listSpaces) Reachable(context.Context, kernel.Principal, accessapi.Actio
 // account those of the spaces the caller reads.
 func TestUnitVCSProviders(t *testing.T) {
 	ctx := t.Context()
-	p := kernel.Principal{AccountID: kernel.NewAccountID()}
+	p := kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	top := p.AccountID.ULID
 	spaces := listSpaces{top: top, team: kernel.NewULID(), secret: kernel.NewULID()}
 	spaces.readable = []kernel.ULID{top, spaces.team, spaces.secret}

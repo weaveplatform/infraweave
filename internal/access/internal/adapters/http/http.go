@@ -30,6 +30,7 @@ import (
 	managed "github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -220,7 +221,11 @@ func (s Server) SessionDelete(ctx context.Context, req api.SessionDeleteRequestO
 	if err != nil {
 		return nil, notFound //nolint:wrapcheck // a problem, answered as it is
 	}
-	ss, err := s.auth.Revoke(ctx, p, id)
+	ss, err := recorded(ctx, s, p, audit.SessionDelete, func(ss session.Session) []kernel.AuditResource {
+		return auditSessions([]session.Session{ss})
+	}, func(ctx context.Context) (session.Session, error) {
+		return s.auth.Revoke(ctx, p, id) //nolint:wrapcheck // the handler classifies it
+	})
 	if errors.Is(err, port.ErrNotFound) {
 		return nil, notFound //nolint:wrapcheck // a problem, answered as it is
 	}
@@ -241,7 +246,9 @@ func (s Server) SessionDeleteAll(ctx context.Context, _ api.SessionDeleteAllRequ
 	if err != nil {
 		return nil, err
 	}
-	ss, err := s.auth.RevokeOthers(ctx, p)
+	ss, err := recorded(ctx, s, p, audit.SessionDeleteAll, auditSessions, func(ctx context.Context) ([]session.Session, error) {
+		return s.auth.RevokeOthers(ctx, p) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}

@@ -224,6 +224,9 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
     And the answer's deleted is 'true'
     When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/logs-delete" through B
     Then it answers 200
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action          | of        | times |
+      | run.delete_logs | RUN {run} | 1     |
 
   @op:runLogsDelete @case:denial
   Scenario: Deleting a run's logs needs SPACE_ADMIN on the account, which a space admin below it lacks

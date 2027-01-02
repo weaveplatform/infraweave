@@ -794,7 +794,7 @@ paths:
             description: Detach Policy from a Stack.
             operationId: policyDetach
             x-infraweave-audit-action: policy.detach
-            x-infraweave-audit-resource-type: POLICY
+            x-infraweave-audit-resource-type: STACK
             x-infraweave-audit-event-type: DELETE
             parameters:
                 - in: path
@@ -894,7 +894,7 @@ paths:
             description: Attach Policy to a Stack.
             operationId: policyAttach
             x-infraweave-audit-action: policy.attach
-            x-infraweave-audit-resource-type: POLICY
+            x-infraweave-audit-resource-type: STACK
             x-infraweave-audit-event-type: CREATE
             parameters:
                 - description: ID of the stack to attach the policy to

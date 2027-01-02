@@ -6,6 +6,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 )
 
@@ -58,7 +59,12 @@ func (s Server) PersonalApiKeyCreate(ctx context.Context, req api.PersonalApiKey
 	if req.Body.ExpiresAt != nil {
 		in.ExpiresAt = time.Unix(int64(*req.Body.ExpiresAt), 0).UTC()
 	}
-	k, secret, err := s.keys.CreatePersonal(ctx, p, in)
+	var secret string
+	k, err := recorded(ctx, s, p, audit.APIKeyCreatePersonal, auditKey, func(ctx context.Context) (apikey.Key, error) {
+		k, sec, err := s.keys.CreatePersonal(ctx, p, in)
+		secret = sec
+		return k, err //nolint:wrapcheck // keyError classifies it
+	})
 	if err != nil {
 		return nil, keyError(err, "")
 	}
@@ -92,7 +98,7 @@ func (s Server) PersonalApiKeysCount(ctx context.Context, _ api.PersonalApiKeysC
 //
 //nolint:revive // the generated interface names it
 func (s Server) PersonalApiKeyDisable(ctx context.Context, req api.PersonalApiKeyDisableRequestObject) (api.PersonalApiKeyDisableResponseObject, error) {
-	k, err := s.onKey(ctx, req.PersonalApiKeyId, s.keys.DisablePersonal)
+	k, err := s.changeKey(ctx, audit.APIKeyDisablePersonal, req.PersonalApiKeyId, s.keys.DisablePersonal)
 	if err != nil {
 		return nil, err
 	}

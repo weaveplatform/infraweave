@@ -31,6 +31,7 @@ Feature: Feature previews
     When "POST /api/v1/account/set-feature-previews-enabled" through A with token "admin" and '{"enabled":false}' answers '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
     Then "GET /api/v1/feature-preview" through B with token "admin" eventually answers '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
     And "GET /api/v1/feature-preview" through A with token "admin" eventually answers '{"features":[],"account":{"enabled":false,"canManage":true},"visible":false}'
+    And the accountAdmin account's audit trail holds 2 "account.set_feature_previews_enabled"
 
   @op:featurePreview @op:featurePreviewSetPersonalEnabled @op:accountSetFeaturePreviewsEnabled @case:success
   Scenario: A member opts out and back in, through the browser and through a personal key, and the account's setting is unchanged

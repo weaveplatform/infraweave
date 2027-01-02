@@ -51,6 +51,11 @@ Feature: Roles
     Then it answers 200
     When token "h" sends "GET /api/v1/roles/deploy-bots" through A
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of               | times |
+      | role.create | ROLE deploy-bots | 1     |
+      | role.update | ROLE deploy-bots | 2     |
+      | role.delete | ROLE deploy-bots | 1     |
 
   @op:roles @op:role @op:roleCreate @op:roleUpdate @op:rolePatch @op:roleDelete @case:denial
   Scenario: A member who is not an account admin reads the roles but changes none

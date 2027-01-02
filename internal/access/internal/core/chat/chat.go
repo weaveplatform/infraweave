@@ -21,7 +21,7 @@ const (
 	ActionUpdate = audit.ManagedUserGroupIntegrationUpdate
 	ActionDelete = audit.ManagedUserGroupIntegrationDelete
 	// ResourceGrant is the audit resource type of a grant.
-	ResourceGrant = "MANAGED_USER_GROUP_INTEGRATION"
+	ResourceGrant = "USER_GROUP_INTEGRATION"
 )
 
 // ErrTaken refuses a second grant for a channel; a *Taken names its system.

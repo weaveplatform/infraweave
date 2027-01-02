@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
@@ -24,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/destinations"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
@@ -31,7 +33,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/shipping"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/streaming"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/trail"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/usage"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -190,6 +194,52 @@ func (s StreamSettings) Validate() error {
 	return errors.Join(errs...)
 }
 
+// AuditSettings are keyed below audit. Retention is how long an entry of the
+// audit trail is kept, in whole days as auditTrailRetentionDays answers it.
+type AuditSettings struct {
+	Retention   time.Duration            `mapstructure:"retention"`
+	Webhook     AuditWebhookSettings     `mapstructure:"webhook"`
+	Destination AuditDestinationSettings `mapstructure:"destination"`
+}
+
+// AuditWebhookSettings are keyed below audit.webhook. MaxAttempts is how
+// often an entry is sent before the webhook goes on to the next.
+type AuditWebhookSettings struct {
+	MaxAttempts int `mapstructure:"max_attempts"`
+}
+
+// AuditDestinationSettings are keyed below audit.destination. MaxAttempts is
+// how often a batch is sent before the destination is paused.
+type AuditDestinationSettings struct {
+	MaxAttempts int `mapstructure:"max_attempts"`
+}
+
+// DefaultAudit keeps an entry for 30 days and sends it up to 20 times.
+//
+// ref: decision 0015 § "Audit trail"
+func DefaultAudit() AuditSettings {
+	return AuditSettings{Retention: 30 * trail.Day, Webhook: AuditWebhookSettings{MaxAttempts: 20}, Destination: AuditDestinationSettings{MaxAttempts: 20}}
+}
+
+// Validate refuses a retention under a day or with part of one, and a receiver
+// that would be sent nothing.
+func (s AuditSettings) Validate() error {
+	var errs []error
+	if err := trail.CheckRetention(s.Retention); err != nil {
+		errs = append(errs, fmt.Errorf("%w: %w", ErrConfig, err))
+	}
+	if s.Webhook.MaxAttempts <= 0 {
+		errs = append(errs, fmt.Errorf("%w: audit.webhook.max_attempts must be positive", ErrConfig))
+	}
+	if s.Destination.MaxAttempts <= 0 {
+		errs = append(errs, fmt.Errorf("%w: audit.destination.max_attempts must be positive", ErrConfig))
+	}
+	return errors.Join(errs...)
+}
+
+// PruneAudit is the daily retention task of the audit trail.
+var PruneAudit = queue.Kind{Name: "audit.retention", Queue: queue.Maintenance, Policy: queue.Ignore}
+
 // PruneInbox is the hourly retention task of the notification inbox.
 var PruneInbox = queue.Kind{Name: "events.notifications.prune", Queue: queue.Maintenance, Policy: queue.Ignore}
 
@@ -198,8 +248,9 @@ var AssessUsage = queue.Kind{Name: "events.worker_usage", Queue: queue.Maintenan
 
 // Deps binds the platform and the other domains to the events domain.
 // NotificationsAllowed reports whether an account has notification
-// policies, WebhooksAllowed whether it has webhooks and SlackAllowed and
-// TeamsAllowed whether it has those chat systems. Public is the address the links in notifications start with.
+// policies, WebhooksAllowed whether it has webhooks, AuditAllowed whether its
+// audit trail is shipped, and SlackAllowed and TeamsAllowed whether it has
+// those chat systems. Public is the address the links in notifications start with.
 type Deps struct {
 	DB       queue.DB
 	Keys     Keys
@@ -209,6 +260,7 @@ type Deps struct {
 	Settings Settings
 	Usage    UsageSettings
 	Inbox    InboxSettings
+	Audit    AuditSettings
 	Webhooks WebhookSettings
 	Streams  StreamSettings
 	Slack    SlackSettings
@@ -233,6 +285,7 @@ type Deps struct {
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Authz                accessapi.Authorizer
+	Bindings             accessapi.Bindings
 	ChatAccess           accessapi.ChatAuthorizer
 	Spaces               accessapi.Spaces
 	Stacks               stacksapi.Stacks
@@ -240,6 +293,7 @@ type Deps struct {
 	Samples              workersapi.AccountSamples
 	NotificationsAllowed func(context.Context, kernel.AccountID) (bool, error)
 	WebhooksAllowed      func(context.Context, kernel.AccountID) (bool, error)
+	AuditAllowed         func(context.Context, kernel.AccountID) (bool, error)
 	SlackAllowed         func(context.Context, kernel.AccountID) (bool, error)
 	TeamsAllowed         func(context.Context, kernel.AccountID) (bool, error)
 	Public               string
@@ -258,27 +312,31 @@ type Objects = calling.Bodies
 
 // Domain is the events hexagon.
 type Domain struct {
-	sinks     *delivery.Service
-	router    *routing.Service
-	sender    *sending.Service
-	usage     *usage.Service
-	inbox     *inbox.Service
-	webhooks  *webhooks.Service
-	attempts  *calling.Log
-	streams   *streaming.Service
-	stacks    stacksapi.Stacks
-	slack     *connecting.Service
-	slackChat *posting.Service
-	slackActs *chatting.Service
-	fromSlack *slack.Receiver
-	teams     *joining.Service
-	teamsChat *posting.Service
-	teamsActs *chatting.Service
-	fromTeams *teams.Receiver
-	log       *slog.Logger
-	spaces    accessapi.Spaces
-	feedback  vcsapi.Feedback
-	retention time.Duration
+	sinks      *delivery.Service
+	router     *routing.Service
+	sender     *sending.Service
+	usage      *usage.Service
+	inbox      *inbox.Service
+	trail      *trail.Service
+	shipper    *shipping.Service
+	auditHook  *shipping.Webhook
+	collectors *destinations.Service
+	webhooks   *webhooks.Service
+	attempts   *calling.Log
+	streams    *streaming.Service
+	stacks     stacksapi.Stacks
+	slack      *connecting.Service
+	slackChat  *posting.Service
+	slackActs  *chatting.Service
+	fromSlack  *slack.Receiver
+	teams      *joining.Service
+	teamsChat  *posting.Service
+	teamsActs  *chatting.Service
+	fromTeams  *teams.Receiver
+	log        *slog.Logger
+	spaces     accessapi.Spaces
+	feedback   vcsapi.Feedback
+	retention  time.Duration
 }
 
 // New constructs the domain on d.
@@ -293,6 +351,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		d.Settings.Validate(),
 		d.Usage.Validate(),
 		d.Inbox.Validate(),
+		d.Audit.Validate(),
 		d.Webhooks.Validate(),
 		d.Streams.Validate(),
 		d.Slack.Validate(),
@@ -323,7 +382,6 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		},
 		Retention: d.Inbox.Retention, Now: d.Now,
 	})
-	hooks := webhooks.New(webhooks.Deps{Store: store, Spaces: d.Spaces, Authz: d.Authz, Stacks: d.Stacks, Modules: d.Modules, Atomic: atomic, Now: d.Now})
 	calls := calling.New(calling.Deps{
 		Store:     store,
 		Bodies:    d.Objects,
@@ -343,6 +401,23 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Version:   buildinfo.Version(),
 		Now:       d.Now,
 		Log:       d.Log,
+	})
+	payloads := shipping.Payloads{
+		Slug: func(ctx context.Context, account kernel.AccountID) (string, error) {
+			return d.Accounts.Slug(ctx, account) //nolint:wrapcheck // the access domain names the read
+		},
+		Roles: rolesOf(d.Bindings),
+	}
+	collectors := destinations.New(destinations.Deps{
+		Store: store, Posts: calls, Payloads: payloads, Events: d.Events, Atomic: atomic,
+		MaxAttempts: d.Audit.Destination.MaxAttempts, Version: buildinfo.Version(), Now: d.Now, Log: d.Log,
+	})
+	auditHook := shipping.NewWebhook(shipping.WebhookDeps{
+		Calls: calls, Store: store, Payloads: payloads,
+		Events: d.Events, Atomic: atomic, MaxAttempts: d.Audit.Webhook.MaxAttempts, Log: d.Log,
+	})
+	hooks := webhooks.New(webhooks.Deps{
+		Store: store, Audit: store, Shipping: auditHook, Spaces: d.Spaces, Authz: d.Authz, Stacks: d.Stacks, Modules: d.Modules, Atomic: atomic, Now: d.Now,
 	})
 	streams := streaming.New(streaming.Deps{
 		Events: d.Events, Logs: d.RunLogs, Authz: d.Authz, Recheck: accessapi.Recheck, Metrics: observed, Now: d.Now,
@@ -435,8 +510,19 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Samples: d.Samples, Store: store, Events: d.Events, Atomic: atomic,
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
-		inbox:     entries,
-		webhooks:  hooks,
+		inbox:      entries,
+		trail:      trail.New(trail.Deps{Store: store, Accounts: d.Accounts, Stacks: d.Stacks, Retention: d.Audit.Retention, Now: d.Now}),
+		webhooks:   hooks,
+		auditHook:  auditHook,
+		collectors: collectors,
+		shipper: shipping.New(shipping.Deps{
+			Store: store, Receivers: map[string]shipping.Receiver{shipping.ToWebhook: auditHook, shipping.ToDestination: collectors}, Allowed: d.AuditAllowed,
+			Atomic: atomic, Metrics: observed, Now: d.Now, Log: d.Log,
+			Enqueue: func(ctx context.Context, l shipping.Line) error {
+				_, err := q.EnqueueTx(ctx, shipping.Job, l, queue.Account(l.Account.ULID), queue.UniqueKey(l.Receiver.String()))
+				return err //nolint:wrapcheck // the queue names the kind
+			},
+		}),
 		attempts:  calling.NewLog(store, d.Objects, atomic, d.Now),
 		spaces:    d.Spaces,
 		streams:   streams,
@@ -453,6 +539,23 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
 	}, nil
+}
+
+// rolesOf reads the slugs of the roles a stack holds, each once.
+func rolesOf(bindings accessapi.Bindings) func(context.Context, kernel.AccountID, kernel.ULID) ([]string, error) {
+	return func(ctx context.Context, account kernel.AccountID, stack kernel.ULID) ([]string, error) {
+		held, err := bindings.ByActor(ctx, account, accessapi.ActorStack, stack)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the access domain names the read
+		}
+		var out []string
+		for _, b := range held {
+			if !slices.Contains(out, b.Role) {
+				out = append(out, b.Role)
+			}
+		}
+		return out, nil
+	}
 }
 
 // Stream is the events domain's migration stream.
@@ -479,6 +582,7 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
 		{Kind: sending.Kind, Handler: d.sender.Deliver},
+		{Kind: shipping.Job, Handler: d.shipper.Ship},
 		{Kind: chatting.Kind, Handler: d.slackActs.Act},
 		{Kind: joining.Reading, Handler: d.teams.Refresh},
 		{Kind: chatting.TeamsKind, Handler: d.teamsActs.Act},
@@ -496,7 +600,19 @@ func (d *Domain) API() EventsAPI {
 		return EventsAPI{}
 	}
 	return http.New(
-		http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Teams: d.teams, Log: d.log},
+		http.Deps{
+			Inbox:        d.inbox,
+			Trail:        d.trail,
+			Webhooks:     d.webhooks,
+			Attempts:     d.attempts,
+			Destinations: d.collectors,
+			Spaces:       d.spaces,
+			Streams:      d.streams,
+			Stacks:       d.stacks,
+			Slack:        d.slack,
+			Teams:        d.teams,
+			Log:          d.log,
+		},
 	)
 }
 
@@ -575,7 +691,8 @@ func (d *Domain) Count(ctx context.Context, account kernel.AccountID, into *api.
 }
 
 // Subscribe binds the commit checks' consumer to VCS feedback's event
-// kinds and the router to those a notification policy reads.
+// kinds, the router to those a notification policy reads, and the audit
+// webhook to the runs' changes of state.
 func (d *Domain) Subscribe(events *outbox.Outbox) error {
 	for _, kind := range d.feedback.Kinds() {
 		if err := events.Subscribe(kind, delivery.Consumer, d.Consume); err != nil {
@@ -587,7 +704,13 @@ func (d *Domain) Subscribe(events *outbox.Outbox) error {
 			return err //nolint:wrapcheck // names the subscription
 		}
 	}
-	return nil
+	return events.Subscribe( //nolint:wrapcheck // as above
+		runsapi.UpdatedKind,
+		shipping.Consumer,
+		func(ctx context.Context, event outbox.Event, _ queue.Job) error {
+			return d.auditHook.Changed(ctx, event)
+		},
+	)
 }
 
 // Consume handles one claimed sinks event; Subscribe binds this handler
@@ -598,7 +721,7 @@ func (d *Domain) Consume(ctx context.Context, event outbox.Event, job queue.Job)
 
 // Cron is the hourly retention of the delivery records, with the webhooks'
 // requests and the chat messages, and of the inbox, and the daily worker usage
-// assessment.
+// assessment and retention of the audit trail, which ships every few seconds.
 func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
@@ -614,6 +737,12 @@ func (d *Domain) Cron() []cron.Task {
 	}, {
 		Kind: PruneInbox, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error { return d.inbox.Prune(ctx) },
+	}, {
+		Kind: PruneAudit, Every: 24 * time.Hour,
+		Handler: func(ctx context.Context, _ queue.Job) error { return d.trail.Prune(ctx) },
+	}, {
+		Kind: shipping.SweepJob, Every: shipping.SweepEvery,
+		Handler: func(ctx context.Context, _ queue.Job) error { return d.shipper.Sweep(ctx) },
 	}}
 }
 

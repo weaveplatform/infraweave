@@ -63,7 +63,7 @@ func TestAccRegistryModulesPort(t *testing.T) {
 	access := oneSpace{team: kernel.NewULID()}
 	d := New(Deps{DB: db, Spaces: access, Authz: access, Pools: anyPool{}})
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
-	p := kernel.Principal{AccountID: acct}
+	p := kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}
 	pool := kernel.NewULID().String()
 	created, err := d.svc.Create(t.Context(), p, module.CreateInput{
 		Provider: "GIT", Repository: "terraform-aws-vpc",

@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	"github.com/weaveplatform/infraweave/internal/state/internal/core"
 	"github.com/weaveplatform/infraweave/internal/state/internal/pg"
@@ -190,6 +191,10 @@ func TestAccSchema(t *testing.T) {
 type anyStack struct{ core.Stacks }
 
 func (anyStack) Hold(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
+
+func (anyStack) Get(_ context.Context, account kernel.AccountID, id kernel.ULID) (stacksapi.Stack, error) {
+	return stacksapi.Stack{Account: account, ID: id, Slug: "app", Name: "App"}, nil
+}
 
 // info is a LockInfo of id as Terraform sends it, with a field the server
 // keeps without reading.

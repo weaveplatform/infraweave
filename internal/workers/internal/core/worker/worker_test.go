@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -363,6 +364,9 @@ type db struct{}
 
 type fakeTx struct{ pgx.Tx }
 
+func (fakeTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (fakeTx) Commit(context.Context) error   { return nil }
 func (fakeTx) Rollback(context.Context) error { return nil }
 
@@ -686,4 +690,9 @@ func TestUnitWorkerRegistrationFailures(t *testing.T) {
 	if _, err := f.register(t, nil); err == nil || errors.Is(err, worker.ErrUnauthenticated) {
 		t.Errorf("a corrupt CA = %v", err)
 	}
+}
+
+// by is a member of acct, as a request names them.
+func by(acct kernel.AccountID) kernel.Principal {
+	return kernel.Principal{AccountID: acct, Source: "okta", Identity: "admin"}
 }

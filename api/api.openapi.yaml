@@ -2619,6 +2619,977 @@ paths:
       x-infraweave-feature: spaces
       x-infraweave-subject: query:id
       x-rest-style: read
+  /audit-trail-destinations:
+    get:
+      description: |-
+        List the audit trail destinations of the account, the oldest first.
+      operationId: auditTrailDestinations
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AuditTrailDestination'
+                type: array
+          description: The auditTrailDestinations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Audit Trail Destinations
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinations
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: list
+    post:
+      description: |-
+        Creates a destination that gets the account's audit entries from now on. It
+        is saved only when its endpoint accepts a test event. No answer holds the
+        value of a header.
+      operationId: auditTrailDestinationCreate
+      x-infraweave-audit-action: audit_trail_destination.create
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: CREATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationCreateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /audit-trail-destinations/{auditTrailDestinationId}:
+    delete:
+      description: |-
+        Deletes a destination and answers its ID.
+      operationId: auditTrailDestinationDelete
+      x-infraweave-audit-action: audit_trail_destination.delete
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: DELETE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The auditTrailDestinationDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    patch:
+      description: |-
+        Changes the settings that a JSON Merge Patch (RFC 7396) of
+        AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+        included. It runs through auditTrailDestinationUpdate, so it is checked and
+        saved as the PUT is.
+      operationId: auditTrailDestinationPatch
+      x-infraweave-audit-action: audit_trail_destination.update
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of AuditTrailDestinationUpdateInput.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: |-
+        Changes the settings the body names and keeps the rest. A change of the
+        endpoint or the headers is saved only when the endpoint accepts a test event.
+      operationId: auditTrailDestinationUpdate
+      x-infraweave-audit-action: audit_trail_destination.update
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationUpdateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
+  /audit-trail-destinations/{auditTrailDestinationId}/pause:
+    post:
+      description: |-
+        Pauses a destination. A batch that is already on its way can still arrive. The
+        destination never gets the audit entries it misses, also when infraweave had
+        paused it before. Pausing it again changes nothing.
+      operationId: auditTrailDestinationPause
+      x-infraweave-audit-action: audit_trail_destination.pause
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationPause result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Pause Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationPause
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/resume:
+    post:
+      description: |-
+        Resumes a paused destination. One that infraweave paused gets the audit
+        entries it missed and then the later ones, and one that was paused on request
+        starts at the next entry. The endpoint is not tested first. Resuming an
+        active destination changes nothing.
+      operationId: auditTrailDestinationResume
+      x-infraweave-audit-action: audit_trail_destination.resume
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationResume result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Resume Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationResume
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/test:
+    post:
+      description: |-
+        Sends a test event to the endpoint of a destination, in any state, and changes
+        nothing. An endpoint that refuses the event or does not answer is the result's
+        error, not one of the operation.
+      operationId: auditTrailDestinationTest
+      x-infraweave-audit-action: audit_trail_destination.test
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestinationTestResult'
+          description: The auditTrailDestinationTest result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Test Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationTest
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /audit-trail-entries/search:
+    post:
+      description: >-
+        The entries of the account's audit trail, newest first, 50 a page. It filters and orders by createdAt, and filters by action, event_type, username and the type and ID of the affected and the related resource.
+      operationId: searchAuditTrailEntries
+      x-infraweave-audit-action: none
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      requestBody:
+        content:
+          application/json:
+            example:
+              first: 50
+            schema:
+              $ref: '#/components/schemas/SearchInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchAuditTrailEntriesOutput'
+          description: The searchAuditTrailEntries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Audit Trail Entries
+      tags:
+        - Audit Trail
+      x-bruno: Audit Trail/Search Audit Trail Entries.bru
+      x-graphql:
+        field: searchAuditTrailEntries
+        operation: query
+        type: Query
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: search
+  /audit-trail-entries/search/suggestions:
+    post:
+      description: >-
+        The fields a search of the audit trail filters and orders by, with the values the entries the predicates keep hold and how many hold each.
+      operationId: searchAuditTrailEntriesSuggestions
+      x-infraweave-audit-action: none
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      requestBody:
+        content:
+          application/json:
+            example: {}
+            schema:
+              $ref: '#/components/schemas/SearchSuggestionsInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The searchAuditTrailEntriesSuggestions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Audit Trail Entries Suggestions
+      tags:
+        - Search Suggestions
+      x-bruno: Advanced/Search Suggestions/Search Audit Trail Entries Suggestions.bru
+      x-graphql:
+        field: searchAuditTrailEntriesSuggestions
+        operation: query
+        type: Query
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: search
+  /audit-trail/delete-webhook:
+    post:
+      description: Delete audit trail webhook.
+      operationId: auditTrailDeleteWebhook
+      x-infraweave-audit-action: audit_trail_webhook.delete
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: DELETE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailWebhook'
+          description: The auditTrailDeleteWebhook result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Audit Trail Webhook
+      tags:
+        - Audit Trail
+      x-bruno: Danger Zone/Delete Audit Trail Webhook.bru
+      x-graphql:
+        field: auditTrailDeleteWebhook
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/retention-days:
+    get:
+      description: How many days an entry of the audit trail is kept.
+      operationId: auditTrailRetentionDays
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                format: int32
+                type: integer
+          description: The auditTrailRetentionDays result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit Trail Retention Days
+      tags:
+        - Account Settings
+      x-bruno: Advanced/Account Settings/Audit Trail Retention Days.bru
+      x-graphql:
+        field: auditTrailRetentionDays
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/set-webhook:
+    post:
+      description: Set audit trail webhook for the Account.
+      operationId: auditTrailSetWebhook
+      x-infraweave-audit-action: audit_trail_webhook.set
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              enabled: true
+              endpoint: https://example.com/audit-webhook
+              includeRuns: true
+              secret: WEBHOOK_SECRET_HERE
+            schema:
+              $ref: '#/components/schemas/AuditTrailWebhookInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailWebhook'
+          description: The auditTrailSetWebhook result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set Audit Trail Webhook
+      tags:
+        - Audit Trail
+      x-bruno: Audit Trail/Set Audit Trail Webhook.bru
+      x-graphql:
+        field: auditTrailSetWebhook
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/webhook:
+    get:
+      description: Show details of AuditTrailWebhook.
+      operationId: auditTrailWebhook
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailWebhook'
+          description: The auditTrailWebhook result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Audit Trail Webhook
+      tags:
+        - Audit Trail
+      x-bruno: Audit Trail/Get Audit Trail Webhook.bru
+      x-graphql:
+        field: auditTrailWebhook
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/webhook-delete-headers:
+    post:
+      operationId: auditTrailWebhookDeleteHeaders
+      x-infraweave-audit-action: audit_trail_webhook.delete_headers
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              customHeaderKeys:
+                - X-Custom-Header
+            schema:
+              $ref: '#/components/schemas/AuditTrailWebhookDeleteHeadersInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailWebhook'
+          description: The auditTrailWebhookDeleteHeaders result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Audit Trail Webhook Headers
+      tags:
+        - Audit Trail
+      x-bruno: Danger Zone/Delete Audit Trail Webhook Headers.bru
+      x-graphql:
+        field: auditTrailWebhookDeleteHeaders
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/webhook-set-headers:
+    post:
+      operationId: auditTrailWebhookSetHeaders
+      x-infraweave-audit-action: audit_trail_webhook.set_headers
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              customHeaders:
+                entries:
+                  - key: X-Custom-Header
+                    value: header-value
+            schema:
+              $ref: '#/components/schemas/AuditTrailWebhookSetHeadersInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailWebhook'
+          description: The auditTrailWebhookSetHeaders result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set Audit Trail Webhook Headers
+      tags:
+        - Audit Trail
+      x-bruno: Danger Zone/Set Audit Trail Webhook Headers.bru
+      x-graphql:
+        field: auditTrailWebhookSetHeaders
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /audit-trail/webhook/deliveries:
+    get:
+      description: |-
+        The requests sent to the audit webhook, newest first, for as long as the
+        installation keeps them. token is the nextToken of the page before.
+      operationId: auditTrailWebhookDeliveries
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - description: The nextToken of the page before; the first page without it.
+          in: query
+          name: token
+          schema:
+            type: string
+          x-graphql-arg: token
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveries'
+          description: The deliveries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List the audit webhook's deliveries
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: deliveries
+        operation: query
+        type: AuditTrailWebhook
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /audit-trail/webhook/delivery-details:
+    get:
+      description: |-
+        One request sent to the audit webhook, with its answer. Each body is the first
+        64 KiB. The webhook's secret and the values of its secret headers read
+        `[redacted]`, also where the answer repeats them.
+      operationId: auditTrailWebhookDeliveryDetails
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - description: The ID of the delivery.
+          in: query
+          name: key
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: key
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetails'
+          description: The deliveryDetails result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Read the audit webhook's delivery
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: deliveryDetails
+        operation: query
+        type: AuditTrailWebhook
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
   /auth/accounts:
     get:
       description: The accounts that admit the caller's member, evaluated now, in slug order, among them those that admit it through a managed user group its sign-in's groups name. A credential that is not a member's, such as a break-glass session, sees none.
@@ -5497,9 +6468,7 @@ paths:
       description: >-
         Would cancel the Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionDelete
-      x-infraweave-audit-action: billing_subscription.delete
-      x-infraweave-audit-resource-type: ACCOUNT
-      x-infraweave-audit-event-type: DELETE
+      x-infraweave-audit-action: none
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5583,9 +6552,7 @@ paths:
       description: >-
         Would create a Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionCreate
-      x-infraweave-audit-action: billing_subscription.create
-      x-infraweave-audit-resource-type: ACCOUNT
-      x-infraweave-audit-event-type: CREATE
+      x-infraweave-audit-action: none
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5648,9 +6615,7 @@ paths:
       description: >-
         Would change the Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateV2
-      x-infraweave-audit-action: billing_subscription.update
-      x-infraweave-audit-resource-type: ACCOUNT
-      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-audit-action: none
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5701,9 +6666,7 @@ paths:
       description: >-
         Would change the subscription's billing details through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateInfo
-      x-infraweave-audit-action: billing_subscription.update_info
-      x-infraweave-audit-resource-type: ACCOUNT
-      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-audit-action: none
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5766,9 +6729,7 @@ paths:
       description: >-
         Would change the subscription's tier through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateTier
-      x-infraweave-audit-action: billing_subscription.update_tier
-      x-infraweave-audit-resource-type: ACCOUNT
-      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-audit-action: none
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -9727,7 +10688,7 @@ paths:
         Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
       operationId: managedUserGroupIntegrationCreate
       x-infraweave-audit-action: managed_user_group_integration.create
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
@@ -9791,7 +10752,7 @@ paths:
         Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
       operationId: managedUserGroupIntegrationDelete
       x-infraweave-audit-action: managed_user_group_integration.delete
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
@@ -9897,7 +10858,7 @@ paths:
         Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: managedUserGroupIntegrationPatch
       x-infraweave-audit-action: managed_user_group_integration.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -9963,7 +10924,7 @@ paths:
         Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
       operationId: managedUserGroupIntegrationUpdate
       x-infraweave-audit-action: managed_user_group_integration.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-resource-type: USER_GROUP_INTEGRATION
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -10081,7 +11042,7 @@ paths:
         Create a managed user group of the account, matching the identity provider group groupName names. A name another group of the account holds answers 409 already-exists. Each of roleBindings binds the group to a role of the account in a space, in the group's creation, and needs SPACE_ADMIN on that space; a role or space the account lacks, or a space the caller does not administer, answers 422 validation-failed naming the element, and nothing is created.
       operationId: managedUserGroupCreateV2
       x-infraweave-audit-action: managed_user_group.create
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
@@ -10144,7 +11105,7 @@ paths:
         Delete the account's managed user group and answer it as it was. Its members stay managed users of the account.
       operationId: managedUserGroupDelete
       x-infraweave-audit-action: managed_user_group.delete
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
@@ -10250,7 +11211,7 @@ paths:
         Change the members of ManagedUserGroupUpdateInputV2Body that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupUpdateV2, so it validates and persists as the PUT does.
       operationId: managedUserGroupPatch
       x-infraweave-audit-action: managed_user_group.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -10316,7 +11277,7 @@ paths:
         Set the description of the account's managed user group.
       operationId: managedUserGroupUpdateV2
       x-infraweave-audit-action: managed_user_group.update
-      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-resource-type: USER_GROUP
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
@@ -10488,7 +11449,7 @@ paths:
         Ask the account's admins to invite the person email and userName name. Nothing is delivered (no e-mail is sent): the request is recorded on the account's audit trail as managed_user.request_invite. Answers true.
       operationId: managedUserRequestInvite
       x-infraweave-audit-action: managed_user.request_invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: AUTHENTICATED
@@ -10592,7 +11553,7 @@ paths:
         Invite a person to the account. A member of the organization with the login username names is admitted to the account; otherwise a PENDING member is created with that login. The invitation is recorded with invitationEmail and its sentAt, and no e-mail is sent: the person accepts by signing in through the invitation's link, never by an e-mail match. A member the account already admits, or an email with a pending invitation in the account, answers 409 invalid-state; a deactivated member 409 invalid-state. The invitation takes the member a seat unless another account of the organization already admits them; with billing on, a seat beyond the pool or the account's limit answers 403 limit-reached. Each of roleBindings binds the member to a role of the account in a space, in the invitation's transaction, and needs SPACE_ADMIN on that space; a role or space the account lacks, or a space the caller does not administer, answers 422 validation-failed naming the element, and nothing is created.
       operationId: managedUserInviteV2
       x-infraweave-audit-action: managed_user.invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
@@ -10655,7 +11616,7 @@ paths:
         Remove the managed user from the account and answer them as they were: the account no longer admits them, their sessions in the account are revoked, their invitations to it are deleted and their personal API keys in it are disabled as DEPROVISIONED. They stay a member of the organization, and keep their seat while another account admits them.
       operationId: managedUserDelete
       x-infraweave-audit-action: managed_user.delete
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_DELETE
@@ -10761,7 +11722,7 @@ paths:
         Change the members of ManagedUserUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserUpdate, so it validates and persists as the PUT does.
       operationId: managedUserPatch
       x-infraweave-audit-action: managed_user.update
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
@@ -10827,7 +11788,7 @@ paths:
         Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
       operationId: managedUserUpdate
       x-infraweave-audit-action: managed_user.update
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
@@ -10952,7 +11913,7 @@ paths:
         Resend the managed user's invitation, which moves its sentAt to now and so restarts its 24 hours; nothing is delivered. A managed user who has accepted their invitation, or has none, answers 409 invalid-state.
       operationId: managedUserResendInvite
       x-infraweave-audit-action: managed_user.resend_invite
-      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-resource-type: USER
       x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
@@ -15182,6 +16143,49 @@ paths:
       x-infraweave-access: organization-admin
       x-infraweave-cost: standard
       x-upstream: none
+  /organization/audit-trail-entries:
+    get:
+      description: >-
+        The entries of the organization's own audit trail, newest first: changes to the organization itself, its accounts, members, keys and sign-in. No account's search shows them.
+      operationId: organizationAuditTrailEntries
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAuditTrailEntryPage'
+          description: The organizationAuditTrailEntries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Organization Audit Trail Entries
+      tags:
+        - Organization
+      x-infraweave-access: organization-admin
+      x-infraweave-cost: standard
+      x-upstream: none
   /organization/identity-providers:
     get:
       description: |-
@@ -17057,7 +18061,7 @@ paths:
       description: Detach Policy from a Stack.
       operationId: policyDetach
       x-infraweave-audit-action: policy.detach
-      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-resource-type: STACK
       x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
@@ -24362,7 +25366,7 @@ paths:
       description: Attach Policy to a Stack.
       operationId: policyAttach
       x-infraweave-audit-action: policy.attach
-      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-resource-type: STACK
       x-infraweave-audit-event-type: CREATE
       parameters:
         - description: ID of the stack to attach the policy to
@@ -34592,6 +35596,1757 @@ components:
         - pageInfo
       type: object
       x-graphql-type: ApiKeysWithAccessToSpaceOutput
+    AuditActor:
+      properties:
+        run:
+          $ref: '#/components/schemas/AuditRunActor'
+        username:
+          description: |-
+            Username of the user / API key who created the entry. If the action was triggered by a
+            run on an administrative stack, this field is `infraweave`, and the `run` field is
+            populated.
+          type: string
+      required:
+        - username
+      type: object
+      x-graphql-type: AuditActor
+    AuditRunActor:
+      properties:
+        id:
+          description: The run ID.
+          type: string
+        stackId:
+          description: The ID of the run's stack.
+          type: string
+      required:
+        - id
+        - stackId
+      type: object
+      x-graphql-type: AuditRunActor
+    AuditTrailAIIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAIIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailAIIntegrationMetadata
+    AuditTrailAPIKeyMetadata:
+      properties:
+        id:
+          description: The ID of the API key.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAPIKeyMetadata
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailAPIKeyMetadata
+    AuditTrailAPIKeyRoleBindingMetadata:
+      properties:
+        apiKeyULID:
+          description: The ULID of the API key.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAPIKeyRoleBindingMetadata
+          type: string
+        roleULID:
+          description: The ULID of the role.
+          type: string
+        spaceULID:
+          description: The ULID of the space.
+          type: string
+      required:
+        - apiKeyULID
+        - kind
+        - roleULID
+        - spaceULID
+      type: object
+      x-graphql-type: AuditTrailAPIKeyRoleBindingMetadata
+    AuditTrailAWSIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAWSIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailAWSIntegrationMetadata
+    AuditTrailAccountMetadata:
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAccountMetadata
+          type: string
+        subdomain:
+          description: The subdomain of the infraweave account.
+          type: string
+      required:
+        - kind
+        - subdomain
+      type: object
+      x-graphql-type: AuditTrailAccountMetadata
+    AuditTrailAzureDevOpsRepoIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAzureDevOpsRepoIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailAzureDevOpsRepoIntegrationMetadata
+    AuditTrailAzureIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailAzureIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailAzureIntegrationMetadata
+    AuditTrailBitbucketCloudIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBitbucketCloudIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBitbucketCloudIntegrationMetadata
+    AuditTrailBitbucketDatacenterIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBitbucketDatacenterIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBitbucketDatacenterIntegrationMetadata
+    AuditTrailBlobStorageIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBlobStorageIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBlobStorageIntegrationMetadata
+    AuditTrailBlueprintDeploymentMetadata:
+      properties:
+        id:
+          description: The ID of the deployment.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBlueprintDeploymentMetadata
+          type: string
+        name:
+          description: The name of the deployment.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBlueprintDeploymentMetadata
+    AuditTrailBlueprintMetadata:
+      properties:
+        id:
+          description: The ID of the blueprint.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBlueprintMetadata
+          type: string
+        name:
+          description: The name of the blueprint.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBlueprintMetadata
+    AuditTrailBlueprintVersionedGroupMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailBlueprintVersionedGroupMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailBlueprintVersionedGroupMetadata
+    AuditTrailContextMetadata:
+      properties:
+        id:
+          description: The ID of the context.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailContextMetadata
+          type: string
+        name:
+          description: The name of the context.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailContextMetadata
+    AuditTrailDestination:
+      description: |-
+        AuditTrailDestination is an endpoint that the audit events of the account are
+        delivered to.
+      properties:
+        batchSize:
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          type: integer
+        createdAt:
+          description: Unix timestamp (in seconds) at which the destination was created.
+          format: int32
+          type: integer
+        endpoint:
+          description: URL that the audit events are sent to.
+          type: string
+        headerNames:
+          description: |-
+            Names of the HTTP headers that are sent with every delivery, in lower
+            case. Their values are never returned.
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        lastDeliveredAt:
+          description: |-
+            Unix timestamp (in seconds) of the last delivery that the endpoint
+            accepted, null before the first one.
+          format: int32
+          nullable: true
+          type: integer
+        pauseError:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+        pauseReason:
+          $ref: '#/components/schemas/AuditTrailDestinationPauseReason'
+        protocol:
+          $ref: '#/components/schemas/AuditTrailDestinationProtocol'
+        state:
+          $ref: '#/components/schemas/AuditTrailDestinationState'
+        stateChangedAt:
+          description: Unix timestamp (in seconds) at which the destination entered its state.
+          format: int32
+          type: integer
+      required:
+        - batchSize
+        - createdAt
+        - endpoint
+        - headerNames
+        - id
+        - protocol
+        - state
+        - stateChangedAt
+      type: object
+      x-graphql-type: AuditTrailDestination
+    AuditTrailDestinationCreateInput:
+      additionalProperties: false
+      properties:
+        batchSize:
+          default: 100
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          maximum: 1000
+          minimum: 1
+          nullable: true
+          type: integer
+        endpoint:
+          description: URL of the OTLP logs endpoint that the audit events are sent to.
+          type: string
+        headers:
+          $ref: '#/components/schemas/StringMapInput'
+      required:
+        - endpoint
+      type: object
+      x-graphql-type: AuditTrailDestinationCreateInput
+    AuditTrailDestinationDeliveryError:
+      description: |-
+        AuditTrailDestinationDeliveryError describes a delivery that an endpoint
+        rejected or did not answer.
+      properties:
+        httpStatus:
+          description: HTTP status that the endpoint answered with, null when no answer came.
+          format: int32
+          nullable: true
+          type: integer
+        message:
+          description: What the endpoint answered, or what went wrong when no answer came.
+          type: string
+        occurredAt:
+          description: Unix timestamp (in seconds) of the delivery.
+          format: int32
+          type: integer
+      required:
+        - message
+        - occurredAt
+      type: object
+      x-graphql-type: AuditTrailDestinationDeliveryError
+    AuditTrailDestinationPauseReason:
+      enum:
+        - REQUESTED
+        - SETTINGS_REJECTED
+        - DELIVERY_FAILING
+        - OTHER
+      type: string
+      x-enum-descriptions:
+        DELIVERY_FAILING: Deliveries kept failing for another reason.
+        OTHER: |-
+          The destination is paused for a reason that has no value of its own in
+          this enum.
+        REQUESTED: The destination was paused on request.
+        SETTINGS_REJECTED: |-
+          The endpoint kept refusing the settings of the destination, such as its
+          headers or its address.
+      x-graphql-type: AuditTrailDestinationPauseReason
+    AuditTrailDestinationProtocol:
+      enum:
+        - OTLP_HTTP
+      type: string
+      x-enum-descriptions:
+        OTLP_HTTP: OTLP logs over HTTP with a protobuf body.
+      x-graphql-type: AuditTrailDestinationProtocol
+    AuditTrailDestinationState:
+      enum:
+        - ACTIVE
+        - PAUSED
+      type: string
+      x-enum-descriptions:
+        ACTIVE: Audit events are delivered to the destination.
+        PAUSED: Nothing is delivered to the destination.
+      x-graphql-type: AuditTrailDestinationState
+    AuditTrailDestinationTestResult:
+      description: |-
+        AuditTrailDestinationTestResult is the outcome of a test event that was sent
+        to the endpoint of a destination.
+      properties:
+        error:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+      type: object
+      x-graphql-type: AuditTrailDestinationTestResult
+    AuditTrailDestinationUpdateInput:
+      additionalProperties: false
+      properties:
+        batchSize:
+          description: New largest number of audit events in one request to the endpoint.
+          format: int32
+          maximum: 1000
+          minimum: 1
+          nullable: true
+          type: integer
+        endpoint:
+          description: |-
+            New URL of the endpoint. The destination keeps its endpoint when this is
+            null. Moving to another scheme, host or port requires every header that
+            the destination keeps to be given again in setHeaders.
+          nullable: true
+          type: string
+        removeHeaderNames:
+          description: Names of the headers to remove. A name that is also in setHeaders is set.
+          items:
+            type: string
+          nullable: true
+          type: array
+        setHeaders:
+          $ref: '#/components/schemas/StringMapInput'
+      type: object
+      x-graphql-type: AuditTrailDestinationUpdateInput
+    AuditTrailDriftDetectionIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailDriftDetectionIntegrationMetadata
+          type: string
+        stackId:
+          description: The ID of the stack the integration is defined on.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailDriftDetectionIntegrationMetadata
+    AuditTrailEntriesConnection:
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/AuditTrailEntry'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: AuditTrailEntriesConnection
+    AuditTrailEntry:
+      properties:
+        action:
+          description: The audit action.
+          type: string
+        actor:
+          $ref: '#/components/schemas/AuditActor'
+        affectedResource:
+          $ref: '#/components/schemas/AuditTrailResource'
+        body:
+          description: Body of the event
+          nullable: true
+          type: string
+        createdAt:
+          description: CreatedAt is unix timestamp (in seconds) at which the entry was created
+          format: int32
+          type: integer
+        eventType:
+          $ref: '#/components/schemas/AuditTrailEventType'
+        id:
+          description: AuditTrailEntry ID, used to identify an entry
+          type: string
+        identityUlid:
+          description: IdentityULID is the ULID of the identity that performed the action, if one is associated with it.
+          nullable: true
+          type: string
+        oauthScopes:
+          description: OAuthScopes are the scopes granted to the OAuth session that performed the action, null for every other session.
+          items:
+            type: string
+          nullable: true
+          type: array
+        ownerLogin:
+          description: OwnerLogin is the username of the person behind a personal API key session, null for every other actor.
+          nullable: true
+          type: string
+        relatedResource:
+          $ref: '#/components/schemas/AuditTrailResource'
+        remoteIP:
+          description: RemoteIP is the IP address of the user who triggered the event
+          nullable: true
+          type: string
+        sessionId:
+          description: SessionId is the ID of the session that performed the action, null when no session did.
+          nullable: true
+          type: string
+        surface:
+          $ref: '#/components/schemas/AuditTrailSurface'
+        updatedAt:
+          description: UpdatedAt is unix timestamp (in seconds) at which the entry was updated
+          format: int32
+          type: integer
+      required:
+        - action
+        - actor
+        - affectedResource
+        - createdAt
+        - eventType
+        - id
+        - updatedAt
+      type: object
+      x-graphql-type: AuditTrailEntry
+    AuditTrailEventType:
+      enum:
+        - CREATE
+        - UPDATE
+        - DELETE
+        - NONE
+        - UNKNOWN
+      type: string
+      x-enum-descriptions:
+        CREATE: A new resource was created.
+        DELETE: An existing resource was deleted.
+        NONE: No changes were made - this audit entry is informational only.
+        UNKNOWN: The event type is unknown.
+        UPDATE: An existing resource was updated.
+      x-graphql-type: AuditTrailEventType
+    AuditTrailExternalIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailExternalIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailExternalIntegrationMetadata
+    AuditTrailFlowsProjectRoleBindingMetadata:
+      properties:
+        flowsProjectID:
+          description: The external Flows project UUID.
+          type: string
+        id:
+          description: The ULID of the role binding.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailFlowsProjectRoleBindingMetadata
+          type: string
+        roleULID:
+          description: The ULID of the role.
+          type: string
+        spaceID:
+          description: The slug of the space.
+          type: string
+      required:
+        - flowsProjectID
+        - id
+        - kind
+        - roleULID
+        - spaceID
+      type: object
+      x-graphql-type: AuditTrailFlowsProjectRoleBindingMetadata
+    AuditTrailGPGKeyMetadata:
+      properties:
+        id:
+          description: The ID of the key.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailGPGKeyMetadata
+          type: string
+        name:
+          description: The name of the key.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailGPGKeyMetadata
+    AuditTrailGenericFormMetadata:
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailGenericFormMetadata
+          type: string
+        name:
+          description: The name of the generic form.
+          type: string
+      required:
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailGenericFormMetadata
+    AuditTrailGithubAppInstallationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailGithubAppInstallationMetadata
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailGithubAppInstallationMetadata
+    AuditTrailGithubEnterpriseIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailGithubEnterpriseIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailGithubEnterpriseIntegrationMetadata
+    AuditTrailGitlabIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailGitlabIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailGitlabIntegrationMetadata
+    AuditTrailIdentityMetadata:
+      properties:
+        externalUsername:
+          description: The external username on the federation provider.
+          type: string
+        id:
+          description: The ULID of the identity.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailIdentityMetadata
+          type: string
+        provider:
+          description: The federation provider that was linked or unlinked.
+          type: string
+      required:
+        - externalUsername
+        - id
+        - kind
+        - provider
+      type: object
+      x-graphql-type: AuditTrailIdentityMetadata
+    AuditTrailIntentChatConversationMetadata:
+      properties:
+        id:
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailIntentChatConversationMetadata
+          type: string
+        name:
+          nullable: true
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailIntentChatConversationMetadata
+    AuditTrailIntentProjectMetadata:
+      properties:
+        id:
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailIntentProjectMetadata
+          type: string
+        name:
+          nullable: true
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailIntentProjectMetadata
+    AuditTrailLoginMetadata:
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailLoginMetadata
+          type: string
+        username:
+          description: The username.
+          type: string
+      required:
+        - kind
+        - username
+      type: object
+      x-graphql-type: AuditTrailLoginMetadata
+    AuditTrailModuleMetadata:
+      properties:
+        id:
+          description: The ID of the module.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailModuleMetadata
+          type: string
+        name:
+          description: The name of the module.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailModuleMetadata
+    AuditTrailNamedWebhooksIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailNamedWebhooksIntegrationMetadata
+          type: string
+        name:
+          description: The name of the integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailNamedWebhooksIntegrationMetadata
+    AuditTrailOriginIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailOriginIntegrationMetadata
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailOriginIntegrationMetadata
+    AuditTrailPluginMetadata:
+      properties:
+        id:
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailPluginMetadata
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailPluginMetadata
+    AuditTrailPluginTemplateMetadata:
+      properties:
+        id:
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailPluginTemplateMetadata
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailPluginTemplateMetadata
+    AuditTrailPolicyMetadata:
+      properties:
+        id:
+          description: The ID of the policy.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailPolicyMetadata
+          type: string
+        name:
+          description: The name of the policy.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailPolicyMetadata
+    AuditTrailRepoMetadata:
+      properties:
+        id:
+          description: The ID (slug) of the Repo.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailRepoMetadata
+          type: string
+        name:
+          description: The name of the Repo.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailRepoMetadata
+    AuditTrailResource:
+      properties:
+        metadata:
+          allOf:
+            - $ref: '#/components/schemas/AuditTrailResourceMetadata'
+          description: What the resource's type adds to its ID. A NOTIFICATION has none.
+        resourceId:
+          description: The ID of the resource, or null if the event affected multiple resources.
+          nullable: true
+          type: string
+        resourceType:
+          $ref: '#/components/schemas/AuditTrailResourceType'
+      required:
+        - resourceType
+      type: object
+      x-graphql-type: AuditTrailResource
+    AuditTrailResourceMetadata:
+      description: |-
+        AuditTrailResourceMetadata is a union of all the types of resource metadata that can be provided.
+        Each AuditTrailResourceType has a corresponding metadata type containing additional information
+        about that resource.
+      discriminator:
+        mapping:
+          AuditTrailAIIntegrationMetadata: '#/components/schemas/AuditTrailAIIntegrationMetadata'
+          AuditTrailAPIKeyMetadata: '#/components/schemas/AuditTrailAPIKeyMetadata'
+          AuditTrailAPIKeyRoleBindingMetadata: '#/components/schemas/AuditTrailAPIKeyRoleBindingMetadata'
+          AuditTrailAWSIntegrationMetadata: '#/components/schemas/AuditTrailAWSIntegrationMetadata'
+          AuditTrailAccountMetadata: '#/components/schemas/AuditTrailAccountMetadata'
+          AuditTrailAzureDevOpsRepoIntegrationMetadata: '#/components/schemas/AuditTrailAzureDevOpsRepoIntegrationMetadata'
+          AuditTrailAzureIntegrationMetadata: '#/components/schemas/AuditTrailAzureIntegrationMetadata'
+          AuditTrailBitbucketCloudIntegrationMetadata: '#/components/schemas/AuditTrailBitbucketCloudIntegrationMetadata'
+          AuditTrailBitbucketDatacenterIntegrationMetadata: '#/components/schemas/AuditTrailBitbucketDatacenterIntegrationMetadata'
+          AuditTrailBlobStorageIntegrationMetadata: '#/components/schemas/AuditTrailBlobStorageIntegrationMetadata'
+          AuditTrailBlueprintDeploymentMetadata: '#/components/schemas/AuditTrailBlueprintDeploymentMetadata'
+          AuditTrailBlueprintMetadata: '#/components/schemas/AuditTrailBlueprintMetadata'
+          AuditTrailBlueprintVersionedGroupMetadata: '#/components/schemas/AuditTrailBlueprintVersionedGroupMetadata'
+          AuditTrailContextMetadata: '#/components/schemas/AuditTrailContextMetadata'
+          AuditTrailDriftDetectionIntegrationMetadata: '#/components/schemas/AuditTrailDriftDetectionIntegrationMetadata'
+          AuditTrailExternalIntegrationMetadata: '#/components/schemas/AuditTrailExternalIntegrationMetadata'
+          AuditTrailFlowsProjectRoleBindingMetadata: '#/components/schemas/AuditTrailFlowsProjectRoleBindingMetadata'
+          AuditTrailGPGKeyMetadata: '#/components/schemas/AuditTrailGPGKeyMetadata'
+          AuditTrailGenericFormMetadata: '#/components/schemas/AuditTrailGenericFormMetadata'
+          AuditTrailGithubAppInstallationMetadata: '#/components/schemas/AuditTrailGithubAppInstallationMetadata'
+          AuditTrailGithubEnterpriseIntegrationMetadata: '#/components/schemas/AuditTrailGithubEnterpriseIntegrationMetadata'
+          AuditTrailGitlabIntegrationMetadata: '#/components/schemas/AuditTrailGitlabIntegrationMetadata'
+          AuditTrailIdentityMetadata: '#/components/schemas/AuditTrailIdentityMetadata'
+          AuditTrailIntentChatConversationMetadata: '#/components/schemas/AuditTrailIntentChatConversationMetadata'
+          AuditTrailIntentProjectMetadata: '#/components/schemas/AuditTrailIntentProjectMetadata'
+          AuditTrailLoginMetadata: '#/components/schemas/AuditTrailLoginMetadata'
+          AuditTrailModuleMetadata: '#/components/schemas/AuditTrailModuleMetadata'
+          AuditTrailNamedWebhooksIntegrationMetadata: '#/components/schemas/AuditTrailNamedWebhooksIntegrationMetadata'
+          AuditTrailOriginIntegrationMetadata: '#/components/schemas/AuditTrailOriginIntegrationMetadata'
+          AuditTrailPluginMetadata: '#/components/schemas/AuditTrailPluginMetadata'
+          AuditTrailPluginTemplateMetadata: '#/components/schemas/AuditTrailPluginTemplateMetadata'
+          AuditTrailPolicyMetadata: '#/components/schemas/AuditTrailPolicyMetadata'
+          AuditTrailRepoMetadata: '#/components/schemas/AuditTrailRepoMetadata'
+          AuditTrailRoleMetadata: '#/components/schemas/AuditTrailRoleMetadata'
+          AuditTrailRunMetadata: '#/components/schemas/AuditTrailRunMetadata'
+          AuditTrailScanMetadata: '#/components/schemas/AuditTrailScanMetadata'
+          AuditTrailScanRunMetadata: '#/components/schemas/AuditTrailScanRunMetadata'
+          AuditTrailScheduledDeleteMetadata: '#/components/schemas/AuditTrailScheduledDeleteMetadata'
+          AuditTrailScheduledRunMetadata: '#/components/schemas/AuditTrailScheduledRunMetadata'
+          AuditTrailScheduledTaskMetadata: '#/components/schemas/AuditTrailScheduledTaskMetadata'
+          AuditTrailSecurityKeyMetadata: '#/components/schemas/AuditTrailSecurityKeyMetadata'
+          AuditTrailSessionMetadata: '#/components/schemas/AuditTrailSessionMetadata'
+          AuditTrailSpaceMetadata: '#/components/schemas/AuditTrailSpaceMetadata'
+          AuditTrailStackDependencyMetadata: '#/components/schemas/AuditTrailStackDependencyMetadata'
+          AuditTrailStackMetadata: '#/components/schemas/AuditTrailStackMetadata'
+          AuditTrailStackRoleBindingMetadata: '#/components/schemas/AuditTrailStackRoleBindingMetadata'
+          AuditTrailTaskMetadata: '#/components/schemas/AuditTrailTaskMetadata'
+          AuditTrailTerraformProviderMetadata: '#/components/schemas/AuditTrailTerraformProviderMetadata'
+          AuditTrailTerraformProviderVersionMetadata: '#/components/schemas/AuditTrailTerraformProviderVersionMetadata'
+          AuditTrailUserGroupIntegrationMetadata: '#/components/schemas/AuditTrailUserGroupIntegrationMetadata'
+          AuditTrailUserGroupMetadata: '#/components/schemas/AuditTrailUserGroupMetadata'
+          AuditTrailUserGroupRoleBindingMetadata: '#/components/schemas/AuditTrailUserGroupRoleBindingMetadata'
+          AuditTrailUserGuideMetadata: '#/components/schemas/AuditTrailUserGuideMetadata'
+          AuditTrailUserMetadata: '#/components/schemas/AuditTrailUserMetadata'
+          AuditTrailUserRoleBindingMetadata: '#/components/schemas/AuditTrailUserRoleBindingMetadata'
+          AuditTrailVersionMetadata: '#/components/schemas/AuditTrailVersionMetadata'
+          AuditTrailWebhookMetadata: '#/components/schemas/AuditTrailWebhookMetadata'
+          AuditTrailWorkerMetadata: '#/components/schemas/AuditTrailWorkerMetadata'
+          AuditTrailWorkerPoolMetadata: '#/components/schemas/AuditTrailWorkerPoolMetadata'
+        propertyName: kind
+      oneOf:
+        - $ref: '#/components/schemas/AuditTrailAccountMetadata'
+        - $ref: '#/components/schemas/AuditTrailAIIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailAPIKeyMetadata'
+        - $ref: '#/components/schemas/AuditTrailAPIKeyRoleBindingMetadata'
+        - $ref: '#/components/schemas/AuditTrailAWSIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailAzureDevOpsRepoIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailAzureIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailBitbucketCloudIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailBitbucketDatacenterIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailBlobStorageIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailBlueprintMetadata'
+        - $ref: '#/components/schemas/AuditTrailBlueprintVersionedGroupMetadata'
+        - $ref: '#/components/schemas/AuditTrailBlueprintDeploymentMetadata'
+        - $ref: '#/components/schemas/AuditTrailContextMetadata'
+        - $ref: '#/components/schemas/AuditTrailDriftDetectionIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailExternalIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailGenericFormMetadata'
+        - $ref: '#/components/schemas/AuditTrailGithubAppInstallationMetadata'
+        - $ref: '#/components/schemas/AuditTrailGithubEnterpriseIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailGitlabIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailGPGKeyMetadata'
+        - $ref: '#/components/schemas/AuditTrailIdentityMetadata'
+        - $ref: '#/components/schemas/AuditTrailIntentChatConversationMetadata'
+        - $ref: '#/components/schemas/AuditTrailIntentProjectMetadata'
+        - $ref: '#/components/schemas/AuditTrailLoginMetadata'
+        - $ref: '#/components/schemas/AuditTrailModuleMetadata'
+        - $ref: '#/components/schemas/AuditTrailNamedWebhooksIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailOriginIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailPluginMetadata'
+        - $ref: '#/components/schemas/AuditTrailPluginTemplateMetadata'
+        - $ref: '#/components/schemas/AuditTrailPolicyMetadata'
+        - $ref: '#/components/schemas/AuditTrailRoleMetadata'
+        - $ref: '#/components/schemas/AuditTrailRunMetadata'
+        - $ref: '#/components/schemas/AuditTrailScanMetadata'
+        - $ref: '#/components/schemas/AuditTrailScanRunMetadata'
+        - $ref: '#/components/schemas/AuditTrailScheduledDeleteMetadata'
+        - $ref: '#/components/schemas/AuditTrailScheduledRunMetadata'
+        - $ref: '#/components/schemas/AuditTrailScheduledTaskMetadata'
+        - $ref: '#/components/schemas/AuditTrailSecurityKeyMetadata'
+        - $ref: '#/components/schemas/AuditTrailSessionMetadata'
+        - $ref: '#/components/schemas/AuditTrailSpaceMetadata'
+        - $ref: '#/components/schemas/AuditTrailRepoMetadata'
+        - $ref: '#/components/schemas/AuditTrailStackMetadata'
+        - $ref: '#/components/schemas/AuditTrailStackDependencyMetadata'
+        - $ref: '#/components/schemas/AuditTrailStackRoleBindingMetadata'
+        - $ref: '#/components/schemas/AuditTrailTaskMetadata'
+        - $ref: '#/components/schemas/AuditTrailTerraformProviderMetadata'
+        - $ref: '#/components/schemas/AuditTrailTerraformProviderVersionMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserGroupIntegrationMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserGroupMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserGroupRoleBindingMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserGuideMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserMetadata'
+        - $ref: '#/components/schemas/AuditTrailUserRoleBindingMetadata'
+        - $ref: '#/components/schemas/AuditTrailVersionMetadata'
+        - $ref: '#/components/schemas/AuditTrailWebhookMetadata'
+        - $ref: '#/components/schemas/AuditTrailWorkerMetadata'
+        - $ref: '#/components/schemas/AuditTrailWorkerPoolMetadata'
+        - $ref: '#/components/schemas/AuditTrailFlowsProjectRoleBindingMetadata'
+      x-graphql-kind: UNION
+      x-graphql-type: AuditTrailResourceMetadata
+    AuditTrailResourceType:
+      enum:
+        - ACCOUNT
+        - AI_INTEGRATION
+        - API_KEY
+        - API_KEY_ROLE_BINDING
+        - AUDIT_TRAIL_DESTINATION
+        - AWS_INTEGRATION
+        - AZURE_DEVOPS_REPO_INTEGRATION
+        - AZURE_INTEGRATION
+        - BITBUCKET_CLOUD_INTEGRATION
+        - BITBUCKET_DATACENTER_INTEGRATION
+        - BLOB_STORAGE_INTEGRATION
+        - BLUEPRINT
+        - BLUEPRINT_VERSIONED_GROUP
+        - BLUEPRINT_DEPLOYMENT
+        - CONTEXT
+        - DRIFT_DETECTION_INTEGRATION
+        - EXTERNAL_INTEGRATION
+        - GENERIC_FORM
+        - GITHUB_APP_INSTALLATION
+        - GITHUB_ENTERPRISE_INTEGRATION
+        - GITLAB_INTEGRATION
+        - GPG_KEY
+        - IDENTITY
+        - INTENT_CHAT_CONVERSATION
+        - INTENT_PROJECT
+        - LOGIN
+        - MODULE
+        - NAMED_WEBHOOKS_INTEGRATION
+        - NOTIFICATION
+        - ORIGIN_INTEGRATION
+        - PLUGIN
+        - PLUGIN_TEMPLATE
+        - POLICY
+        - ROLE
+        - RUN
+        - SCAN
+        - SCAN_RUN
+        - SCHEDULED_DELETE
+        - SCHEDULED_RUN
+        - SCHEDULED_TASK
+        - SECURITY_KEY
+        - SESSION
+        - SPACE
+        - REPO
+        - STACK
+        - STACK_DEPENDENCY
+        - STACK_ROLE_BINDING
+        - TASK
+        - TERRAFORM_PROVIDER
+        - TERRAFORM_PROVIDER_VERSION
+        - UNKNOWN
+        - USER
+        - USER_GROUP
+        - USER_GROUP_INTEGRATION
+        - USER_GROUP_ROLE_BINDING
+        - USER_GUIDE
+        - USER_ROLE_BINDING
+        - VERSION
+        - WEBHOOK
+        - WORKER
+        - WORKER_POOL
+        - FLOWS_PROJECT_ROLE_BINDING
+      type: string
+      x-graphql-type: AuditTrailResourceType
+    AuditTrailRoleMetadata:
+      properties:
+        id:
+          description: The ID of the role.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailRoleMetadata
+          type: string
+        name:
+          description: The name of the role.
+          type: string
+        slug:
+          description: The slug of the role.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+        - slug
+      type: object
+      x-graphql-type: AuditTrailRoleMetadata
+    AuditTrailRunMetadata:
+      properties:
+        id:
+          description: The ID of the run.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailRunMetadata
+          type: string
+        stackId:
+          description: The stack ID of the run.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailRunMetadata
+    AuditTrailScanMetadata:
+      properties:
+        id:
+          description: The ID of the scan.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailScanMetadata
+          type: string
+        name:
+          description: The name of the scan.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailScanMetadata
+    AuditTrailScanRunMetadata:
+      properties:
+        id:
+          description: The ID of the scan run (ULID).
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailScanRunMetadata
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailScanRunMetadata
+    AuditTrailScheduledDeleteMetadata:
+      properties:
+        id:
+          description: The ID of the scheduled delete.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailScheduledDeleteMetadata
+          type: string
+        stackId:
+          description: The ID of the stack the schedule is defined on.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailScheduledDeleteMetadata
+    AuditTrailScheduledRunMetadata:
+      properties:
+        id:
+          description: The ID of the scheduled run.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailScheduledRunMetadata
+          type: string
+        stackId:
+          description: The ID of the stack the schedule is defined on.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailScheduledRunMetadata
+    AuditTrailScheduledTaskMetadata:
+      properties:
+        id:
+          description: The ID of the scheduled task.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailScheduledTaskMetadata
+          type: string
+        stackId:
+          description: The ID of the stack the schedule is defined on.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailScheduledTaskMetadata
+    AuditTrailSecurityKeyMetadata:
+      properties:
+        id:
+          description: The ID of the security key.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailSecurityKeyMetadata
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailSecurityKeyMetadata
+    AuditTrailSessionMetadata:
+      properties:
+        id:
+          description: The ID of the session.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailSessionMetadata
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailSessionMetadata
+    AuditTrailSpaceMetadata:
+      properties:
+        id:
+          description: The ID of the space.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailSpaceMetadata
+          type: string
+        name:
+          description: The name of the space.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailSpaceMetadata
+    AuditTrailStackDependencyMetadata:
+      properties:
+        dependsOnStackId:
+          description: The ID (slug) of the stack being depended on.
+          type: string
+        dependsOnStackName:
+          description: The name of the stack being depended on.
+          type: string
+        id:
+          description: The ID of the stack dependency.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailStackDependencyMetadata
+          type: string
+        stackId:
+          description: The ID (slug) of the stack that has the dependency.
+          type: string
+        stackName:
+          description: The name of the stack that has the dependency.
+          type: string
+      required:
+        - dependsOnStackId
+        - dependsOnStackName
+        - id
+        - kind
+        - stackId
+        - stackName
+      type: object
+      x-graphql-type: AuditTrailStackDependencyMetadata
+    AuditTrailStackMetadata:
+      properties:
+        id:
+          description: The ID of the stack.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailStackMetadata
+          type: string
+        name:
+          description: The name of the stack.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailStackMetadata
+    AuditTrailStackRoleBindingMetadata:
+      properties:
+        id:
+          description: The ID of the stack role binding.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailStackRoleBindingMetadata
+          type: string
+        roleULID:
+          description: The ULID of the role.
+          type: string
+        spaceID:
+          description: The ID of the space.
+          type: string
+        stackID:
+          description: The ID of the stack.
+          type: string
+        stackName:
+          description: The name of the stack.
+          type: string
+      required:
+        - id
+        - kind
+        - roleULID
+        - spaceID
+        - stackID
+        - stackName
+      type: object
+      x-graphql-type: AuditTrailStackRoleBindingMetadata
+    AuditTrailSurface:
+      enum:
+        - GRAPHQL
+        - MCP
+        - SCIM
+      type: string
+      x-enum-descriptions:
+        GRAPHQL: The GraphQL API, used by the web UI and direct API calls.
+        MCP: The MCP server.
+        SCIM: The SCIM API.
+      x-graphql-type: AuditTrailSurface
+    AuditTrailTaskMetadata:
+      properties:
+        id:
+          description: The ID of the task.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailTaskMetadata
+          type: string
+        stackId:
+          description: The stack ID of the task.
+          type: string
+      required:
+        - id
+        - kind
+        - stackId
+      type: object
+      x-graphql-type: AuditTrailTaskMetadata
+    AuditTrailTerraformProviderMetadata:
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailTerraformProviderMetadata
+          type: string
+        type:
+          description: The Terraform provider type.
+          type: string
+      required:
+        - kind
+        - type
+      type: object
+      x-graphql-type: AuditTrailTerraformProviderMetadata
+    AuditTrailTerraformProviderVersionMetadata:
+      properties:
+        id:
+          description: The ID of the version.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailTerraformProviderVersionMetadata
+          type: string
+        type:
+          description: The Terraform provider type.
+          type: string
+        versionNumber:
+          description: The version number.
+          type: string
+      required:
+        - id
+        - kind
+        - type
+        - versionNumber
+      type: object
+      x-graphql-type: AuditTrailTerraformProviderVersionMetadata
+    AuditTrailUserGroupIntegrationMetadata:
+      properties:
+        id:
+          description: The ID of the group integration.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserGroupIntegrationMetadata
+          type: string
+        name:
+          description: The name of the group integration.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailUserGroupIntegrationMetadata
+    AuditTrailUserGroupMetadata:
+      properties:
+        id:
+          description: The ID of the group.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserGroupMetadata
+          type: string
+        name:
+          description: The name of the group.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailUserGroupMetadata
+    AuditTrailUserGroupRoleBindingMetadata:
+      properties:
+        id:
+          description: The ID of the user group role binding.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserGroupRoleBindingMetadata
+          type: string
+        roleULID:
+          description: The ULID of the role.
+          type: string
+        spaceID:
+          description: The ID of the space.
+          type: string
+        userGroupID:
+          description: The ID of the user group.
+          type: string
+        userGroupName:
+          description: The name of the user group.
+          type: string
+      required:
+        - id
+        - kind
+        - roleULID
+        - spaceID
+        - userGroupID
+        - userGroupName
+      type: object
+      x-graphql-type: AuditTrailUserGroupRoleBindingMetadata
+    AuditTrailUserGuideMetadata:
+      properties:
+        id:
+          description: The ID of the user guide progress.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserGuideMetadata
+          type: string
+        name:
+          description: The name of the user guide.
+          type: string
+        status:
+          $ref: '#/components/schemas/UserGuideStatus'
+      required:
+        - id
+        - kind
+        - name
+        - status
+      type: object
+      x-graphql-type: AuditTrailUserGuideMetadata
+    AuditTrailUserMetadata:
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserMetadata
+          type: string
+        username:
+          description: The user's username.
+          type: string
+      required:
+        - kind
+        - username
+      type: object
+      x-graphql-type: AuditTrailUserMetadata
+    AuditTrailUserRoleBindingMetadata:
+      properties:
+        id:
+          description: The ID of the user role binding.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailUserRoleBindingMetadata
+          type: string
+        roleULID:
+          description: The ULID of the role.
+          type: string
+        spaceID:
+          description: The ID of the space.
+          type: string
+        username:
+          description: The username of the user.
+          type: string
+      required:
+        - id
+        - kind
+        - roleULID
+        - spaceID
+        - username
+      type: object
+      x-graphql-type: AuditTrailUserRoleBindingMetadata
+    AuditTrailVersionMetadata:
+      properties:
+        id:
+          description: The ID of the version.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailVersionMetadata
+          type: string
+        moduleId:
+          description: The ID of the module.
+          type: string
+      required:
+        - id
+        - kind
+        - moduleId
+      type: object
+      x-graphql-type: AuditTrailVersionMetadata
+    AuditTrailWebhook:
+      description: AuditTrailWebhook represents audit trail webhook configuration for the account.
+      properties:
+        customHeaders:
+          description: |-
+            Custom headers is a list of header keys which are set for this webhook.
+            Only the keys are returned as values potentially have sensitive data.
+          items:
+            type: string
+          type: array
+        enabled:
+          description: Enable or disable audit trail.
+          type: boolean
+        endpoint:
+          description: User endpoint to send audit trail webhooks.
+          type: string
+        includeRuns:
+          description: |-
+            Controls whether the global webhooks should also receive run state change
+            notifications.
+          type: boolean
+        retryOnFailure:
+          type: boolean
+        secret:
+          deprecated: true
+          description: ' Secret used to validate incoming webhook.'
+          type: string
+      required:
+        - customHeaders
+        - enabled
+        - endpoint
+        - includeRuns
+        - retryOnFailure
+        - secret
+      type: object
+      x-graphql-omitted:
+        deliveries: takes arguments; auditTrailWebhookDeliveries serves it
+        deliveryDetails: takes arguments; auditTrailWebhookDeliveryDetails serves it
+      x-graphql-type: AuditTrailWebhook
+    AuditTrailWebhookDeleteHeadersInput:
+      additionalProperties: false
+      properties:
+        customHeaderKeys:
+          items:
+            type: string
+          type: array
+      required:
+        - customHeaderKeys
+      type: object
+      x-graphql-type: AuditTrailWebhookDeleteHeadersInput
+    AuditTrailWebhookInput:
+      additionalProperties: false
+      properties:
+        customHeaders:
+          $ref: '#/components/schemas/StringMapInput'
+        enabled:
+          description: Enable or disable audit trail.
+          type: boolean
+          x-terraform:
+            - spacelift_audit_trail_webhook.enabled
+        endpoint:
+          description: User endpoint to send audit trail webhooks.
+          type: string
+          x-terraform:
+            - spacelift_audit_trail_webhook.endpoint
+        includeRuns:
+          description: |-
+            Controls whether the global webhooks should also receive run state change
+            notifications.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_audit_trail_webhook.include_runs
+        retryOnFailure:
+          description: whether to retry the webhook in case of failure. Defaults to `false`.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_audit_trail_webhook.retry_on_failure
+        secret:
+          writeOnly: true
+          description: Secret used to validate incoming webhook.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_audit_trail_webhook.secret
+            - spacelift_audit_trail_webhook.secret_wo
+      required:
+        - enabled
+        - endpoint
+      type: object
+      x-graphql-type: AuditTrailWebhookInput
+    AuditTrailWebhookMetadata:
+      properties:
+        id:
+          description: The ID of the webhook.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailWebhookMetadata
+          type: string
+        moduleId:
+          description: The ID of the module. Only populated for webhooks defined on modules.
+          nullable: true
+          type: string
+        stackId:
+          description: The ID of the stack. Only populated for webhooks defined on stacks.
+          nullable: true
+          type: string
+      required:
+        - id
+        - kind
+      type: object
+      x-graphql-type: AuditTrailWebhookMetadata
+    AuditTrailWebhookSetHeadersInput:
+      additionalProperties: false
+      properties:
+        customHeaders:
+          $ref: '#/components/schemas/StringMapInput'
+      required:
+        - customHeaders
+      type: object
+      x-graphql-type: AuditTrailWebhookSetHeadersInput
+    AuditTrailWorkerMetadata:
+      properties:
+        id:
+          description: The ID of the worker.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailWorkerMetadata
+          type: string
+        workerPoolId:
+          description: The ID of the worker pool.
+          type: string
+      required:
+        - id
+        - kind
+        - workerPoolId
+      type: object
+      x-graphql-type: AuditTrailWorkerMetadata
+    AuditTrailWorkerPoolMetadata:
+      properties:
+        id:
+          description: The ID of the worker pool.
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - AuditTrailWorkerPoolMetadata
+          type: string
+        name:
+          description: The name of the worker pool.
+          type: string
+      required:
+        - id
+        - kind
+        - name
+      type: object
+      x-graphql-type: AuditTrailWorkerPoolMetadata
     AuthAccount:
       description: An account that admits the caller's member, which the account switcher offers.
       properties:
@@ -41319,6 +44074,70 @@ components:
         - privateWorkers
         - runMinutes
       type: object
+    OrganizationAuditTrailEntry:
+      description: A change to an organization, or a sign-in with its break-glass login.
+      properties:
+        action:
+          description: What was done, such as organization.update.
+          type: string
+        actorId:
+          description: The ID of who acted, such as a member's or a key's.
+          type: string
+        actorKind:
+          description: What acted, such as user, organization, operator or break_glass.
+          type: string
+        affectedResource:
+          $ref: '#/components/schemas/OrganizationAuditTrailResource'
+        body:
+          description: The request as JSON, without its secrets. Absent for a request without a body.
+          type: string
+        createdAt:
+          description: Unix seconds of the change.
+          format: int64
+          type: integer
+        eventType:
+          $ref: '#/components/schemas/AuditTrailEventType'
+        id:
+          description: The entry's ID.
+          type: string
+        remoteIP:
+          description: The address the request came from.
+          type: string
+      required:
+        - action
+        - actorId
+        - actorKind
+        - affectedResource
+        - createdAt
+        - eventType
+        - id
+      type: object
+    OrganizationAuditTrailEntryPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/OrganizationAuditTrailEntry'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    OrganizationAuditTrailResource:
+      description: What a change to an organization acted on.
+      properties:
+        resourceId:
+          description: The resource's ID, or the slug of an organization or an account.
+          type: string
+        resourceType:
+          description: The resource's type, such as ORGANIZATION, ACCOUNT, MEMBER or ORGANIZATION_KEY.
+          type: string
+      required:
+        - resourceId
+        - resourceType
+      type: object
     OrganizationIdentityProvider:
       description: >-
         An identity provider of the organization: an OIDC, SAML or GitHub OAuth sign-in front end. Its secret is never answered. A provider stays disabled until a first sign-in through it succeeds.
@@ -45082,6 +47901,19 @@ components:
         - clientID
         - connnectorBaseURL
       type: object
+    SearchAuditTrailEntriesOutput:
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/AuditTrailEntriesConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: SearchAuditTrailEntriesOutput
     SearchContextsOutput:
       properties:
         edges:
@@ -48991,6 +51823,17 @@ components:
         - entries
       type: object
       x-graphql-type: StringMap
+    StringMapInput:
+      additionalProperties: false
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/KeyValuePair'
+          type: array
+      required:
+        - entries
+      type: object
+      x-graphql-type: StringMapInput
     StripeSubscriptionStatus:
       description: |-
         StripeSubscriptionStatus represents all states of a Stripe subscription.
@@ -50236,6 +53079,16 @@ components:
         - pageInfo
       type: object
       x-graphql-type: UserGroupsWithAccessToSpaceOutput
+    UserGuideStatus:
+      description: UserGuideStatus represents the status of a user guide
+      enum:
+        - NOT_STARTED
+        - IN_PROGRESS
+        - COMPLETED
+        - ABANDONED
+        - INVALID
+      type: string
+      x-graphql-type: UserGuideStatus
     UserLogin:
       description: A user's last login.
       properties:

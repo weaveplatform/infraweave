@@ -142,7 +142,7 @@ func TestUnitAGrantsChangesAreAudited(t *testing.T) {
 			t.Errorf("change %d is audited as %+v %v", i, e, body)
 		}
 	}
-	other := kernel.Principal{AccountID: kernel.NewAccountID()}
+	other := kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	if _, err := svc.Update(t.Context(), other, "", g.ID.String(), kernel.Expect{}, chat.Input{}); !errors.Is(err, port.ErrNotFound) {
 		t.Errorf("another account's update = %v", err)
 	}
@@ -185,7 +185,7 @@ func TestUnitARequestAFailedReadOrAMissingIDAllowsNothing(t *testing.T) {
 func TestUnitAGrantIsReadInItsAccount(t *testing.T) {
 	g := chat.Grant{Account: kernel.NewAccountID(), ID: kernel.NewULID(), System: accessapi.Slack, Channel: "C1"}
 	svc := chat.NewService(chat.Deps{Store: &store{grant: g}})
-	p := kernel.Principal{AccountID: g.Account}
+	p := kernel.Principal{AccountID: g.Account, Source: "api", Identity: "admin"}
 	if all, err := svc.Grants(t.Context(), p, accessapi.Slack, kernel.ULID{}, 10); err != nil || !slices.Equal(all, []chat.Grant{g}) {
 		t.Errorf("grants = %+v, %v", all, err)
 	}

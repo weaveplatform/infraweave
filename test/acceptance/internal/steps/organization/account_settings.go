@@ -45,7 +45,6 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		s.keyed,
 	)
 	sc.Step(`^the problem's detail names "([^"]+)"$`, s.detailNames)
-	harness.ProcessOnly(sc, `^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
 	harness.ProcessOnly(sc,
 		`^the (otherAccount) account no longer exists, and its organization's trail holds its deletion$`,
 		s.gone,
@@ -158,27 +157,9 @@ func (s *settingsSteps) detailNames(text string) error {
 	return nil
 }
 
-func (s *settingsSteps) trailHolds(ctx context.Context, who, action string) error {
-	n, err := s.number(ctx, fmt.Sprintf(`SELECT count(*) FROM audit_trail_entries
-		WHERE account_id = '%s' AND action = '%s'`, harness.UUIDOf(harness.Tenants[who].Account), action))
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return fmt.Errorf(
-			"%w: the %s account's trail holds %d %q entries",
-			harness.ErrStep,
-			who,
-			n,
-			action,
-		)
-	}
-	return nil
-}
-
 // gone counts what remains of the account and subtracts its deletion's
 // entry on the organization's trail, so 0 is an account wholly deleted
-// with its deletion recorded once.
+// with its deletion recorded once, and there alone.
 func (s *settingsSteps) gone(ctx context.Context, who string) error {
 	t := harness.Tenants[who]
 	n, err := s.number(ctx, fmt.Sprintf(`SELECT
@@ -186,6 +167,7 @@ func (s *settingsSteps) gone(ctx context.Context, who string) error {
 		+ (SELECT count(*) FROM api_keys WHERE account_id = '%[1]s')
 		+ (SELECT count(*) FROM sessions WHERE account_id = '%[1]s')
 		+ (SELECT count(*) FROM account_settings WHERE account_id = '%[1]s')
+		+ (SELECT count(*) FROM audit_trail_entries WHERE account_id = '%[1]s' AND action = 'account.delete')
 		+ 1 - (SELECT count(*) FROM organization_audit_trail_entries
 			WHERE organization_id = '%[2]s' AND action = 'account.delete')`,
 		harness.UUIDOf(t.Account), harness.UUIDOf(t.Org)))

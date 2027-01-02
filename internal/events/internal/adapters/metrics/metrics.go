@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/shipping"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/streaming"
 )
 
@@ -18,6 +19,7 @@ type Metrics struct {
 	duration   metric.Float64Histogram
 	open       metric.Int64UpDownCounter
 	ended      metric.Int64Counter
+	lag        metric.Float64Histogram
 }
 
 // New creates the instruments. Export remains the process's
@@ -41,7 +43,13 @@ func New(meter metric.Meter) (*Metrics, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create ended streams metric: %w", err)
 	}
-	return &Metrics{deliveries: counter, duration: histogram, open: open, ended: ended}, nil
+	lag, err := meter.Float64Histogram("infraweave.audit.ship_lag", metric.WithUnit("s"),
+		metric.WithDescription("Time from an audit trail entry's recording to its arrival at a receiver"),
+		metric.WithExplicitBucketBoundaries(1, 5, 10, 30, 60, 300, 900, 3600, 14400, 86400))
+	if err != nil {
+		return nil, fmt.Errorf("create audit ship lag metric: %w", err)
+	}
+	return &Metrics{deliveries: counter, duration: histogram, open: open, ended: ended, lag: lag}, nil
 }
 
 // Add records only a committed outcome, with a bounded sink and outcome.
@@ -66,7 +74,11 @@ func (m *Metrics) Ended(ctx context.Context, stream, reason string) {
 	m.ended.Add(ctx, 1, metric.WithAttributes(attribute.String("stream", stream), attribute.String("reason", reason)))
 }
 
+// Shipped records how long after it was recorded an entry arrived.
+func (m *Metrics) Shipped(ctx context.Context, lag time.Duration) { m.lag.Record(ctx, lag.Seconds()) }
+
 var (
+	_ shipping.Metrics  = (*Metrics)(nil)
 	_ port.Metrics      = (*Metrics)(nil)
 	_ streaming.Metrics = (*Metrics)(nil)
 )

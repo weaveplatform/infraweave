@@ -365,7 +365,7 @@
     {
       "id": "DEP-08",
       "treatment": "served",
-      "interface": "`WebhooksIntegration.secret`, `NamedWebhooksIntegration.secret`",
+      "interface": "`WebhooksIntegration.secret`, `NamedWebhooksIntegration.secret`, `AuditTrailWebhook.secret`",
       "phase": "P18",
       "why": "Live in the schema and no longer used: always an empty string ([0015](../research/decisions/0015-events-notifications-webhooks-audit.md))"
     },

@@ -21,10 +21,8 @@ CREATE TABLE organization_audit_trail_entries (
     PRIMARY KEY (organization_id, id)
 );
 
--- Organization admins list an organization's entries in (created_at, id)
--- order, as an account's are.
-CREATE INDEX organization_audit_trail_entries_created
-    ON organization_audit_trail_entries (organization_id, created_at, id);
+-- The retention job finds every organization's oldest entries.
+CREATE INDEX organization_audit_trail_entries_age ON organization_audit_trail_entries (created_at);
 
 COMMENT ON TABLE organization_audit_trail_entries IS
     'global: an organization''s own trail, above any account';

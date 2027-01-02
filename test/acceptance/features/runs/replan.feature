@@ -72,6 +72,9 @@ Feature: A tracked run waiting for confirmation is replanned against chosen addr
     When token "h" sends "GET /api/v1/runs/{run}" through B
     Then the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED, REPLAN_REQUESTED, PREPARING_REPLAN, PLANNING, UNCONFIRMED"
     And the answer's delta is '{"addCount":1,"changeCount":0,"deleteCount":0,"importCount":0,"moveCount":0,"forgetCount":0,"resources":0,"okCount":0,"skipCount":0,"rescueCount":0,"ignoreCount":0,"unreachableCount":0,"failedCount":0}'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action              | of        | times |
+      | run.targeted_replan | RUN {run} | 1     |
 
   @op:runTargetedReplan @case:denial
   Scenario: A space reader and the run's in-run API token are refused, and a tier without targeted-replan refuses every replan

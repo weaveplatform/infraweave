@@ -40,6 +40,10 @@ func (s *sharedModules) BySlug(_ context.Context, _ kernel.AccountID, slug strin
 	return s.own, nil
 }
 
+func (s *sharedModules) ByID(context.Context, kernel.AccountID, kernel.ULID) (port.Module, error) {
+	return s.own, s.f.call()
+}
+
 func (s *sharedModules) Search(context.Context, kernel.AccountID, search.Input, port.Scope) (search.Result[port.Module], error) {
 	return search.Result[port.Module]{
 		Edges: []search.Edge[port.Module]{{Cursor: s.own.Slug, Node: s.own}}, End: s.own.Slug,
@@ -165,6 +169,7 @@ func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
 	p := kernel.Principal{
 		Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), Login: "alice",
 		AccountID: kernel.NewAccountID(), OrganizationID: kernel.OrganizationID{ULID: kernel.NewULID()},
+		Source: "api", Identity: "admin",
 	}
 	access := &faultyAccess{top: kernel.NewULID(), team: kernel.NewULID(), f: f}
 	accounts := &faultyAccounts{dev: kernel.NewAccountID(), org: p.OrganizationID, f: f}

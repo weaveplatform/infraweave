@@ -44,7 +44,7 @@ func treeOf(s space.Store) adminTree {
 }
 
 func admin(acct kernel.AccountID) kernel.Principal {
-	return kernel.Principal{Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct}
+	return kernel.Principal{Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct, Source: "api", Identity: "admin"}
 }
 
 func (a adminTree) Create(ctx context.Context, acct kernel.AccountID, parent string, in space.Space) (space.Space, error) {

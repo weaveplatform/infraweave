@@ -7,10 +7,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	root "github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/features/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 var errStore = errors.New("store down")
@@ -131,7 +135,7 @@ func (s *store) AccountLimits(context.Context, kernel.AccountID) (map[string]int
 func inTx(n *int) core.Transactor {
 	return func(ctx context.Context, fn func(context.Context) error) error {
 		*n++
-		return fn(ctx)
+		return tx.Do(ctx, begins{}, tx.Options{}, fn)
 	}
 }
 
@@ -644,3 +648,17 @@ func TestUnitOperatorWriteSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// begins begins transactions that write nothing but what the store keeps.
+type (
+	begins struct{}
+	noTx   struct{ pgx.Tx }
+)
+
+func (begins) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return noTx{}, nil }
+
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+func (noTx) Commit(context.Context) error   { return nil }
+func (noTx) Rollback(context.Context) error { return nil }

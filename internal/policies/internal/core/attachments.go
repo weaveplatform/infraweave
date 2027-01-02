@@ -10,6 +10,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
@@ -157,7 +158,7 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, policy, stack 
 			if a, st, err = s.attachModule(ctx, p, row, stack); err != nil {
 				return err
 			}
-			return s.attached(ctx, row, policyapi.ChangeAttached)
+			return s.attached(ctx, p, row, "MODULE", st, policyapi.ChangeAttached)
 		}
 		if err != nil {
 			return err
@@ -189,20 +190,28 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, policy, stack 
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.attached(ctx, row, policyapi.ChangeAttached)
+		return s.attached(ctx, p, row, "STACK", st, policyapi.ChangeAttached)
 	})
 	return a, st, err //nolint:wrapcheck // each transaction step names its failure
 }
 
-// attached raises the version of row, locked, whose attachments changed,
-// and records the change.
-func (s *Service) attached(ctx context.Context, row Policy, change string) error {
+// attached raises the version of row, locked, which p attached to or detached
+// from on, a resource of the type given, and records the change.
+func (s *Service) attached(ctx context.Context, p kernel.Principal, row Policy, typ string, on stacksapi.Stack, change string) error {
 	row.Version++
 	row.UpdatedAt = s.deps.Now()
 	if err := s.deps.Store.Update(ctx, row); err != nil {
 		return err //nolint:wrapcheck // the store names the write
 	}
-	return s.changed(ctx, row, change)
+	if err := s.changed(ctx, row, change); err != nil {
+		return err
+	}
+	action := audit.PolicyAttach
+	if change == policyapi.ChangeDetached {
+		action = audit.PolicyDetach
+	}
+	//nolint:wrapcheck // the trail names the write
+	return audit.Change(ctx, p, action, audit.Resource(typ, on.ID, on.Slug, on.Name), resource(row))
 }
 
 // PolicyAttachment reads an attachment only under its actual parent policy.
@@ -305,7 +314,7 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		if err := s.deps.Store.Detach(ctx, p.AccountID, a.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.attached(ctx, row, policyapi.ChangeDetached)
+		return s.attached(ctx, p, row, "STACK", st, policyapi.ChangeDetached)
 	})
 	return a, st, err //nolint:wrapcheck // each transaction step names its failure
 }
@@ -330,7 +339,7 @@ func (s *Service) detachModule(ctx context.Context, p kernel.Principal, row Poli
 	} else if !ok {
 		return &Missing{Kind: "policy attachment", ID: id}
 	}
-	return s.attached(ctx, row, policyapi.ChangeDetached)
+	return s.attached(ctx, p, row, "MODULE", *st, policyapi.ChangeDetached)
 }
 
 // Target is the stack or the module a attaches to.

@@ -71,7 +71,7 @@ func projected(f *fixture, p *projections, enabled bool, img images.Store) http.
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
 	svc := pool.New(pool.Deps{Store: f.store, DB: db{}, Spaces: f.sp, Authz: f.az})
 	wk := worker.New(worker.Deps{Store: workers{s: f.store}, DB: db{}})
-	srv := http.New(svc, images.New(img), wk, f.az, f.sp).WithOptions(http.Options{
+	srv := http.New(svc, images.New(img, open{}), wk, f.az, f.sp).WithOptions(http.Options{
 		Quotas: p, PublicEnabled: enabled, Egress: []string{"203.0.113.7"}, EgressIPv6: []string{"2001:db8:1::/48"},
 		Samples: sample.New(sample.Deps{Retention: 365 * 24 * time.Hour, Now: func() time.Time { return now }}),
 	})

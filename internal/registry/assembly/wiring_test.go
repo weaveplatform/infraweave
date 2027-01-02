@@ -43,7 +43,7 @@ func TestAccRegistryDomainWiring(t *testing.T) {
 	d.BindIntegrations(nil)
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	url := "https://git.example/terraform-aws-vpc.git"
-	m, err := d.svc.Create(ctx, kernel.Principal{AccountID: acct}, module.CreateInput{
+	m, err := d.svc.Create(ctx, kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}, module.CreateInput{
 		Provider: "GIT", Repository: "terraform-aws-vpc", RepositoryURL: &url,
 		Settings: module.Settings{Branch: "main", Space: "team"},
 	})

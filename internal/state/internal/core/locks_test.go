@@ -362,6 +362,7 @@ func TestUnitUnlock(t *testing.T) {
 			m := newMem()
 			s := New(Deps{DB: db{}, Store: m, Stacks: m})
 			at := Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID(), Workspace: "w"}
+			m.stacks = []stacksapi.Stack{{Account: at.Account, ID: at.Stack, Slug: "web", Name: "Web"}}
 			m.workspaces[at], m.locks[at] = true, slices.Clone(tc.held)
 			m.broken[at] = slices.Clone(tc.broken)
 			err := s.Unlock(t.Context(), Unlock{
@@ -393,14 +394,14 @@ func TestUnitUnlock(t *testing.T) {
 				}
 				return
 			}
-			want := `{"workspace":"w","released":[`
+			want := `{"id":"web","name":"Web","released":[`
 			for i, id := range tc.released {
 				if i > 0 {
 					want += ","
 				}
 				want += `{"ID":"` + id + `"}`
 			}
-			want += "]}"
+			want += `],"workspace":"w"}`
 			if len(m.audits) != 1 {
 				t.Fatalf("audited %+v", m.audits)
 			}
@@ -473,6 +474,7 @@ func TestUnitLocksDown(t *testing.T) {
 	for _, method := range []string{"LockWorkspace", "Locks", "RemoveLocks", "BreakLocks", "Audit"} {
 		m := newMem()
 		m.fail = method
+		m.stacks = []stacksapi.Stack{{Account: at.Account, ID: at.Stack}}
 		m.workspaces[at], m.locks[at] = true, []Lock{lockOf("1", Shared, other)}
 		err := New(
 			Deps{DB: db{}, Store: m, Stacks: m},

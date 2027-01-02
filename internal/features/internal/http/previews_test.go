@@ -39,9 +39,11 @@ func TestAccFeaturePreviewRoutes(t *testing.T) {
 	acct := kernel.NewAccountID()
 	admin := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalAPIKey, OrganizationID: acme, AccountID: acct, Admin: true,
+		Source: "api", Identity: "admin",
 	})
 	member := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalUser, OrganizationID: acme, AccountID: acct, MemberID: kernel.NewMemberID(),
+		Source: "api", Identity: "admin",
 	})
 	run := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalRun, OrganizationID: acme, AccountID: acct,
@@ -153,6 +155,7 @@ func TestAccFeaturePreviewRoutesRefused(t *testing.T) {
 	p := kernel.Principal{
 		Kind: kernel.PrincipalUser, OrganizationID: acme, AccountID: kernel.NewAccountID(),
 		MemberID: kernel.NewMemberID(),
+		Source:   "api", Identity: "admin",
 	}
 	down, cancel := context.WithCancel(kernel.WithPrincipal(t.Context(), p))
 	cancel()

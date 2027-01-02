@@ -39,6 +39,15 @@ func TestAccDeliveryStoreFailures(t *testing.T) {
 	if _, err := f.store.PruneInbox(t.Context(), time.Now(), 1); err == nil {
 		t.Error("the inbox's prune succeeded with no database")
 	}
+	if _, err := f.store.PruneTrail(t.Context(), time.Now(), 1); err == nil {
+		t.Error("the audit trail's prune succeeded with no database")
+	}
+	if _, err := f.store.SearchTrail(t.Context(), kernel.NewAccountID(), search.Input{}); err == nil {
+		t.Error("an audit trail was searched with no database")
+	}
+	if _, err := f.store.SuggestTrail(t.Context(), kernel.NewAccountID(), search.SuggestionsInput{}); err == nil {
+		t.Error("an audit trail made suggestions with no database")
+	}
 	if _, err := f.store.CountOpen(t.Context(), kernel.NewAccountID()); err == nil {
 		t.Error("an inbox was counted with no database")
 	}

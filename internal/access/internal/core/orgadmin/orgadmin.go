@@ -123,6 +123,11 @@ type Store interface {
 	// Seats counts the seats in use in org and in acct.
 	Seats(ctx context.Context, org kernel.OrganizationID, acct kernel.AccountID) (featuresapi.Usage, error)
 
+	// AuditTrail are up to limit of org's own audit entries, newest first,
+	// from the first recorded before before, or from the newest when it is
+	// zero.
+	AuditTrail(ctx context.Context, org kernel.OrganizationID, before kernel.ULID, limit int) ([]kernel.OrganizationAuditEntry, error)
+
 	// Members are up to limit of org's members in ID order from the first
 	// after after.
 	Members(ctx context.Context, org kernel.OrganizationID, after kernel.MemberID, limit int) ([]Member, error)
@@ -383,6 +388,16 @@ func (s *Service) account(ctx context.Context, by Actor, slug string) (account.A
 	}
 	//nolint:wrapcheck // the store names the read
 	return s.d.Store.AccountBySlug(ctx, by.Principal.OrganizationID, sl)
+}
+
+// AuditTrail are up to limit of the organization's own audit entries, newest
+// first, from the first recorded before the entry before.
+func (s *Service) AuditTrail(ctx context.Context, by Actor, before kernel.ULID, limit int) ([]kernel.OrganizationAuditEntry, error) {
+	if err := s.admit(ctx, by); err != nil {
+		return nil, err
+	}
+	//nolint:wrapcheck // the store names the read
+	return s.d.Store.AuditTrail(ctx, by.Principal.OrganizationID, before, limit)
 }
 
 // Members are up to limit of the organization's members from the first

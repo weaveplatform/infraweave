@@ -123,7 +123,7 @@ func TestAccPreviewSettings(t *testing.T) {
 	if err := a.Entitlements().CreateOrganization(ctx, org); err != nil {
 		t.Fatal(err)
 	}
-	p := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: alice}
+	p := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: alice, Source: "api", Identity: "admin"}
 
 	// Each replica refuses the preview and keeps the account's opt-in.
 	for _, d := range rs {
@@ -260,8 +260,8 @@ func TestAccPreviewFeatureSetting(t *testing.T) {
 	if err := a.Entitlements().CreateOrganization(ctx, org); err != nil {
 		t.Fatal(err)
 	}
-	alice := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
-	bob := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID()}
+	alice := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID(), Source: "api", Identity: "admin"}
+	bob := kernel.Principal{OrganizationID: org, AccountID: acct, MemberID: kernel.NewMemberID(), Source: "api", Identity: "admin"}
 	if err := a.Entitlements().SetFeaturePreviewsEnabled(ctx, acct, true); err != nil {
 		t.Fatal(err)
 	}

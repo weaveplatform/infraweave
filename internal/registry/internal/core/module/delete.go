@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
@@ -54,7 +55,10 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err := s.store.Delete(ctx, m.Account, m.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.changed(ctx, m.Account, m.ID)
+		if err := s.changed(ctx, m.Account, m.ID); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.ModuleDelete, resource(m)) //nolint:wrapcheck // the trail names the write
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }

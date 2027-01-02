@@ -18,7 +18,11 @@ var _ binding.Store = (*Store)(nil)
 
 // bindingColumns read a binding as b with its role's and space's slugs.
 const bindingColumns = `SELECT b.account_id, b.id, b.actor_kind, b.actor_id, b.role_id,
-		b.space_id, b.origin, b.created_at, b.created_by, b.version, r.slug, s.slug
+		b.space_id, b.origin, b.created_at, b.created_by, b.version, r.slug, s.slug,
+		coalesce(CASE b.actor_kind
+			WHEN 'user' THEN (SELECT m.login FROM members m WHERE m.id = b.actor_id)
+			WHEN 'group' THEN (SELECT g.name FROM managed_user_groups g WHERE g.account_id = b.account_id AND g.id = b.actor_id)
+		END, '')
 	FROM role_bindings b
 	JOIN roles r ON r.account_id = b.account_id AND r.id = b.role_id
 	JOIN spaces s ON s.account_id = b.account_id AND s.id = b.space_id`
@@ -26,7 +30,7 @@ const bindingColumns = `SELECT b.account_id, b.id, b.actor_kind, b.actor_id, b.r
 func scanBinding(row pgx.Row) (binding.Listed, error) {
 	var l binding.Listed
 	err := row.Scan(&l.AccountID, &l.ID, &l.ActorKind, &l.ActorID, &l.RoleID, &l.SpaceID,
-		&l.Origin, &l.CreatedAt, &l.CreatedBy, &l.Version, &l.Role, &l.Space)
+		&l.Origin, &l.CreatedAt, &l.CreatedBy, &l.Version, &l.Role, &l.Space, &l.ActorName)
 	return l, err //nolint:wrapcheck // callers name the read
 }
 

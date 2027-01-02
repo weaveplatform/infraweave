@@ -55,6 +55,10 @@ Feature: A batch triggers a tracked run on each of several stacks at once
     And the answer's runs is '[{"runId":"{built}","run":{"id":"{built}"}}]'
     When token "h" sends "GET /api/v1/stacks/infra/runs" through A
     Then the answer's items are the runs "built"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of           | times |
+      | run.trigger | RUN {stored} | 1     |
+      | run.trigger | RUN {built}  | 1     |
 
   @op:runTriggerBatch @case:denial
   Scenario: A caller who may trigger runs in no space is refused, and a batch naming a stack the caller cannot trigger runs on creates no run

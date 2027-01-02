@@ -84,7 +84,7 @@ func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings S
 	if root != "" {
 		ms.ProjectRoot = &root
 	}
-	m, err := d.svc.Create(t.Context(), kernel.Principal{AccountID: acct}, module.CreateInput{
+	m, err := d.svc.Create(t.Context(), kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}, module.CreateInput{
 		Provider: "GIT", Repository: "terraform-aws-vpc", Settings: ms,
 	})
 	if err != nil {
@@ -280,7 +280,7 @@ func TestAccAVersionDeletedWhileItsArchiveIsBuiltKeepsNoArchive(t *testing.T) {
 	}, DefaultSettings())
 	v := h.release(t, "0.1.0")
 	h.src.onTree = func() {
-		if _, err := h.d.ver.Delete(t.Context(), h.acct, h.module, v.ID); err != nil {
+		if _, err := h.d.ver.Delete(t.Context(), by(h.acct, "alice"), h.module, v.ID); err != nil {
 			t.Errorf("Delete = %v", err)
 		}
 	}

@@ -40,7 +40,7 @@ func (d *unopenedDB) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) {
 // Every provider reaches the same check before a transaction or a secret
 // write. A default does not need the option even when it is disabled.
 func TestUnitCreateOption(t *testing.T) {
-	p := kernel.Principal{AccountID: kernel.NewAccountID(), OrganizationID: kernel.NewOrganizationID()}
+	p := kernel.Principal{AccountID: kernel.NewAccountID(), OrganizationID: kernel.NewOrganizationID(), Source: "api", Identity: "admin"}
 	for _, provider := range []string{
 		integration.GitHubEnterprise, integration.GitLab, integration.BitbucketCloud,
 		integration.BitbucketDC, integration.AzureDevOps,

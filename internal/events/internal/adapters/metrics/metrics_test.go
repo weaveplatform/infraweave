@@ -97,6 +97,7 @@ func (b brokenMeter) Float64Histogram(name string, _ ...metric.Float64HistogramO
 func TestUnitDeliveryMetricConstructionFailure(t *testing.T) {
 	for _, name := range []string{
 		"infraweave.events.deliveries", "infraweave.events.delivery_duration", "infraweave.events.streams", "infraweave.events.streams_ended",
+		"infraweave.audit.ship_lag",
 	} {
 		if _, err := metrics.New(brokenMeter{name: name}); !errors.Is(err, errInstrument) {
 			t.Errorf("New without %s = %v", name, err)
@@ -127,5 +128,22 @@ func TestUnitStreamMetrics(t *testing.T) {
 	}
 	if want := map[string]int64{"infraweave.events.streams stream=run": 1, "infraweave.events.streams_ended reason=shutdown,stream=run": 1}; !maps.Equal(got, want) {
 		t.Errorf("counted %v, want %v", got, want)
+	}
+}
+
+func TestUnitAuditInstruments(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	m, err := metrics.New(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Shipped(t.Context(), 90*time.Second)
+	var data metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &data); err != nil {
+		t.Fatal(err)
+	}
+	lag, ok := data.ScopeMetrics[0].Metrics[0].Data.(metricdata.Histogram[float64])
+	if !ok || data.ScopeMetrics[0].Metrics[0].Name != "infraweave.audit.ship_lag" || len(lag.DataPoints) != 1 || lag.DataPoints[0].Sum != 90 {
+		t.Errorf("collected %+v", data.ScopeMetrics)
 	}
 }

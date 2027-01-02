@@ -69,7 +69,7 @@ func TestAccDeletingAModuleDeletesItsVersionsAndRuns(t *testing.T) {
 	}
 	t.Run("deleted", func(t *testing.T) {
 		h, mr, versions := setup(t)
-		if _, err := h.d.svc.Delete(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", kernel.ExpectAny()); err != nil {
+		if _, err := h.d.svc.Delete(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", kernel.ExpectAny()); err != nil {
 			t.Fatalf("Delete = %v", err)
 		}
 		if len(mr.deleting) != 1 || mr.deleting[0] != h.module || !mr.inTx {
@@ -86,7 +86,7 @@ func TestAccDeletingAModuleDeletesItsVersionsAndRuns(t *testing.T) {
 	t.Run("a run under way", func(t *testing.T) {
 		h, mr, versions := setup(t)
 		mr.err = fmt.Errorf("%w: 1 runs of module %s", runsapi.ErrModuleRunsActive, h.module)
-		_, err := h.d.svc.Delete(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", kernel.ExpectAny())
+		_, err := h.d.svc.Delete(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", kernel.ExpectAny())
 		if !errors.Is(err, runsapi.ErrModuleRunsActive) {
 			t.Fatalf("Delete = %v, want ErrModuleRunsActive", err)
 		}

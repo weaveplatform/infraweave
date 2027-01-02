@@ -466,18 +466,20 @@ func (s *Service) show(ctx context.Context, key Key, r Request, t *target) (*Ans
 	return s.answered(ctx, key, a, err)
 }
 
-// change does what r asks for with its audit entry.
+// change does what r asks for. Its audit entry, which the runs domain records
+// for a run, says which chat person asked.
 func (s *Service) change(ctx context.Context, key Key, r Request, t *target, access accessapi.ChatAccess) (*Answer, error) {
 	p := principal(s.d.Name, r.Chat, access)
 	out, err := s.once(ctx, key, func(ctx context.Context) (Answer, error) {
-		a, changed, err := s.do(ctx, p, r, t)
+		ctx = audit.WithDetails(ctx, map[string]string{
+			"system": string(r.Chat.System), "channelID": r.Chat.Channel.ID, "userID": r.Chat.User.ID,
+			"displayName": displayName(r.Chat.User), "managedUser": access.Login,
+		})
+		a, err := s.do(ctx, p, r, t)
 		if refusal, ok := errors.AsType[*runsapi.ActionRefused](err); ok && refusal.Keep {
 			return Answer{Text: refusal.Detail}, nil
 		}
-		if err != nil {
-			return a, err
-		}
-		return a, s.d.Store.Audit(ctx, s.entry(p, r, access, changed)) //nolint:wrapcheck // the trail names the write
+		return a, err
 	})
 	if refusal, ok := errors.AsType[*runsapi.ActionRefused](err); ok {
 		return s.settle(ctx, key, Answer{Text: refusal.Detail})
@@ -488,44 +490,42 @@ func (s *Service) change(ctx context.Context, key Key, r Request, t *target, acc
 	return out, err
 }
 
-// do changes what r asks for and names what it changed for the audit trail.
-func (s *Service) do(ctx context.Context, p kernel.Principal, r Request, t *target) (Answer, kernel.AuditEntry, error) {
-	stack := kernel.AuditResource{Type: "STACK", ID: t.owner.ID.String()}
-	run := kernel.AuditEntry{EventType: "UPDATE", AffectedResource: kernel.AuditResource{Type: "RUN", ID: t.run.String()}, RelatedResource: &stack}
-	var a Answer
-	var err error
+// do changes what r asks for.
+func (s *Service) do(ctx context.Context, p kernel.Principal, r Request, t *target) (Answer, error) {
 	switch r.Verb {
 	case Subscribe:
-		a = Answer{Text: "Subscribed to " + t.slug, Public: true}
 		// A stack being deleted takes its subscriptions with it.
-		if err = s.d.Stacks.Hold(ctx, p.AccountID, t.owner.ID); err == nil {
-			err = s.d.Store.Subscribe(ctx, p.AccountID, t.owner, posting.Channel(r.Chat.Channel), s.d.Now())
+		if err := s.d.Stacks.Hold(ctx, p.AccountID, t.owner.ID); err != nil {
+			return Answer{}, err //nolint:wrapcheck // the stacks domain names the lock
 		}
-		return a, kernel.AuditEntry{Action: audit.StackChatSubscribe, EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // the store names the write
+		if err := s.d.Store.Subscribe(ctx, p.AccountID, t.owner, posting.Channel(r.Chat.Channel), s.d.Now()); err != nil {
+			return Answer{}, err //nolint:wrapcheck // the store names the write
+		}
+		return Answer{Text: "Subscribed to " + t.slug, Public: true}, s.record(ctx, p, audit.StackChatSubscribe, t)
 	case Unsubscribe:
-		a = Answer{Text: "Unsubscribed from " + t.slug, Public: true}
-		err = s.d.Store.Unsubscribe(ctx, p.AccountID, t.owner, r.Chat.Channel.ID)
-		return a, kernel.AuditEntry{Action: audit.StackChatUnsubscribe, EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // as above
+		if err := s.d.Store.Unsubscribe(ctx, p.AccountID, t.owner, r.Chat.Channel.ID); err != nil {
+			return Answer{}, err //nolint:wrapcheck // as above
+		}
+		return Answer{Text: "Unsubscribed from " + t.slug, Public: true}, s.record(ctx, p, audit.StackChatUnsubscribe, t)
 	case Trigger:
-		var id kernel.ULID
-		id, err = s.d.Runs.Trigger(ctx, p, t.slug)
-		run.Action, run.EventType, run.AffectedResource.ID = audit.RunTrigger, "CREATE", id.String()
+		_, err := s.d.Runs.Trigger(ctx, p, t.slug)
+		return Answer{}, err //nolint:wrapcheck // the runs domain names the action
 	case Confirm:
-		run.Action, err = audit.RunConfirm, s.d.Runs.Confirm(ctx, p, t.slug, t.run)
+		return Answer{}, s.d.Runs.Confirm(ctx, p, t.slug, t.run) //nolint:wrapcheck // as above
 	case Discard:
-		run.Action, err = audit.RunDiscard, s.d.Runs.Discard(ctx, p, t.slug, t.run)
+		return Answer{}, s.d.Runs.Discard(ctx, p, t.slug, t.run) //nolint:wrapcheck // as above
 	case Help, Show, Hide:
 	}
-	return a, run, err //nolint:wrapcheck // the runs domain names the action
+	return Answer{}, nil
 }
 
-func (s *Service) entry(p kernel.Principal, r Request, access accessapi.ChatAccess, e kernel.AuditEntry) kernel.AuditEntry {
-	// A map of strings always marshals.
-	body, _ := json.Marshal(map[string]string{
-		"system": string(r.Chat.System), "channelID": r.Chat.Channel.ID, "userID": r.Chat.User.ID, "displayName": displayName(r.Chat.User), "managedUser": access.Login,
+// record records p's action on the stack of t.
+func (s *Service) record(ctx context.Context, p kernel.Principal, action string, t *target) error {
+	//nolint:wrapcheck // the trail names the write
+	return s.d.Store.Audit(ctx, kernel.AuditEntry{
+		AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: "UPDATE",
+		AffectedResource: audit.Resource("STACK", t.owner.ID, t.slug, ""), CreatedAt: s.d.Now(),
 	})
-	e.AccountID, e.Actor, e.Body, e.CreatedAt = p.AccountID.ULID, audit.ActorOf(p), body, s.d.Now()
-	return e
 }
 
 // sources are where the audit trail says a chat person's identity comes from.

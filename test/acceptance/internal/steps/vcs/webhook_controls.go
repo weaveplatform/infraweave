@@ -112,7 +112,7 @@ func (h *webhookControlSteps) audit(ctx context.Context, integration string, wan
 	if err := h.w.Row(ctx, `SELECT count(*), coalesce(bool_and(actor_username = $3
 AND actor_run IS NULL AND coalesce(remote_ip, '') <> ''), true) FROM audit_trail_entries
 WHERE account_id = $1 AND action = 'vcs_integration.rotate_webhook_secret'
-AND event_type = 'UPDATE' AND affected_type = 'VCS_INTEGRATION' AND affected_id = $2
+AND event_type = 'UPDATE' AND affected_type LIKE '%_INTEGRATION' AND affected_id = $2
 `, []any{account, id, harness.AccountAdmin.Actor()}, &n, &caller); err != nil {
 		return err
 	}

@@ -61,7 +61,7 @@ func TestUnitService(t *testing.T) {
 	m := kernel.NewMemberID()
 	f := &store{x: x}
 	svc := authz.NewService(f)
-	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m}
+	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m, Source: "api", Identity: "admin"}
 
 	if ok, err := svc.Authorize(
 		ctx,
@@ -226,7 +226,7 @@ func TestUnitServiceRefusal(t *testing.T) {
 	m := kernel.NewMemberID()
 	f := &store{x: x}
 	svc := authz.NewService(f)
-	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m}
+	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m, Source: "api", Identity: "admin"}
 	authorize := func(action accessapi.Action) bool {
 		t.Helper()
 		ok, err := svc.Authorize(ctx, p, action, x.spaces["a"])
@@ -303,7 +303,7 @@ func TestUnitServiceStateRead(t *testing.T) {
 	m := kernel.NewMemberID()
 	f := &store{x: x}
 	svc := authz.NewService(f)
-	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m}
+	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: x.id, ActorID: m.ULID, MemberID: m, Source: "api", Identity: "admin"}
 	stack := kernel.NewULID()
 	if missing, err := svc.StateRead(ctx, p, stack, x.spaces["a"]); err != nil ||
 		missing != accessapi.ActionSpaceRead {

@@ -99,7 +99,7 @@ func TestAccAProposingPushOfNothingToTestStartsNothing(t *testing.T) {
 		h.started(t, name)
 	}
 	h := newTestRunHarness(t, chainedCases)
-	if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", true); err != nil {
+	if _, err := h.d.svc.SetDisabled(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", true); err != nil {
 		t.Fatal(err)
 	}
 	h.propose(t, "feature", strings.Repeat("a", 40))

@@ -68,7 +68,7 @@ func (s *Service) Rollback(ctx context.Context, p kernel.Principal, remoteIP, sl
 		if err := s.store.AddVersion(ctx, t.Account, v); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.store.Audit(ctx, rolledBack(p, remoteIP, v)); err != nil {
+		if err := s.audit(ctx, rolledBack(p, remoteIP, v)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 		// The row answers the time the database wrote it at, which the

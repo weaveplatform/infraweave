@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -108,7 +109,10 @@ func (s Server) ApiKeyCreate(ctx context.Context, req api.ApiKeyCreateRequestObj
 		if k, secret, err = s.keys.Create(ctx, p, in); err != nil {
 			return keyError(err, "")
 		}
-		return bindingError(s.bind(ctx, p.AccountID, binding.ActorAPIKey, k.ID, bs), "", "")
+		if err := s.bind(ctx, p.AccountID, binding.ActorAPIKey, k.ID, bs); err != nil {
+			return bindingError(err, "", "")
+		}
+		return audit.Change(ctx, p, audit.APIKeyCreate, auditKey(k)[0]) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each write in the transaction answers its own problem
@@ -195,7 +199,7 @@ func (s Server) updateKey(ctx context.Context, raw string, expect kernel.Expect,
 		m := claimMapping(in.OidcClaimMappings)
 		c.ClaimMapping = &m
 	}
-	return s.onKey(ctx, raw,
+	return s.changeKey(ctx, audit.APIKeyUpdate, raw,
 		func(ctx context.Context, p kernel.Principal, id kernel.ULID) (apikey.Key, error) {
 			return s.keys.Update(ctx, p, id, expect, c)
 		})
@@ -226,7 +230,7 @@ func keyInput(k apikey.Key) api.ApiKeyUpdateInput {
 //nolint:revive // the generated interface names it
 func (s Server) ApiKeyReset(ctx context.Context, req api.ApiKeyResetRequestObject) (api.ApiKeyResetResponseObject, error) {
 	var secret string
-	k, err := s.onKey(ctx, req.ApiKeyId,
+	k, err := s.changeKey(ctx, audit.APIKeyReset, req.ApiKeyId,
 		func(ctx context.Context, p kernel.Principal, id kernel.ULID) (apikey.Key, error) {
 			k, sec, err := s.keys.Reset(ctx, p, id)
 			secret = sec
@@ -249,7 +253,7 @@ func (s Server) ApiKeyReset(ctx context.Context, req api.ApiKeyResetRequestObjec
 //nolint:revive // the generated interface names it
 func (s Server) ApiKeyDelete(ctx context.Context, req api.ApiKeyDeleteRequestObject) (api.ApiKeyDeleteResponseObject, error) {
 	expect := strict.IfMatch(req.Params.IfMatch)
-	k, err := s.onKey(ctx, req.ApiKeyId,
+	k, err := s.changeKey(ctx, audit.APIKeyDelete, req.ApiKeyId,
 		func(ctx context.Context, p kernel.Principal, id kernel.ULID) (apikey.Key, error) {
 			return s.keys.Delete(ctx, p, id, expect)
 		})
@@ -272,7 +276,9 @@ func (s Server) ApiKeyEnableNonAdminManagers(ctx context.Context, req api.ApiKey
 	if err != nil {
 		return nil, err
 	}
-	on, err := s.keys.SetNonAdminManagers(ctx, p, req.Body.Enable)
+	on, err := recorded(ctx, s, p, audit.AccountSetAPIKeyNonAdminManagers, accountOf[bool](p), func(ctx context.Context) (bool, error) {
+		return s.keys.SetNonAdminManagers(ctx, p, req.Body.Enable) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, keyError(err, "")
 	}
@@ -298,6 +304,13 @@ func (s Server) onKey(ctx context.Context, raw string, do func(context.Context, 
 		return apikey.Key{}, keyError(err, raw)
 	}
 	return k, nil
+}
+
+// changeKey is onKey for a write, which it records as action.
+func (s Server) changeKey(ctx context.Context, action, raw string, do func(context.Context, kernel.Principal, kernel.ULID) (apikey.Key, error)) (apikey.Key, error) {
+	return s.onKey(ctx, raw, func(ctx context.Context, p kernel.Principal, id kernel.ULID) (apikey.Key, error) {
+		return recorded(ctx, s, p, action, auditKey, func(ctx context.Context) (apikey.Key, error) { return do(ctx, p, id) })
+	})
 }
 
 // keyError is err as the problem it answers: 404 for a key the caller's

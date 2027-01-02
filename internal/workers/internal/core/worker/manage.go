@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/pool"
@@ -21,15 +22,15 @@ func (s *Service) pool(ctx context.Context, acct kernel.AccountID, id string) (p
 	return s.store.Get(ctx, acct, ulid, false) //nolint:wrapcheck // the store names the read
 }
 
-// DrainSet drains or undrains acct's worker id of the pool named, and
+// DrainSet drains or undrains p's account's worker id of the pool named, and
 // answers it. A drained worker takes no new run and finishes its current
 // one; its held poll answers at once. The route has decided
 // WORKER_DRAIN_SET on the pool's space; a worker the pool lacks is a
 // *pool.Missing.
 //
 // ref: decision 0008 § "Worker status, drain, cycle and reset"
-func (s *Service) DrainSet(ctx context.Context, acct kernel.AccountID, poolID, id string, drain bool) (Worker, error) {
-	p, err := s.pool(ctx, acct, poolID)
+func (s *Service) DrainSet(ctx context.Context, p kernel.Principal, poolID, id string, drain bool) (Worker, error) {
+	in, err := s.pool(ctx, p.AccountID, poolID)
 	if err != nil {
 		return Worker{}, err
 	}
@@ -44,10 +45,14 @@ func (s *Service) DrainSet(ctx context.Context, acct kernel.AccountID, poolID, i
 	var w Worker
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var changed bool
-		if w, changed, err = s.store.Drain(ctx, acct, p.ID, ulid, drain); err != nil || !changed {
+		if w, changed, err = s.store.Drain(ctx, p.AccountID, in.ID, ulid, drain); err != nil || !changed {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.tell(ctx, change, w)
+		if err := s.tell(ctx, change, w); err != nil {
+			return err
+		}
+		//nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.WorkerSetDrain, audit.Resource("", w.ID, "", ""), audit.Resource("WORKER_POOL", in.ID, "", in.Name))
 	})
 	if errors.Is(err, ErrNotFound) {
 		return Worker{}, &pool.Missing{Kind: "worker", ID: id}
@@ -55,15 +60,21 @@ func (s *Service) DrainSet(ctx context.Context, acct kernel.AccountID, poolID, i
 	return w, err //nolint:wrapcheck // the store's or the outbox's
 }
 
-// Cycle asks every worker of acct's pool named to exit: an idle launcher
+// Cycle asks every worker of p's account's pool named to exit: an idle launcher
 // at once, a busy one after its run. The route has decided
 // WORKER_POOL_CYCLE on the pool's space.
-func (s *Service) Cycle(ctx context.Context, acct kernel.AccountID, poolID string) error {
-	p, err := s.pool(ctx, acct, poolID)
+func (s *Service) Cycle(ctx context.Context, p kernel.Principal, poolID string) error {
+	in, err := s.pool(ctx, p.AccountID, poolID)
 	if err != nil {
 		return err
 	}
-	return s.store.Cycle(ctx, acct, p.ID) //nolint:wrapcheck // the store names the write
+	//nolint:wrapcheck // the store and the trail name the writes
+	return tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.Cycle(ctx, p.AccountID, in.ID); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.WorkerPoolCycle, audit.Resource("", in.ID, "", in.Name))
+	})
 }
 
 // Search reads a page of the workers of acct's pool named. The route has

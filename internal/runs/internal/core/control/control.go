@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -212,7 +213,10 @@ func (s *Service) Cancel(ctx context.Context, p kernel.Principal, slug, raw, not
 		if errors.Is(err, lifecycle.ErrRefused) {
 			return r, &Refused{Run: r.ID, State: r.State, Needs: needsCancel}
 		}
-		return moved, err //nolint:wrapcheck // the lifecycle names the move
+		if err != nil {
+			return r, err //nolint:wrapcheck // the lifecycle names the move
+		}
+		return moved, lifecycle.Audit(ctx, p, audit.RunCancel, moved, st)
 	})
 }
 
@@ -226,7 +230,7 @@ func (s *Service) Cancel(ctx context.Context, p kernel.Principal, slug, raw, not
 // ref: decision 0008 § "Who drives each transition"
 func (s *Service) Confirm(ctx context.Context, p kernel.Principal, slug, raw, note string) (read.View, error) {
 	var refusal *Refused
-	v, err := s.act(ctx, p, slug, raw, func(ctx context.Context, _ stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	v, err := s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		if r.State != kernel.RunStateUnconfirmed {
 			return r, &Refused{Run: r.ID, State: r.State, Needs: needsDecision}
 		}
@@ -252,10 +256,14 @@ func (s *Service) Confirm(ctx context.Context, p kernel.Principal, slug, raw, no
 			}
 			return moved, err //nolint:wrapcheck // the owner names the failing operation
 		}
-		return s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+		moved, err = s.d.Lifecycle.Transition(ctx, lifecycle.Request{
 			Account: p.AccountID, Run: r.ID, Version: r.Version,
 			To: kernel.RunStateConfirmed, Driver: machine.DriverAPI, Checked: confirmGates, Actor: lifecycle.ActorOf(p), Note: note,
 		})
+		if err != nil {
+			return r, err //nolint:wrapcheck // the lifecycle names the move
+		}
+		return moved, lifecycle.Audit(ctx, p, audit.RunConfirm, moved, st)
 	})
 	if err != nil {
 		return read.View{}, err
@@ -276,7 +284,21 @@ var confirmGates = []machine.Guard{machine.GuardApproved}
 // which ends the run and releases the lock. The route has decided
 // RUN_DISCARD on the stack's space; errors are Confirm's.
 func (s *Service) Discard(ctx context.Context, p kernel.Principal, slug, raw, note string) (read.View, error) {
-	return s.decide(ctx, p, slug, raw, note, kernel.RunStateDiscarded)
+	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+		// The machine holds the only edge, so a run in any other state is
+		// refused there, not here.
+		moved, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+			Account: p.AccountID, Run: r.ID, Version: r.Version, To: kernel.RunStateDiscarded,
+			Driver: machine.DriverAPI, Actor: lifecycle.ActorOf(p), Note: note,
+		})
+		if errors.Is(err, lifecycle.ErrRefused) {
+			return r, &Refused{Run: r.ID, State: r.State, Needs: needsDecision}
+		}
+		if err != nil {
+			return r, err //nolint:wrapcheck // the lifecycle names the move
+		}
+		return moved, lifecycle.Audit(ctx, p, audit.RunDiscard, moved, st)
+	})
 }
 
 // Replan plans p's run raw of stack slug again against targets: T28 from
@@ -295,7 +317,7 @@ func (s *Service) Replan(ctx context.Context, p kernel.Principal, slug, raw stri
 			Errors: errs,
 		}
 	}
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, _ stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		moved, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
 			Account: p.AccountID, Run: r.ID, Version: r.Version,
 			To: kernel.RunStateReplanRequested, Driver: machine.DriverAPI,
@@ -308,24 +330,10 @@ func (s *Service) Replan(ctx context.Context, p kernel.Principal, slug, raw stri
 			return r, err //nolint:wrapcheck // the lifecycle names the move
 		}
 		moved.ReplanTargets = targets
-		return moved, s.d.Store.SetTargets(ctx, moved, targets) //nolint:wrapcheck // as above
-	})
-}
-
-// decide moves a run waiting for confirmation to to, the caller's
-// decision on its plan, with checked the edge's guards it has checked.
-// The machine holds the only edges, so a run in any other state is
-// refused there, not here.
-func (s *Service) decide(ctx context.Context, p kernel.Principal, slug, raw, note string, to kernel.RunState, checked ...machine.Guard) (read.View, error) {
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, _ stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
-		moved, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
-			Account: p.AccountID, Run: r.ID, Version: r.Version, To: to,
-			Driver: machine.DriverAPI, Checked: checked, Actor: lifecycle.ActorOf(p), Note: note,
-		})
-		if errors.Is(err, lifecycle.ErrRefused) {
-			return r, &Refused{Run: r.ID, State: r.State, Needs: needsDecision}
+		if err := s.d.Store.SetTargets(ctx, moved, targets); err != nil {
+			return r, err //nolint:wrapcheck // as above
 		}
-		return moved, err //nolint:wrapcheck // the lifecycle names the move
+		return moved, lifecycle.Audit(ctx, p, audit.RunTargetedReplan, moved, st)
 	})
 }
 
@@ -333,7 +341,7 @@ func (s *Service) decide(ctx context.Context, p kernel.Principal, slug, raw, not
 // ErrState once it has. The route has decided RUN_PRIORITIZE_SET on the
 // stack's space.
 func (s *Service) SetPriority(ctx context.Context, p kernel.Principal, slug, raw string, priority kernel.RunPriority) (read.View, error) {
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, _ stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		if r.WorkerPool == nil {
 			return r, &kernel.Invalid{
 				Detail: "Public worker pool runs do not support priority changes.",
@@ -347,12 +355,10 @@ func (s *Service) SetPriority(ctx context.Context, p kernel.Principal, slug, raw
 			return r, &Refused{Run: r.ID, State: r.State, Needs: needsPriority}
 		}
 		r.Priority, r.UpdatedAt = priority, s.d.Now().UTC().Truncate(time.Microsecond)
-		return r, s.d.Store.SetPriority(
-			ctx,
-			r,
-			priority,
-			r.UpdatedAt,
-		) //nolint:wrapcheck // as above
+		if err := s.d.Store.SetPriority(ctx, r, priority, r.UpdatedAt); err != nil {
+			return r, err //nolint:wrapcheck // the store names the write
+		}
+		return r, lifecycle.Audit(ctx, p, audit.RunSetPriority, r, st)
 	})
 }
 
@@ -429,10 +435,10 @@ func (s *Service) signal(ctx context.Context, p kernel.Principal, slug, raw, not
 		r.UpdatedAt = sig.At
 		if kind == workersapi.SignalKill {
 			r.Kill = &sig
-		} else {
-			r.Stop = &sig
+			return r, lifecycle.Audit(ctx, p, audit.RunKill, r, st)
 		}
-		return r, nil
+		r.Stop = &sig
+		return r, lifecycle.Audit(ctx, p, audit.RunStop, r, st)
 	})
 }
 

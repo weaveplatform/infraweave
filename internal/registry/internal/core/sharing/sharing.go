@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -110,8 +111,11 @@ func (s *Service) Share(ctx context.Context, p kernel.Principal, slug string, in
 		if err := s.store.ReplaceShares(ctx, m.Account, m.ID, shares); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		shares, err = s.store.ModuleShares(ctx, m.Account, m.ID)
-		return err //nolint:wrapcheck // as above
+		if shares, err = s.store.ModuleShares(ctx, m.Account, m.ID); err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		//nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.ModuleShare, audit.Resource("", m.ID, m.Slug, m.Name))
 	})
 	return m, shares, err //nolint:wrapcheck // each step in the transaction names itself
 }

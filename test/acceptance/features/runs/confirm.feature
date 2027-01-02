@@ -73,6 +73,9 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     Then the answer assigns the run "run", its run token kept as "apply"
     And token "h" eventually reads the run "run" in the state "PREPARING_APPLY" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED, CONFIRMED, PREPARING_APPLY"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of        | times |
+      | run.confirm | RUN {run} | 1     |
 
   @op:runDiscard @op:runTrigger @case:success
   Scenario: Discarding the run named ends it and releases the stack's lock
@@ -86,6 +89,9 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "next"
     Then token "h" eventually reads the run "next" in the state "READY" through B
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of        | times |
+      | run.discard | RUN {run} | 1     |
 
   @op:runDiscardAll @case:success
   Scenario: Discarding all discards the unconfirmed run and the run queued behind it, oldest first, with the note
@@ -105,6 +111,10 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     When token "h" sends "POST /api/v1/stacks/infra/runs/discard-all" through A
     Then it answers 200
     And the answer's discardedRuns is '[]'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action          | of           | times |
+      | run.discard_all | RUN {run}    | 1     |
+      | run.discard_all | RUN {queued} | 1     |
 
   @op:runConfirm @op:runDiscard @case:denial
   Scenario: A space reader neither confirms nor discards the run
@@ -119,6 +129,7 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     And the answer's action is '"RUN_DISCARD"'
     When token "h" sends "GET /api/v1/runs/{run}" through B
     Then the answer's state is '"UNCONFIRMED"'
+    And the accountAdmin account's audit trail holds nothing by the noRole key
 
   @op:runConfirm @op:runDiscard @op:stack @case:denial
   Scenario: The run's own in-run API token reads its stack while the run plans, confirms and discards nothing, and ends when the run waits

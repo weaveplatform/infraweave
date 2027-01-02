@@ -64,7 +64,7 @@ func (g grantsOf) Actions(_ context.Context, _ kernel.Principal, space kernel.UL
 func TestUnitRequire(t *testing.T) {
 	acct := kernel.NewAccountID()
 	top, team, secret := acct.ULID, kernel.NewULID(), kernel.NewULID()
-	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct}
+	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Source: "api", Identity: "admin"}
 	read := accessapi.ActionSpaceRead
 	authz := grantsOf{on: map[kernel.ULID][]accessapi.Action{
 		top:  {read, accessapi.ActionApiKeyCreate},
@@ -302,7 +302,7 @@ func TestUnitRequire(t *testing.T) {
 func TestUnitRequireAnyAction(t *testing.T) {
 	acct := kernel.NewAccountID()
 	update, manage, write := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
-	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct}
+	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Source: "api", Identity: "admin"}
 	read := accessapi.ActionSpaceRead
 	authz := grantsOf{on: map[kernel.ULID][]accessapi.Action{
 		update: {read, accessapi.ActionStackUpdate},

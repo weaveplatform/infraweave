@@ -174,8 +174,9 @@ func newWorld(allowed ...string) *world {
 		me: kernel.Principal{
 			Kind: kernel.PrincipalAPIKey, OrganizationID: kernel.NewOrganizationID(),
 			AccountID: kernel.NewAccountID(), Login: "creator",
+			Source: "api", Identity: "admin",
 		},
-		other: kernel.Principal{Kind: kernel.PrincipalAPIKey, AccountID: kernel.NewAccountID()},
+		other: kernel.Principal{Kind: kernel.PrincipalAPIKey, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"},
 	}
 	w.svc = NewService(Deps{
 		Store:          w.st,

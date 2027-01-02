@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	integrations "github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
 )
 
 // AdminStore keeps replay mutations in the caller's transaction. Owned locks
@@ -162,7 +163,7 @@ func (s *Service) Replay(ctx context.Context, p kernel.Principal, integration, i
 		}
 		return s.d.Admin.Audit(ctx, kernel.AuditEntry{
 			AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: audit.VCSIntegrationReplayDelivery, EventType: "UPDATE",
-			AffectedResource: kernel.AuditResource{Type: "VCS_INTEGRATION", ID: integration.String()},
+			AffectedResource: integrations.AuditResource(d.Provider, integration, ""),
 			RemoteIP:         remoteIP, CreatedAt: admittedAt,
 		})
 	})

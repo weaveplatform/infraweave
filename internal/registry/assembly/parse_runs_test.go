@@ -174,7 +174,7 @@ func TestAccAVersionWhosePARSERunFailedIsFailed(t *testing.T) {
 			if !errors.As(err, &refused) || !strings.Contains(refused.Detail, `version "0.1.0" already exists`) {
 				t.Errorf("a new release of the number = %v, want it refused as already existing", err)
 			}
-			again, err := h.d.Modules().TriggerVersion(t.Context(), h.acct, h.module, v.ID, "")
+			again, err := h.d.Modules().TriggerVersion(t.Context(), by(h.acct, ""), h.module, v.ID)
 			if err != nil {
 				t.Fatalf("TriggerVersion = %v", err)
 			}

@@ -46,6 +46,9 @@ Feature: Runs wait on the external dependencies their push policy names
     Then it answers 200
     And token "h" eventually reads the run "run" in the state "READY" through A
     And the answer's external dependencies are "ci-build:FINISHED,ci-tests:SKIPPED"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                           | of        | times |
+      | run.complete_external_dependency | RUN {run} | 2     |
 
   @op:runExternalDependencyMarkAsCompleted @case:failure
   Scenario: A failed dependency fails the run with a note naming it, and a completed one takes no other mark
@@ -72,6 +75,9 @@ Feature: Runs wait on the external dependencies their push policy names
     And the answer's phantom is 'true'
     When token "h" sends "POST /api/v1/run-external-dependencies/release-gate/complete" with '{"status":"FINISHED"}' through A
     Then it answers a 409 problem "invalid-state"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                           | of               | times |
+      | run.complete_external_dependency | RUN release-gate | 2     |
 
   @op:runExternalDependencyMarkAsCompleted @case:denial
   Scenario: A caller without write access to a carrying run's space is refused and nothing changes

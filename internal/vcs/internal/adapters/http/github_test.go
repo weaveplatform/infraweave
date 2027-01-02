@@ -49,7 +49,7 @@ func newGitHubFixture(t *testing.T) gitHubFixture {
 	}
 	return gitHubFixture{
 		srv: http.New(integration.New(d), sp, nil, nil), store: st, spaces: sp,
-		ctx: kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct}),
+		ctx: kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}),
 		ghe: ghe.String(),
 	}
 }

@@ -183,7 +183,7 @@ type fixture struct {
 }
 
 func newFixture() *fixture {
-	f := &fixture{st: newStore(), p: kernel.Principal{AccountID: kernel.NewAccountID()}}
+	f := &fixture{st: newStore(), p: kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}}
 	admin := []accessapi.Action{accessapi.ActionSpaceRead, accessapi.ActionSpaceAdmin}
 	f.authz = &grants{on: map[kernel.ULID][]accessapi.Action{
 		f.st.spaces["top"]:  admin,
