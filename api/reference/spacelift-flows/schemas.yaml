@@ -1,7 +1,7 @@
 # Hand-written schemas for what Spacelift Flows' clients pass as opaque YAML
 # or never send: a flow's definition, a registry manifest and an app's
 # versions file (docs/research/reference/23-flows.md sections 6.2 and 13).
-# OpenAPI 3.0 schemas, joined to flows.openapi.yaml's components.
+# OpenAPI schemas, joined to flows.openapi.yaml's components.
 # `specref fetch --product flows` validates every published template and a
 # live registry against them and fails on a mismatch, so a change upstream
 # shows up in the weekly refresh. Expressions (`!expr`) are read as strings.

@@ -72,12 +72,16 @@ func newBuilder(src *Sources, plan *Plan) *builder {
 	return b
 }
 
-// BuildOpenAPI renders the plan as an OpenAPI 3.0.3 document.
+// OpenAPIVersion is the version of every generated reference. It equals the
+// served documents', since the scaffold copies schemas from one to the other.
+const OpenAPIVersion = "3.1.0"
+
+// BuildOpenAPI renders the plan as an OpenAPI document.
 func BuildOpenAPI(src *Sources, plan *Plan) (*openapi3.T, *Report, error) {
 	b := newBuilder(src, plan)
 	b.tf = indexTerraform(src, plan)
 	b.doc = &openapi3.T{
-		OpenAPI: "3.0.3",
+		OpenAPI: OpenAPIVersion,
 		Info: &openapi3.Info{
 			Title:   "Spacelift API reference (REST projection)",
 			Version: src.Lock.Version(),
@@ -224,8 +228,8 @@ func (b *builder) schemaFor(t TypeRef, embedded bool) (*openapi3.SchemaRef, erro
 }
 
 // property is schemaFor plus the description and nullability a field adds.
-// Nullability is only expressible on inline schemas in OpenAPI 3.0 (a $ref
-// takes no siblings), so a nullable reference shows as "not required" only.
+// A nullable reference shows as "not required" only: making it a union with
+// null would give each such field another Go type in the generated clients.
 func (b *builder) property(t TypeRef, desc string, deprecated bool) (*openapi3.SchemaRef, error) {
 	ref, err := b.schemaFor(t, true)
 	if err != nil {
@@ -236,8 +240,30 @@ func (b *builder) property(t TypeRef, desc string, deprecated bool) (*openapi3.S
 	}
 	ref.Value.Description = desc
 	ref.Value.Deprecated = deprecated
-	ref.Value.Nullable = !t.NonNull()
+	if !t.NonNull() {
+		return OrNull(ref), nil
+	}
 	return ref, nil
+}
+
+// OrNull is the schema ref with null allowed beside what it allows: a union
+// with null for a reference, and another type, and enum value, for an inline
+// schema, which it changes. One without a type allows null already.
+func OrNull(ref *openapi3.SchemaRef) *openapi3.SchemaRef {
+	if ref.Ref != "" {
+		null := &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeNull}}
+		return &openapi3.SchemaRef{Value: &openapi3.Schema{OneOf: openapi3.SchemaRefs{ref, null.NewRef()}}}
+	}
+	s := ref.Value
+	if s.Type == nil {
+		return ref
+	}
+	types := append(slices.Clone(*s.Type), openapi3.TypeNull)
+	s.Type = &types
+	if len(s.Enum) > 0 {
+		s.Enum = append(s.Enum, nil)
+	}
+	return ref
 }
 
 func (b *builder) drain() error {

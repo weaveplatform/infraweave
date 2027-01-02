@@ -85,8 +85,9 @@ components:
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type:
+            - array
+            - "null"
         space:
           type: string
       required:
@@ -99,8 +100,9 @@ components:
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type:
+            - array
+            - "null"
         space:
           type: string
       required:
@@ -112,8 +114,9 @@ components:
       description: The arguments of doSomethingWeird not carried in the path.
       properties:
         x:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-args-of: doSomethingWeird
     Group:
@@ -132,8 +135,9 @@ components:
     GroupUpdateInputBody:
       properties:
         name:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-in-path: id
       x-graphql-type: GroupUpdateInput
@@ -234,8 +238,9 @@ components:
         custom:
           $ref: '#/components/schemas/CustomUpdateInputBody'
         token:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       required:
         - custom
       type: object
@@ -258,16 +263,18 @@ components:
       description: The arguments of runCancel not carried in the path.
       properties:
         note:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-args-of: runCancel
     RunDiscardRequest:
       description: The arguments of runDiscard not carried in the path.
       properties:
         run:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-args-of: runDiscard
     RunRef:
@@ -293,15 +300,17 @@ components:
         cron:
           items:
             type: string
-          nullable: true
-          type: array
+          type:
+            - array
+            - "null"
       type: object
       x-graphql-type: ScheduledRunInput
     SearchInput:
       properties:
         query:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-type: SearchInput
     SearchSpaceStacksRequest:
@@ -331,8 +340,9 @@ components:
       description: The arguments of spaceThingCreate not carried in the path.
       properties:
         name:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         space:
           type: string
       required:
@@ -345,12 +355,14 @@ components:
         count:
           description: The count field.
           format: int32
-          nullable: true
-          type: integer
+          type:
+            - integer
+            - "null"
         enabled:
           description: The enabled field.
-          nullable: true
-          type: boolean
+          type:
+            - boolean
+            - "null"
         id:
           description: The id field.
           type: string
@@ -364,8 +376,9 @@ components:
         legacy:
           deprecated: true
           description: The legacy field.
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         name:
           description: The name field.
           type: string
@@ -373,8 +386,9 @@ components:
           $ref: '#/components/schemas/Owner'
         score:
           description: The score field.
-          nullable: true
-          type: number
+          type:
+            - number
+            - "null"
         state:
           $ref: '#/components/schemas/StackState'
       required:
@@ -415,8 +429,9 @@ components:
             - spacelift_stack.name
         space:
           description: Space of the stack.
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
           x-terraform:
             - spacelift_stack.space_id
         state:
@@ -427,8 +442,9 @@ components:
           $ref: '#/components/schemas/VendorInput'
         workerPool:
           description: Worker pool ID.
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
           x-terraform:
             - spacelift_stack.worker_pool_id
       required:
@@ -439,8 +455,9 @@ components:
       description: The arguments of stackLock not carried in the path.
       properties:
         note:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-args-of: stackLock
     StackRef:
@@ -496,8 +513,9 @@ components:
     VendorInput:
       properties:
         terraformVersion:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
       type: object
       x-graphql-type: VendorInput
   securitySchemes:
@@ -522,7 +540,7 @@ info:
       ref: v1.57.0
       repository: spacelift-io/terraform-provider-spacelift
       sha256: "0123"
-openapi: 3.0.3
+openapi: 3.1.0
 paths:
   /account/name:
     get:

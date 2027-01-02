@@ -100,8 +100,9 @@ components:
     Run:
       properties:
         error:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         id:
           type: string
         labels:
@@ -166,7 +167,7 @@ info:
       ref: "1111111111111111111111111111111111111111"
       repository: o/terraform-provider-flows
       sha256: aa
-openapi: 3.0.3
+openapi: 3.1.0
 paths:
   /flows/flows/{flowId}/definition:
     get:
@@ -396,14 +397,15 @@ paths:
                   type: object
                 limit:
                   format: int64
-                  nullable: true
-                  type: integer
+                  type:
+                    - integer
+                    - "null"
                 name:
                   type: string
                 style:
-                  allOf:
+                  oneOf:
                     - $ref: '#/components/schemas/Style'
-                  nullable: true
+                    - type: "null"
                 tags:
                   items:
                     type: string
@@ -608,8 +610,9 @@ paths:
                   raw: {}
                   reset:
                     format: int64
-                    nullable: true
-                    type: integer
+                    type:
+                      - integer
+                      - "null"
                 required:
                   - count
                   - created
@@ -649,8 +652,9 @@ paths:
                 draft:
                   type: boolean
                 name:
-                  nullable: true
-                  type: string
+                  type:
+                    - string
+                    - "null"
               type: object
         required: true
       responses:

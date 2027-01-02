@@ -357,8 +357,9 @@ components:
     TestScenarioRun:
       properties:
         error:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         id:
           type: string
         scenarioId:
@@ -376,11 +377,13 @@ components:
         assertionId:
           type: string
         blockName:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         detail:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         kind:
           enum:
             - output
@@ -388,8 +391,9 @@ components:
             - noEvents
           type: string
         outputKey:
-          nullable: true
-          type: string
+          type:
+            - string
+            - "null"
         status:
           enum:
             - pending
@@ -431,7 +435,7 @@ info:
       ref: 861f72a3bac4c8b6de4caacc55cb8f37513fceae
       repository: spacelift-io/terraform-provider-flows
       sha256: ff3953820aa41dd2c5016eb49047660292f28482422811a53c870aba88d60caf
-openapi: 3.0.3
+openapi: 3.1.0
 paths:
   /flows/app-installations/{appInstallationId}:
     delete:
@@ -482,9 +486,9 @@ paths:
                   status:
                     type: string
                   styleOverride:
-                    allOf:
+                    oneOf:
                       - $ref: '#/components/schemas/AppInstallationStyleOverride'
-                    nullable: true
+                      - type: "null"
                 required:
                   - app
                   - configFields
@@ -520,8 +524,9 @@ paths:
               properties:
                 configFields:
                   additionalProperties:
-                    nullable: true
-                    type: string
+                    type:
+                      - string
+                      - "null"
                   type: object
               required:
                 - configFields
@@ -571,8 +576,9 @@ paths:
               schema:
                 properties:
                   value:
-                    nullable: true
-                    type: string
+                    type:
+                      - string
+                      - "null"
                 required:
                   - value
                 type: object
@@ -628,9 +634,9 @@ paths:
                 name:
                   type: string
                 styleOverride:
-                  allOf:
+                  oneOf:
                     - $ref: '#/components/schemas/AppInstallationStyleOverride'
-                  nullable: true
+                    - type: "null"
               required:
                 - name
                 - styleOverride
@@ -1013,8 +1019,9 @@ paths:
                       name:
                         type: string
                       refTableId:
-                        nullable: true
-                        type: string
+                        type:
+                          - string
+                          - "null"
                       type:
                         type: string
                     required:
@@ -1135,8 +1142,9 @@ paths:
                             name:
                               type: string
                             refTableId:
-                              nullable: true
-                              type: string
+                              type:
+                                - string
+                                - "null"
                             type:
                               type: string
                           required:
@@ -1235,8 +1243,9 @@ paths:
                 name:
                   type: string
                 refTableId:
-                  nullable: true
-                  type: string
+                  type:
+                    - string
+                    - "null"
                 type:
                   type: string
               required:
@@ -1316,8 +1325,9 @@ paths:
                     type: object
                   eventLimit:
                     format: int64
-                    nullable: true
-                    type: integer
+                    type:
+                      - integer
+                      - "null"
                   name:
                     type: string
                 required:
@@ -1352,15 +1362,18 @@ paths:
             schema:
               properties:
                 active:
-                  nullable: true
-                  type: boolean
+                  type:
+                    - boolean
+                    - "null"
                 eventLimit:
                   format: int64
-                  nullable: true
-                  type: integer
+                  type:
+                    - integer
+                    - "null"
                 name:
-                  nullable: true
-                  type: string
+                  type:
+                    - string
+                    - "null"
               type: object
         required: true
       responses:
@@ -1561,8 +1574,9 @@ paths:
                       - operations
                     type: object
                   readablePlan:
-                    nullable: true
-                    type: string
+                    type:
+                      - string
+                      - "null"
                 required:
                   - plan
                 type: object
@@ -1691,8 +1705,9 @@ paths:
         - in: query
           name: name
           schema:
-            nullable: true
-            type: string
+            type:
+              - string
+              - "null"
       responses:
         "200":
           content:
@@ -1831,9 +1846,9 @@ paths:
                 name:
                   type: string
                 styleOverride:
-                  allOf:
+                  oneOf:
                     - $ref: '#/components/schemas/AppInstallationStyleOverride'
-                  nullable: true
+                    - type: "null"
               required:
                 - app
                 - name
@@ -2049,8 +2064,9 @@ paths:
               properties:
                 eventLimit:
                   format: int64
-                  nullable: true
-                  type: integer
+                  type:
+                    - integer
+                    - "null"
                 name:
                   type: string
               required:

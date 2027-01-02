@@ -531,8 +531,24 @@ func TestUnitFlowsTypeClash(t *testing.T) {
 
 func TestUnitFlowsShapes(t *testing.T) {
 	ref := (&Shape{Ref: "T", Nullable: true}).schema().Value
-	if !ref.Nullable || ref.AllOf[0].Ref != "#/components/schemas/T" {
+	if len(ref.OneOf) != 2 || ref.OneOf[0].Ref != "#/components/schemas/T" || !ref.OneOf[1].Value.Type.Is("null") {
 		t.Errorf("nullable ref = %+v", ref)
+	}
+	for _, tc := range []struct {
+		shape Shape
+		types []string
+		enum  int
+	}{
+		{Shape{Type: "string", Nullable: true}, []string{"string", "null"}, 0},
+		{Shape{Type: "string", Enum: []string{"a"}, Nullable: true}, []string{"string", "null"}, 2},
+		{Shape{Type: "string", Enum: []string{"a"}}, []string{"string"}, 1},
+		// A schema without a type allows null already.
+		{Shape{Nullable: true}, nil, 0},
+	} {
+		got := tc.shape.schema().Value
+		if d := cmp.Diff(tc.types, got.Type.Slice()); d != "" || len(got.Enum) != tc.enum {
+			t.Errorf("%+v: types (-want +got):\n%s\nenum %v", tc.shape, d, got.Enum)
+		}
 	}
 	if _, err := merged(&Shape{Type: "object", Properties: map[string]*Shape{"a": {Ref: "A"}}},
 		&Shape{Type: "object", Properties: map[string]*Shape{"a": {}}}); err == nil ||
