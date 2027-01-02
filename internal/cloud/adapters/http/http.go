@@ -10,7 +10,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -25,7 +25,7 @@ import (
 // list names, before its handler runs, and answered 404 for one the
 // caller cannot read.
 type Server struct {
-	svc    *core.Service
+	svc    *integration.Service
 	spaces accessapi.Spaces
 	stacks stacksapi.Stacks
 	edges  *edges
@@ -43,7 +43,7 @@ func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.co
 
 // New returns the partial over the service, naming spaces through spaces
 // and stacks through stacks.
-func New(svc *core.Service, spaces accessapi.Spaces, stacks stacksapi.Stacks) Server {
+func New(svc *integration.Service, spaces accessapi.Spaces, stacks stacksapi.Stacks) Server {
 	return Server{svc: svc, spaces: spaces, stacks: stacks, edges: &edges{}}
 }
 
@@ -73,8 +73,8 @@ const (
 // page is a list's cursor and limit as a page; a cursor no list gave is
 // an invalid-cursor problem. A cursor is the last name of the previous
 // page, encoded.
-func page(cursor *api.Cursor, limit *api.Limit) (core.Page, error) {
-	p := core.Page{Limit: DefaultLimit}
+func page(cursor *api.Cursor, limit *api.Limit) (integration.Page, error) {
+	p := integration.Page{Limit: DefaultLimit}
 	if limit != nil {
 		p.Limit = min(max(int(*limit), 1), MaxLimit)
 	}
@@ -82,7 +82,7 @@ func page(cursor *api.Cursor, limit *api.Limit) (core.Page, error) {
 		after, err := base64.RawURLEncoding.DecodeString(*cursor)
 		if err != nil || len(after) == 0 {
 			//nolint:wrapcheck // a problem, answered as it is
-			return core.Page{}, problem.InvalidCursor.Error("The cursor belongs to no list of integrations.")
+			return integration.Page{}, problem.InvalidCursor.Error("The cursor belongs to no list of integrations.")
 		}
 		p.After = string(after)
 	}
@@ -91,7 +91,7 @@ func page(cursor *api.Cursor, limit *api.Limit) (core.Page, error) {
 
 // pageOf is all as a page of views, with the cursor of the next page when
 // more follows.
-func (s Server) pageOf(ctx context.Context, acct kernel.AccountID, all []core.Integration, more bool) (api.AwsIntegrationPage, error) {
+func (s Server) pageOf(ctx context.Context, acct kernel.AccountID, all []integration.Integration, more bool) (api.AwsIntegrationPage, error) {
 	views, err := s.views(ctx, acct, all...)
 	if err != nil {
 		return api.AwsIntegrationPage{}, err
@@ -244,7 +244,7 @@ func (s Server) AwsIntegrationCreate(ctx context.Context, req api.AwsIntegration
 		return nil, err
 	}
 	b := req.Body
-	in := core.Input{
+	in := integration.Input{
 		Name: b.Name, Space: deref(b.Space), RoleARN: b.RoleArn, Region: b.Region,
 		Duration: b.DurationSeconds, Worker: b.GenerateCredentialsInWorker,
 		ExternalID: deref(b.ExternalID), Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled),
@@ -262,8 +262,8 @@ func (s Server) AwsIntegrationCreate(ctx context.Context, req api.AwsIntegration
 }
 
 // updateInput is an update's body as an input.
-func updateInput(b api.AwsIntegrationUpdateRequest) core.Input {
-	return core.Input{
+func updateInput(b api.AwsIntegrationUpdateRequest) integration.Input {
+	return integration.Input{
 		Name: b.Name, Space: deref(b.Space), RoleARN: b.RoleArn, Region: b.Region,
 		Duration: &b.DurationSeconds, Worker: b.GenerateCredentialsInWorker,
 		ExternalID: b.ExternalID, Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled),
@@ -314,7 +314,7 @@ func (s Server) AwsIntegrationPatch(ctx context.Context, req api.AwsIntegrationP
 		}
 		return inputView(i, slugs[i.Space]), i.Version, nil
 	}
-	write := func(body api.AwsIntegrationUpdateRequest, expect kernel.Expect) (core.Integration, error) {
+	write := func(body api.AwsIntegrationUpdateRequest, expect kernel.Expect) (integration.Integration, error) {
 		return s.svc.Update(ctx, p, req.AwsIntegrationId, expect, updateInput(body)) //nolint:wrapcheck // as above
 	}
 	i, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
@@ -478,7 +478,7 @@ func (s Server) StackIntegrationAwsCreate(ctx context.Context, req api.StackInte
 		return nil, err
 	}
 	b := req.Body
-	i, st, err := s.svc.SetLegacy(ctx, p, req.StackId, core.LegacyInput{
+	i, st, err := s.svc.SetLegacy(ctx, p, req.StackId, integration.LegacyInput{
 		RoleARN: b.RoleArn, Region: b.Region, Duration: b.DurationSeconds,
 		Worker: deref(b.GenerateCredentialsInWorker), ExternalID: deref(b.ExternalID),
 	})
@@ -524,12 +524,12 @@ func deref[T any](v *T) T {
 // cloudError answers the service's refusals. A *kernel.Invalid and a
 // stale If-Match are answered as they are.
 func cloudError(err error) error {
-	var upstream *core.Upstream
-	var graph *core.GraphFailure
-	var unreadable *core.GCPUnreadable
-	var refused *core.GCPRefused
+	var upstream *integration.Upstream
+	var graph *integration.GraphFailure
+	var unreadable *integration.GCPUnreadable
+	var refused *integration.GCPRefused
 	switch {
-	case errors.Is(err, core.ErrGCPUnsupported):
+	case errors.Is(err, integration.ErrGCPUnsupported):
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InstallationUnsupported.Error(
 			"The installation has no Google Cloud project to create stacks' service accounts in.")
@@ -541,43 +541,43 @@ func cloudError(err error) error {
 	case errors.As(err, &refused):
 		//nolint:wrapcheck // as above
 		return problem.UpstreamError.Error("The stack's Google Cloud integration failed: " + refused.Detail() + ".")
-	case errors.Is(err, core.ErrAzureUnsupported):
+	case errors.Is(err, integration.ErrAzureUnsupported):
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InstallationUnsupported.Error(
 			"The installation has no Entra application registered to create Azure integrations' applications with.")
 	case errors.As(err, &graph):
 		//nolint:wrapcheck // as above
 		return problem.ServiceUnavailable.Error(graphDetail(graph))
-	case errors.Is(err, core.ErrUnsupported):
+	case errors.Is(err, integration.ErrUnsupported):
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InstallationUnsupported.Error(
 			"The installation holds no AWS credentials, so it assumes no AWS role.")
 	case errors.As(err, &upstream) && upstream.Identity:
 		//nolint:wrapcheck // as above
-		return problem.UpstreamError.Error(integration("AWS", upstream.Integration) + upstream.Detail() + ".")
+		return problem.UpstreamError.Error(named("AWS", upstream.Integration) + upstream.Detail() + ".")
 	case errors.As(err, &upstream):
 		//nolint:wrapcheck // as above
 		return problem.UpstreamError.Error(upstream.Detail() + ".")
 	}
-	if d, ok := errors.AsType[*core.Denied](err); ok {
+	if d, ok := errors.AsType[*integration.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
 		p.Action = d.Action
 		return &problem.Error{Problem: p}
 	}
-	if m, ok := errors.AsType[*core.Missing](err); ok {
+	if m, ok := errors.AsType[*integration.Missing](err); ok {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.NotFound.Error(fmt.Sprintf("No %s %q in this account.", m.Kind, m.ID))
 	}
-	if t, ok := errors.AsType[*core.NameTaken](err); ok {
+	if t, ok := errors.AsType[*integration.NameTaken](err); ok {
 		//nolint:wrapcheck // as above
 		return problem.AlreadyExists.Error(
 			fmt.Sprintf("Another %s of this account is named %q.", t.What(), t.Name))
 	}
-	if c, ok := errors.AsType[*core.Conflict](err); ok {
+	if c, ok := errors.AsType[*integration.Conflict](err); ok {
 		//nolint:wrapcheck // as above
 		return problem.InvalidState.Error(upper(c.Detail) + ".")
 	}
-	if errors.Is(err, core.ErrNotFound) {
+	if errors.Is(err, integration.ErrNotFound) {
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error("No such AWS integration in this account.")
 	}
@@ -586,11 +586,11 @@ func cloudError(err error) error {
 
 // graphDetail is a Graph failure's detail: its status, error code and
 // message when Graph answered.
-func graphDetail(g *core.GraphFailure) string {
+func graphDetail(g *integration.GraphFailure) string {
 	switch {
 	case g.SignIn:
 		return fmt.Sprintf("%sEntra ID refused the installation's own sign-in: %s.",
-			integration("Azure", g.Integration), kernel.Refusal(cmp.Or(g.Code, strconv.Itoa(g.Status)), g.Message))
+			named("Azure", g.Integration), kernel.Refusal(cmp.Or(g.Code, strconv.Itoa(g.Status)), g.Message))
 	case g.Status == 0:
 		return "Microsoft Graph could not be reached; retry later."
 	case g.Code != "":
@@ -599,9 +599,9 @@ func graphDetail(g *core.GraphFailure) string {
 	return fmt.Sprintf("Microsoft Graph failed: %d; retry later.", g.Status)
 }
 
-// integration is the prefix naming the cloud's integration name in a
+// named is the prefix naming the cloud's integration name in a
 // refusal's detail, empty when no integration is named.
-func integration(cloud, name string) string {
+func named(cloud, name string) string {
 	if name == "" {
 		return ""
 	}

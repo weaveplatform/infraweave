@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 var errRegistry = errors.New("registry down")
@@ -217,9 +217,9 @@ func moduleFixture(t *testing.T) (*fixture, *registry) {
 	return f, r
 }
 
-func (f *fixture) policy(t *testing.T, name, space string, kind rego.Type, labels ...string) core.Policy {
+func (f *fixture) policy(t *testing.T, name, space string, kind rego.Type, labels ...string) policy.Policy {
 	t.Helper()
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{
 		Name: name, Space: space, Type: kind, Body: "package infraweave\n", Labels: labels,
 	})
 	if err != nil {
@@ -229,7 +229,7 @@ func (f *fixture) policy(t *testing.T, name, space string, kind rego.Type, label
 }
 
 func isMissing(err error, kind string) bool {
-	m, ok := errors.AsType[*core.Missing](err)
+	m, ok := errors.AsType[*policy.Missing](err)
 	return ok && m.Kind == kind
 }
 
@@ -319,7 +319,7 @@ func TestAccModulePolicyAutoattach(t *testing.T) {
 		t.Errorf("net, in a space that inherits nothing, attaches %v", got)
 	}
 
-	if _, err := f.svc.Update(ctx, p, auto.ID.String(), kernel.Expect{}, core.Input{
+	if _, err := f.svc.Update(ctx, p, auto.ID.String(), kernel.Expect{}, policy.Input{
 		Name: "Auto", Type: rego.Plan, Body: "package infraweave\n",
 	}); err != nil {
 		t.Fatal(err)
@@ -380,7 +380,7 @@ func TestAccModulePolicyMoves(t *testing.T) {
 	local := f.policy(t, "Local", "team", rego.Plan)
 	top := f.policy(t, "Top", "", rego.Plan)
 	f.policy(t, "Auto", "team", rego.Plan, "autoattach:prod")
-	for _, row := range []core.Policy{local, top} {
+	for _, row := range []policy.Policy{local, top} {
 		if _, _, err := f.svc.Attach(ctx, p, row.ID.String(), "terraform-aws-vpc"); err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +396,7 @@ func TestAccModulePolicyMoves(t *testing.T) {
 	if lost, err := guard.LostOnMove(ctx, acct, r.modules["terraform-aws-net"].ID, team); err != nil || lost != nil {
 		t.Errorf("moving net, attached to nothing, loses %v, %v", lost, err)
 	}
-	_, err := f.svc.Update(ctx, p, top.ID.String(), kernel.Expect{}, core.Input{
+	_, err := f.svc.Update(ctx, p, top.ID.String(), kernel.Expect{}, policy.Input{
 		Name: "Top", Space: "hidden", Type: rego.Plan, Body: "package infraweave\n",
 	})
 	if !isInvalid(err, "module terraform-aws-vpc would no longer reach policy Top") {
@@ -461,7 +461,7 @@ func TestAccModulePolicyRegistryDown(t *testing.T) {
 	result := func(_ any, err error) error { return err }
 	for name, call := range map[string]func() error{
 		"Create": func() error {
-			return result(f.svc.Create(ctx, p, core.Input{
+			return result(f.svc.Create(ctx, p, policy.Input{
 				Name: "Auto", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:prod"},
 			}))
 		},
@@ -480,7 +480,7 @@ func TestAccModulePolicyRegistryDown(t *testing.T) {
 		"LostOnMove":    func() error { return result(f.svc.ModuleGuard().LostOnMove(ctx, acct, vpc, acct.ULID)) },
 		"Preview":       func() error { return result(f.svc.Preview(ctx, p, "root", []string{"autoattach:prod"})) },
 		"Update": func() error {
-			return result(f.svc.Update(ctx, p, plan.ID.String(), kernel.Expect{}, core.Input{
+			return result(f.svc.Update(ctx, p, plan.ID.String(), kernel.Expect{}, policy.Input{
 				Name: "Plan", Space: "team", Type: rego.Plan, Body: "package infraweave\n",
 			}))
 		},
@@ -527,8 +527,8 @@ func TestAccModulePolicyStepFailures(t *testing.T) {
 	type state struct {
 		f            *fixture
 		r            *registry
-		plan, auto   core.Policy
-		spare        core.Policy
+		plan, auto   policy.Policy
+		spare        policy.Policy
 		handAttached kernel.ULID
 	}
 	setUp := func(t *testing.T) *state {
@@ -549,17 +549,17 @@ func TestAccModulePolicyStepFailures(t *testing.T) {
 	body := "package infraweave\n"
 	calls := map[string]func(ctx context.Context, s *state) error{
 		"create labelled": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Create(ctx, s.f.principal, core.Input{
+			return result(s.f.svc.Create(ctx, s.f.principal, policy.Input{
 				Name: "New", Type: rego.Plan, Body: body, Labels: []string{"autoattach:prod"},
 			}))
 		},
 		"relabel auto": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Update(ctx, s.f.principal, s.auto.ID.String(), kernel.Expect{}, core.Input{
+			return result(s.f.svc.Update(ctx, s.f.principal, s.auto.ID.String(), kernel.Expect{}, policy.Input{
 				Name: "Auto", Type: rego.Plan, Body: body,
 			}))
 		},
 		"move policy": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Update(ctx, s.f.principal, s.plan.ID.String(), kernel.Expect{}, core.Input{
+			return result(s.f.svc.Update(ctx, s.f.principal, s.plan.ID.String(), kernel.Expect{}, policy.Input{
 				Name: "Plan", Space: "team", Type: rego.Plan, Body: body,
 			}))
 		},

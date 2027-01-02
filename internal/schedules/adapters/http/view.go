@@ -7,7 +7,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -66,10 +66,10 @@ func deleteView(p stacksapi.Schedule, slug string) api.ScheduledDelete {
 }
 
 // etag is sc's entity tag.
-func etag(sc core.Schedule) *string { return new(strict.ETag(sc.Version)) }
+func etag(sc schedule.Schedule) *string { return new(strict.ETag(sc.Version)) }
 
 // timestampInput is a schedule's timestamp as its input carries it.
-func timestampInput(sc core.Schedule) *int32 {
+func timestampInput(sc schedule.Schedule) *int32 {
 	if sc.Timestamp == nil {
 		return nil
 	}
@@ -78,7 +78,7 @@ func timestampInput(sc core.Schedule) *int32 {
 
 // cronInput is a schedule's cron list and timezone as its input carries
 // them.
-func cronInput(sc core.Schedule) (*[]string, *string) {
+func cronInput(sc schedule.Schedule) (*[]string, *string) {
 	if sc.Cron == nil {
 		return nil, nil
 	}
@@ -87,7 +87,7 @@ func cronInput(sc core.Schedule) (*[]string, *string) {
 
 // runInput is sc, a scheduled run, as its input names it, without its
 // runtime configuration, whose variables' values no read answers.
-func runInput(sc core.Schedule) api.ScheduledRunInput {
+func runInput(sc schedule.Schedule) api.ScheduledRunInput {
 	cron, zone := cronInput(sc)
 	return api.ScheduledRunInput{
 		Name: sc.Name, CronSchedule: cron, Timezone: zone, TimestampSchedule: timestampInput(sc),
@@ -95,7 +95,7 @@ func runInput(sc core.Schedule) api.ScheduledRunInput {
 }
 
 // taskInput is sc, a scheduled task, as its input names it.
-func taskInput(sc core.Schedule) api.ScheduledTaskInput {
+func taskInput(sc schedule.Schedule) api.ScheduledTaskInput {
 	cron, zone := cronInput(sc)
 	return api.ScheduledTaskInput{
 		Command: sc.Command, CronSchedule: cron, Timezone: zone, TimestampSchedule: timestampInput(sc),
@@ -103,7 +103,7 @@ func taskInput(sc core.Schedule) api.ScheduledTaskInput {
 }
 
 // deleteInput is sc, a scheduled delete, as its input names it.
-func deleteInput(sc core.Schedule) api.ScheduledDeleteInput {
+func deleteInput(sc schedule.Schedule) api.ScheduledDeleteInput {
 	return api.ScheduledDeleteInput{
 		ShouldDeleteResources: sc.DeleteResources, TimestampSchedule: timestampInput(sc),
 	}
@@ -126,15 +126,15 @@ func cronOf(c *[]string) []string {
 }
 
 // ofRun is a scheduled run's input as the service takes it.
-func ofRun(in api.ScheduledRunInput) (core.Input, error) {
-	out := core.Input{
+func ofRun(in api.ScheduledRunInput) (schedule.Input, error) {
+	out := schedule.Input{
 		Name: in.Name, Cron: cronOf(in.CronSchedule), Timezone: in.Timezone,
 		Timestamp: int64Of(in.TimestampSchedule),
 	}
 	if in.RuntimeConfig != nil {
 		raw, err := json.Marshal(in.RuntimeConfig)
 		if err != nil {
-			return core.Input{}, fmt.Errorf("schedules: encode the runtime configuration: %w", err)
+			return schedule.Input{}, fmt.Errorf("schedules: encode the runtime configuration: %w", err)
 		}
 		out.RuntimeConfig = raw
 	}
@@ -142,16 +142,16 @@ func ofRun(in api.ScheduledRunInput) (core.Input, error) {
 }
 
 // ofTask is a scheduled task's input as the service takes it.
-func ofTask(in api.ScheduledTaskInput) core.Input {
-	return core.Input{
+func ofTask(in api.ScheduledTaskInput) schedule.Input {
+	return schedule.Input{
 		Command: in.Command, Cron: cronOf(in.CronSchedule), Timezone: in.Timezone,
 		Timestamp: int64Of(in.TimestampSchedule),
 	}
 }
 
 // ofDelete is a scheduled delete's input as the service takes it.
-func ofDelete(in api.ScheduledDeleteInput) core.Input {
-	return core.Input{
+func ofDelete(in api.ScheduledDeleteInput) schedule.Input {
+	return schedule.Input{
 		Cron: cronOf(in.CronSchedule), Timezone: in.Timezone,
 		Timestamp: int64Of(in.TimestampSchedule), DeleteResources: in.ShouldDeleteResources,
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 type webhookReader struct {
@@ -30,14 +30,14 @@ func (r webhookReader) Webhooks(context.Context, kernel.AccountID, []kernel.ULID
 
 func TestUnitAStackShowsItsWebhooksAndChannels(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	server.BindNotificationCounts(func(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID]int32, error) {
 		return map[kernel.ULID]int32{}, nil
 	})
 	p := kernel.Principal{AccountID: kernel.NewAccountID()}
-	stacks := make([]core.Stack, 2)
+	stacks := make([]stack.Stack, 2)
 	for i := range stacks {
-		stacks[i] = core.Stack{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: p.AccountID.ULID}, VendorConfig: []byte(`{}`)}}
+		stacks[i] = stack.Stack{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: p.AccountID.ULID}, VendorConfig: []byte(`{}`)}}
 	}
 	hook := stacksapi.Webhook{ID: kernel.NewULID(), Endpoint: "https://hooks.example.com", Enabled: true, Retry: true}
 	server.BindEventIntegrations(

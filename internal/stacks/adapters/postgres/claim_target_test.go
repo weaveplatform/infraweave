@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 func TestAccClaimStackSkipsAMutationAndKeepsAccountIsolation(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAccClaimStackSkipsAMutationAndKeepsAccountIsolation(t *testing.T) {
 		VALUES ($1,$2,'claim-target',$3,'Claim target','infra','main','GITHUB','terraform')`, account, id, space); err != nil {
 		t.Fatal(err)
 	}
-	service := core.New(core.Deps{Store: postgres.New(db)})
+	service := stack.New(stack.Deps{Store: postgres.New(db)})
 	holder, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

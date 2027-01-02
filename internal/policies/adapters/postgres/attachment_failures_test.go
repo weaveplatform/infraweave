@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -25,7 +25,7 @@ func TestAccAutomaticAttachmentPortFailuresRollback(t *testing.T) {
 			if port == "Find" {
 				labels = []string{"autoattach:prod"}
 			}
-			_, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Must roll back", Type: rego.Plan, Body: "package infraweave\n", Labels: labels})
+			_, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Must roll back", Type: rego.Plan, Body: "package infraweave\n", Labels: labels})
 			if !errors.Is(err, down) || f.count(t, "policies") != 0 || f.count(t, "policy_stack_attachments") != 0 || f.count(t, "events") != 0 {
 				t.Fatalf("automatic port failure partially committed: %v", err)
 			}
@@ -36,7 +36,7 @@ func TestAccAutomaticAttachmentPortFailuresRollback(t *testing.T) {
 	if _, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Deleted target", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Deleted target", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
 	); err != nil ||
 		f.count(t, "policy_stack_attachments") != 0 {
 		t.Fatalf("deleted discovery target was attached: %v", err)
@@ -208,7 +208,7 @@ func TestAccAttachmentMoveAndCandidateFailures(t *testing.T) {
 		if port == "Tree" {
 			f.spaces.treeErr = down
 		}
-		_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, core.Input{Name: p.Name, Body: p.Body, Space: "team"})
+		_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, policy.Input{Name: p.Name, Body: p.Body, Space: "team"})
 		stored, readErr := f.store.Get(t.Context(), p.Account, p.ID, false)
 		if !errors.Is(err, down) || readErr != nil || stored.Space != p.Space || stored.Version != 2 {
 			t.Fatalf("failed policy move committed: %+v %v %v", stored, err, readErr)
@@ -246,7 +246,7 @@ func TestAccAttachmentMoveAndCandidateFailures(t *testing.T) {
 
 func TestAccStaleAutomaticAndMismatchedParentsStayHidden(t *testing.T) {
 	f := newFixture(t)
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}})
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Guard", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestAccStaleAutomaticAndMismatchedParentsStayHidden(t *testing.T) {
 			return err
 		},
 	} {
-		var missing *core.Missing
+		var missing *policy.Missing
 		if err := call(); !errors.As(err, &missing) {
 			t.Fatalf("%s exposed stale relation: %v", name, err)
 		}
@@ -297,7 +297,7 @@ func TestAccDisappearingStackIsConcealed(t *testing.T) {
 	p := f.create(t, "Guard")
 	for _, port := range []string{"BySlug", "Hold", "Get"} {
 		f.stacks.fail, f.stacks.err = port, stacksapi.ErrNotFound
-		var missing *core.Missing
+		var missing *policy.Missing
 		if _, _, err := f.svc.Attach(t.Context(), f.principal, p.ID.String(), "infra"); !errors.As(err, &missing) {
 			t.Fatalf("attach exposed disappearing %s target as an internal error: %v", port, err)
 		}
@@ -312,7 +312,7 @@ func TestAccDisappearingStackIsConcealed(t *testing.T) {
 	}
 	for _, port := range []string{"Get", "Hold"} {
 		f.stacks.fail, f.stacks.err = port, stacksapi.ErrNotFound
-		var missing *core.Missing
+		var missing *policy.Missing
 		if _, _, err := f.svc.Detach(t.Context(), f.principal, a.ID.String()); !errors.As(err, &missing) {
 			t.Fatalf("detach exposed disappearing %s target as an internal error: %v", port, err)
 		}

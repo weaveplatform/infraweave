@@ -156,7 +156,7 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 	}
 }
 
-// The account ID is the product's own: core.GCPAccountID names every
+// The account ID is the product's own: integration.GCPAccountID names every
 // stack's integration account iw- and its ULID in lower case.
 func TestUnitTheIntegrationAccountIDIsTheProducts(t *testing.T) {
 	t.Parallel()

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -21,12 +21,12 @@ import (
 func TestAccStackElements(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	set := func(in core.ElementInput) (core.Element, bool, error) {
+	set := func(in contexts.ElementInput) (contexts.Element, bool, error) {
 		return f.svc.SetStackElement(ctx, f.writer, "web", in, "", "/configId")
 	}
-	e, created, err := set(core.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true})
+	e, created, err := set(contexts.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true})
 	if err != nil || !created || e.Value != nil || e.Checksum != sum("s3cret") ||
-		e.Owner != (core.Owner{Stack: f.web.ID}) {
+		e.Owner != (contexts.Owner{Stack: f.web.ID}) {
 		t.Fatalf("created %+v, %v, %v", e, created, err)
 	}
 	if !slices.Contains(f.stacks.holds, f.web.ID) {
@@ -34,25 +34,25 @@ func TestAccStackElements(t *testing.T) {
 	}
 	desc := "rotated"
 	again, created, err := set(
-		core.ElementInput{Name: "TOKEN", WriteOnly: true, Description: &desc},
+		contexts.ElementInput{Name: "TOKEN", WriteOnly: true, Description: &desc},
 	)
 	if err != nil || created || again.ID != e.ID || again.Checksum != e.Checksum ||
 		again.Description != "rotated" {
 		t.Errorf("kept %+v, %v, %v", again, created, err)
 	}
 	if _, _, err := set(
-		core.ElementInput{Name: "TOKEN"},
+		contexts.ElementInput{Name: "TOKEN"},
 	); !reflect.DeepEqual(
 		pointers(t, err),
 		[]string{"/value"},
 	) {
 		t.Errorf("making it readable without a value = %v", err)
 	}
-	if _, _, err := set(core.ElementInput{Name: "A=B", Value: new("")}); !reflect.DeepEqual(
+	if _, _, err := set(contexts.ElementInput{Name: "A=B", Value: new("")}); !reflect.DeepEqual(
 		pointers(t, err), []string{"/configId"}) {
 		t.Errorf("a bad name = %v", err)
 	}
-	if _, _, err := set(core.ElementInput{Name: "REGION", Value: new("eu")}); err != nil {
+	if _, _, err := set(contexts.ElementInput{Name: "REGION", Value: new("eu")}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.svc.StackElement(
@@ -79,7 +79,7 @@ func TestAccStackElements(t *testing.T) {
 		config[f.web.ID][1].Value != nil || config[f.web.ID][1].Checksum != sum("s3cret") {
 		t.Errorf("the stack's view reads %+v, %v", config, err)
 	}
-	if _, err := f.svc.StackElement(ctx, f.acct, "web", "NOPE"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.StackElement(ctx, f.acct, "web", "NOPE"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("a missing element = %v", err)
 	}
 	for name, err := range map[string]error{
@@ -110,7 +110,7 @@ func TestAccStackElements(t *testing.T) {
 		"TOKEN",
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("deleting it again = %v", err)
 	}
@@ -124,7 +124,7 @@ func TestAccStackElements(t *testing.T) {
 		"REGION",
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("REGION of a deleted stack = %v", err)
 	}
@@ -151,7 +151,7 @@ func TestAccStackElementContextNames(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			in := core.Input{Space: "team", Name: "Shared", Config: []core.ElementInput{
+			in := contexts.Input{Space: "team", Name: "Shared", Config: []contexts.ElementInput{
 				{Name: "CLASH", FileMount: tt.fileMount, Value: new("Y29udGV4dA=="), WriteOnly: true},
 				variable("KEEP", "context"),
 			}}
@@ -161,7 +161,7 @@ func TestAccStackElementContextNames(t *testing.T) {
 			if _, err := f.svc.Create(ctx, f.admin, in); err != nil {
 				t.Fatal(err)
 			}
-			var attachment core.Attachment
+			var attachment contexts.Attachment
 			if !tt.autoattached {
 				var err error
 				attachment, _, err = f.svc.Attach(ctx, f.admin, "shared", "web", 0)
@@ -170,7 +170,7 @@ func TestAccStackElementContextNames(t *testing.T) {
 				}
 			}
 			for _, pointer := range []string{"/id", "/configId"} {
-				_, created, err := f.svc.SetStackElement(ctx, f.writer, "web", core.ElementInput{
+				_, created, err := f.svc.SetStackElement(ctx, f.writer, "web", contexts.ElementInput{
 					Name: "CLASH", FileMount: !tt.fileMount, Value: new("c3RhY2s="),
 				}, "", pointer)
 				inv, ok := errors.AsType[*kernel.Invalid](err)
@@ -179,7 +179,7 @@ func TestAccStackElementContextNames(t *testing.T) {
 				}}) {
 					t.Fatalf("%s collision = created %v, %v", pointer, created, err)
 				}
-				if _, err := f.svc.StackElement(ctx, f.acct, "web", "CLASH"); !errors.Is(err, core.ErrNotFound) {
+				if _, err := f.svc.StackElement(ctx, f.acct, "web", "CLASH"); !errors.Is(err, contexts.ErrNotFound) {
 					t.Errorf("refused element stored: %v", err)
 				}
 				if _, created, err := f.svc.SetStackElement(ctx, f.writer, "web", variable("KEEP", "replaced"), "", pointer); err != nil || created {
@@ -218,9 +218,9 @@ func TestAccStackElementLabelArrival(t *testing.T) {
 	if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", variable("LEVEL", "stack"), "", "/id"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Create(ctx, f.admin, core.Input{
+	if _, err := f.svc.Create(ctx, f.admin, contexts.Input{
 		Name: "Shared", Space: "team", Labels: []string{"autoattach:infra"},
-		Config: []core.ElementInput{variable("LEVEL", "context")},
+		Config: []contexts.ElementInput{variable("LEVEL", "context")},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestAccStackAttachable(t *testing.T) {
 	} {
 		f.create(t, c.name, c.space)
 	}
-	slugs := func(r search.Result[core.Context]) []string {
+	slugs := func(r search.Result[contexts.Context]) []string {
 		out := make([]string, 0, len(r.Edges))
 		for _, e := range r.Edges {
 			out = append(out, e.Node.Slug)

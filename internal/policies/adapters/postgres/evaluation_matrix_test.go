@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func fixtureEvaluationRequest(f *fixture, kind policyapi.Type, input json.RawMessage) policyapi.EvaluationRequest {
@@ -50,7 +50,7 @@ a+b+c+d == -1
 			expensive, err := f.svc.Create(
 				t.Context(),
 				f.principal,
-				core.Input{Name: "Expensive program", Type: rego.Type(test.kind), Body: body, Labels: []string{"autoattach:*"}},
+				policy.Input{Name: "Expensive program", Type: rego.Type(test.kind), Body: body, Labels: []string{"autoattach:*"}},
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -59,7 +59,7 @@ a+b+c+d == -1
 				if _, err := f.svc.Create(
 					t.Context(),
 					f.principal,
-					core.Input{Name: "Other approval", Type: rego.Approval, Body: "package infraweave\napprove := true", Labels: []string{"autoattach:*"}},
+					policy.Input{Name: "Other approval", Type: rego.Approval, Body: "package infraweave\napprove := true", Labels: []string{"autoattach:*"}},
 				); err != nil {
 					t.Fatal(err)
 				}
@@ -95,7 +95,7 @@ func TestAccEvaluationConcurrentInputsAndHelperIsolation(t *testing.T) {
 	f := newFixture(t)
 	for _, name := range []string{"one", "two"} {
 		body := "package infraweave\nhelper := \"" + name + "\"\nflag contains helper if true\ndeny contains concat(\":\",[helper,input.request.command]) if true"
-		if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: name, Type: rego.Task, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
+		if _, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: name, Type: rego.Task, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,7 +132,7 @@ func TestAccEvaluationCommitDisconnectRollsBackEvidence(t *testing.T) {
 	if _, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Commit fence", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Commit fence", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestAccEvaluationEveryServedTypeDefaultAndError(t *testing.T) {
 			if test.kind == policyapi.Login || test.kind == policyapi.Notification {
 				labels = nil
 			}
-			p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: string(test.kind), Type: rego.Type(test.kind), Body: "package infraweave\n", Labels: labels})
+			p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: string(test.kind), Type: rego.Type(test.kind), Body: "package infraweave\n", Labels: labels})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,7 +235,7 @@ func TestAccEvaluationCurrentReachLabelsManualAndAccount(t *testing.T) {
 	p, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Current labels", Type: rego.Plan, Body: "package infraweave\ndeny contains \"blocked\" if true", Labels: []string{"autoattach:prod"}},
+		policy.Input{Name: "Current labels", Type: rego.Plan, Body: "package infraweave\ndeny contains \"blocked\" if true", Labels: []string{"autoattach:prod"}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -281,12 +281,12 @@ func TestAccEvaluationCurrentReachLabelsManualAndAccount(t *testing.T) {
 
 func TestAccEvaluationLoginTeamsAreOrderedAndSnapshotsIndependent(t *testing.T) {
 	f := newFixture(t)
-	first, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Rewrite", Type: rego.Login, Body: `package infraweave
+	first, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Rewrite", Type: rego.Login, Body: `package infraweave
 team contains "new-team" if true`})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Consume rewrite", Type: rego.Login, Body: `package infraweave
+	second, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Consume rewrite", Type: rego.Login, Body: `package infraweave
 allow if "new-team" in input.session.teams`})
 	if err != nil {
 		t.Fatal(err)
@@ -322,7 +322,7 @@ func (e evaluationEvents) Append(ctx context.Context, ev outbox.Event) (outbox.E
 
 func TestAccEvaluationErrorsRollbackEventsAndQueue(t *testing.T) {
 	f := newFixture(t)
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Unsafe error marker", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}})
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Unsafe error marker", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}})
 	if err != nil {
 		t.Fatal(err)
 	}

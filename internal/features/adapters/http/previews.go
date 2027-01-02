@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -54,7 +54,7 @@ func (s Server) FeaturePreviewSetPersonalEnabled(
 		return nil, err
 	}
 	v, err := s.svc.SetPersonalFeaturePreviews(ctx, p, req.Body.Enabled)
-	if errors.Is(err, core.ErrNoMember) {
+	if errors.Is(err, entitlement.ErrNoMember) {
 		return nil, noMember()
 	}
 	if err != nil {
@@ -77,9 +77,9 @@ func (s Server) FeaturePreviewSetPersonalFeatureEnabled(
 	}
 	v, err := s.svc.SetPersonalFeaturePreview(ctx, p, req.Key, req.Body.Enabled)
 	switch {
-	case errors.Is(err, core.ErrNoMember):
+	case errors.Is(err, entitlement.ErrNoMember):
 		return nil, noMember()
-	case errors.Is(err, core.ErrNoPreview):
+	case errors.Is(err, entitlement.ErrNoPreview):
 		//nolint:wrapcheck // a problem, answered as it is
 		return nil, problem.NotFound.Error(fmt.Sprintf("No feature preview %q.", req.Key))
 	case err != nil:
@@ -99,7 +99,7 @@ func noMember() error {
 
 // previewBody is v as p reads it: canManage is whether p is an account
 // admin, which the authentication middleware decides at each request.
-func previewBody(v core.Previews, p kernel.Principal) api.FeaturePreview {
+func previewBody(v entitlement.Previews, p kernel.Principal) api.FeaturePreview {
 	body := api.FeaturePreview{
 		Account:  api.FeaturePreviewAccountSettings{Enabled: v.Account, CanManage: p.Admin},
 		Features: make([]api.FeaturePreviewFeature, 0, len(v.Features)),

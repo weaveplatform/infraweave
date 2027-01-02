@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // managedState is a stacksapi.ManagedState that records each stack it is
@@ -90,7 +90,7 @@ func TestAccServiceImportAtCreation(t *testing.T) {
 	m := &managedState{}
 	f.svc.BindManagedState(m)
 	_, err := f.svc.Create(ctx, f.writer, "", true, "obj", input("Denied"))
-	if d, ok := errors.AsType[*core.Denied](err); !ok ||
+	if d, ok := errors.AsType[*stack.Denied](err); !ok ||
 		d.Action != accessapi.ActionStackManagedStateImport || len(m.created) != 0 {
 		t.Errorf("an import without STACK_MANAGED_STATE_IMPORT = %v, asking %v", err, m.created)
 	}

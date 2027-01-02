@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 type retryBegin struct {
@@ -41,11 +41,11 @@ CREATE TRIGGER retry_policy_once BEFORE UPDATE ON policies FOR EACH ROW EXECUTE 
 		t.Fatal(err)
 	}
 	db := &retryBegin{Beginner: f.db, between: func() error {
-		_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.ExpectVersions(1), core.Input{Name: "Intervening", Body: p.Body, Engine: rego.V0})
+		_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.ExpectVersions(1), policy.Input{Name: "Intervening", Body: p.Body, Engine: rego.V0})
 		return err
 	}}
-	svc := core.New(core.Deps{Store: f.store, DB: db, Spaces: f.spaces, Authz: f.authz, Runtime: f.runtime, Events: f.events})
-	out, err := svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, core.Input{Name: "Retried", Body: p.Body})
+	svc := policy.New(policy.Deps{Store: f.store, DB: db, Spaces: f.spaces, Authz: f.authz, Runtime: f.runtime, Events: f.events})
+	out, err := svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, policy.Input{Name: "Retried", Body: p.Body})
 	if err != nil || out.Engine != rego.V0 || out.Version != 3 || db.starts != 2 {
 		t.Fatalf("omitted engine overwrote intervening commit: %+v starts=%d %v", out, db.starts, err)
 	}

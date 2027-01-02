@@ -23,7 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 const (
@@ -173,7 +173,7 @@ func TestUnitServiceAccountsCreateNamesAnExistingAccount(t *testing.T) {
 		t.Fatalf("first = %+v", first)
 	}
 	again, err := c.Create(ctx, stackID, "infra", "infraweave-acme-01JC0000000000000000000000")
-	if want := (core.ServiceAccount{Email: stackEmail}); err != nil || again != want {
+	if want := (integration.ServiceAccount{Email: stackEmail}); err != nil || again != want {
 		t.Fatalf("a create of an existing account = %+v, %v", again, err)
 	}
 	if again, err = c.Get(ctx, stackEmail); err != nil || again != first {
@@ -207,7 +207,7 @@ func TestUnitServiceAccountsCreateNamesAnExistingAccount(t *testing.T) {
 	f.FailNext(gcpfake.FaultNone, 0)
 	f.Reset()
 	f.FailNext(gcpfake.FaultServerError, 2)
-	if _, err := c.Create(ctx, stackID, "infra", ""); !errors.As(err, new(*core.GCPRefused)) {
+	if _, err := c.Create(ctx, stackID, "infra", ""); !errors.As(err, new(*integration.GCPRefused)) {
 		t.Fatalf("a failed create = %v", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestUnitDeleteTreatsAMissingAccountAsDeleted(t *testing.T) {
 		t.Fatalf("calls %+v", calls)
 	}
 	f.FailNext(gcpfake.FaultServerError, 1)
-	refused, ok := errors.AsType[*core.GCPRefused](c.Delete(ctx, stackEmail))
+	refused, ok := errors.AsType[*integration.GCPRefused](c.Delete(ctx, stackEmail))
 	if !ok || refused.Status != http.StatusInternalServerError || refused.Reason != "INTERNAL" {
 		t.Fatalf("a failed delete = %v", refused)
 	}
@@ -256,7 +256,7 @@ func TestUnitARefusalNamesTheGCPStatusAndHoldsNoToken(t *testing.T) {
 	} {
 		f.FailNext(fault, 1)
 		_, err := c.Token(ctx, a.Email, compute, time.Hour)
-		refused, ok := errors.AsType[*core.GCPRefused](err)
+		refused, ok := errors.AsType[*integration.GCPRefused](err)
 		if !ok || refused.Status != want.status || refused.Reason != want.reason {
 			t.Fatalf("fault %d = %v", fault, err)
 		}
@@ -267,7 +267,7 @@ func TestUnitARefusalNamesTheGCPStatusAndHoldsNoToken(t *testing.T) {
 		}
 	}
 	f.FailNext(gcpfake.FaultMalformed, 1)
-	if _, err := c.Token(ctx, a.Email, compute, time.Hour); !errors.As(err, new(*core.GCPRefused)) {
+	if _, err := c.Token(ctx, a.Email, compute, time.Hour); !errors.As(err, new(*integration.GCPRefused)) {
 		t.Fatalf("a body that is not JSON = %v", err)
 	}
 	// The metadata server refusing the installation's own token is a
@@ -278,7 +278,7 @@ func TestUnitARefusalNamesTheGCPStatusAndHoldsNoToken(t *testing.T) {
 	if !errors.Is(err, ErrSettings) || !strings.Contains(err.Error(), "cloud.gcp.identity default") {
 		t.Fatalf("Ready = %v", err)
 	}
-	if _, err := fresh.Token(ctx, a.Email, compute, time.Hour); !errors.As(err, new(*core.GCPRefused)) ||
+	if _, err := fresh.Token(ctx, a.Email, compute, time.Hour); !errors.As(err, new(*integration.GCPRefused)) ||
 		strings.Contains(err.Error(), host2.AccessToken()) {
 		t.Fatalf("Token without the installation's token = %v", err)
 	}
@@ -294,10 +294,10 @@ func TestUnitARefusalNamesTheGCPStatusAndHoldsNoToken(t *testing.T) {
 	}
 	late := lateDone{cancelled}
 	for i := range 1000 {
-		if err := c.Ready(late); !errors.As(err, new(*core.GCPRefused)) || !errors.Is(err, context.Canceled) {
+		if err := c.Ready(late); !errors.As(err, new(*integration.GCPRefused)) || !errors.Is(err, context.Canceled) {
 			t.Fatalf("Ready in a cancelled context, call %d = %v", i, err)
 		}
-		if _, err := c.Token(late, a.Email, compute, time.Hour); !errors.As(err, new(*core.GCPRefused)) {
+		if _, err := c.Token(late, a.Email, compute, time.Hour); !errors.As(err, new(*integration.GCPRefused)) {
 			t.Fatalf("Token in a cancelled context, call %d = %v", i, err)
 		}
 	}
@@ -403,7 +403,7 @@ func TestUnitAnAWSHostExchangesItsRoleTokenForTheInstallationAccount(t *testing.
 	f2, other := federated(t, IdentityAWS, issuer, "https:"+iamPrefix+providerName, "arn:aws:iam::444444444444:role/other",
 		Options{AWS: src})
 	_, err = other.Create(ctx, stackID, "infra", "")
-	refused, ok := errors.AsType[*core.GCPRefused](err)
+	refused, ok := errors.AsType[*integration.GCPRefused](err)
 	if !ok || refused.Status != http.StatusForbidden || refused.Reason != "PERMISSION_DENIED" || len(f2.Created()) != 0 {
 		t.Fatalf("an untrusted role = %v", err)
 	}
@@ -443,7 +443,7 @@ func TestUnitAnAzureHostExchangesItsIdentityTokenForTheInstallationAccount(t *te
 		t.Fatal(err)
 	}
 	_, err = c2.Create(ctx, stackID, "infra", "")
-	refused, ok := errors.AsType[*core.GCPRefused](err)
+	refused, ok := errors.AsType[*integration.GCPRefused](err)
 	if !ok || refused.Status != http.StatusBadRequest || refused.Reason != "invalid_grant" || len(f2.Created()) != 0 {
 		t.Fatalf("another audience = %v", err)
 	}
@@ -466,7 +466,7 @@ func TestUnitAHostIdentityThatAnswersNoTokenIsARefusalWithoutAnAnswer(t *testing
 	} {
 		f, c := federated(t, IdentityAWS, "https://issuer.example", "https:"+iamPrefix+providerName, serverRole, Options{AWS: src})
 		_, err := c.Create(t.Context(), stackID, "infra", "")
-		refused, ok := errors.AsType[*core.GCPRefused](err)
+		refused, ok := errors.AsType[*integration.GCPRefused](err)
 		if !ok || refused.Status != 0 || refused.Detail() != "Google Cloud did not answer" || !strings.Contains(err.Error(), "the host's identity") {
 			t.Fatalf("Create = %v", err)
 		}

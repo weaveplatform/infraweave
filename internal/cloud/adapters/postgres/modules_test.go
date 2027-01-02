@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -269,10 +269,10 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	reg, m := f.bindModule(t, "terraform-aws-vpc", "team", "net")
-	deploy := f.create(t, "deploy", "team", core.Input{})
-	other := f.create(t, "other", "team", core.Input{Worker: true})
-	auto := f.create(t, "auto", "acme", core.Input{
-		Worker: true, Labels: []string{core.AutoattachWrite + "net"}, Autoattach: true,
+	deploy := f.create(t, "deploy", "team", integration.Input{})
+	other := f.create(t, "other", "team", integration.Input{Worker: true})
+	auto := f.create(t, "auto", "acme", integration.Input{
+		Worker: true, Labels: []string{integration.AutoattachWrite + "net"}, Autoattach: true,
 	})
 	read, _, err := f.svc.ExternalID(ctx, f.admin, deploy.ID.String(), "terraform-aws-vpc", true, false)
 	if want := "acme@" + deploy.ID.String() + "@terraform-aws-vpc@read"; err != nil || read != want {
@@ -301,14 +301,14 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 	if got, err := f.svc.AttachedStack(ctx, f.admin, deploy.ID.String(), a.ID.String()); err != nil || !got.Module {
 		t.Fatalf("attached stack %+v %v", got, err)
 	}
-	page, _, err := f.svc.ModuleAttachable(ctx, f.admin, "terraform-aws-vpc", core.Page{Limit: 10})
+	page, _, err := f.svc.ModuleAttachable(ctx, f.admin, "terraform-aws-vpc", integration.Page{Limit: 10})
 	if err != nil || len(page) != 3 {
 		t.Fatalf("attachable %+v %v", page, err)
 	}
-	if _, _, err := f.svc.ModuleAttachable(ctx, f.admin, "absent", core.Page{Limit: 10}); !isMissing(err) {
+	if _, _, err := f.svc.ModuleAttachable(ctx, f.admin, "absent", integration.Page{Limit: 10}); !isMissing(err) {
 		t.Fatalf("attachable for an absent module: %v", err)
 	}
-	if _, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, "absent", core.Page{Limit: 10}); !isMissing(err) {
+	if _, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, "absent", integration.Page{Limit: 10}); !isMissing(err) {
 		t.Fatalf("Azure attachable for an absent module: %v", err)
 	}
 	e, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, m.ID)
@@ -319,7 +319,7 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 		t.Errorf("stored %+v", got)
 	}
 	if got := e.Aws[1]; got.Name != "auto" || got.Read || !got.Write || !got.Auto ||
-		got.ID != core.AutoID(auto.ID, m.ID) {
+		got.ID != integration.AutoID(auto.ID, m.ID) {
 		t.Errorf("automatic %+v", got)
 	}
 	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {
@@ -354,11 +354,11 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 func TestAccModuleTargetsUnbound(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.create(t, "deploy", "team", core.Input{Worker: true})
+	i := f.create(t, "deploy", "team", integration.Input{Worker: true})
 	if _, _, err := f.svc.Attach(ctx, f.admin, "terraform-aws-vpc", i.ID.String(), true, false); !isMissing(err) {
 		t.Fatalf("attach %v", err)
 	}
-	if _, _, err := f.svc.ModuleAttachable(ctx, f.admin, "terraform-aws-vpc", core.Page{Limit: 1}); !isMissing(err) {
+	if _, _, err := f.svc.ModuleAttachable(ctx, f.admin, "terraform-aws-vpc", integration.Page{Limit: 1}); !isMissing(err) {
 		t.Fatalf("attachable %v", err)
 	}
 	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {

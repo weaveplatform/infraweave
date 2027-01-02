@@ -3,7 +3,7 @@ package cloudhttp
 import (
 	"context"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	api "github.com/weaveplatform/infraweave/internal/platform/gen/api"
 )
 
@@ -15,7 +15,7 @@ func (s Server) StackIntegrationGcpCreate(ctx context.Context, req api.StackInte
 		return nil, err
 	}
 	b := req.Body
-	i, err := s.svc.SetGCP(ctx, p, req.StackId, core.GCPInput{
+	i, err := s.svc.SetGCP(ctx, p, req.StackId, integration.GCPInput{
 		TokenScopes: b.TokenScopes, Worker: deref(b.GenerateCredentialsInWorker),
 		WorkloadIdentityProvider: deref(b.WorkloadIdentityProvider), ServiceAccountEmail: deref(b.ServiceAccountEmail),
 		Audience: deref(b.Audience),
@@ -37,13 +37,13 @@ func (s Server) StackIntegrationGcpDelete(ctx context.Context, req api.StackInte
 	if _, _, err := s.svc.DeleteGCP(ctx, p, req.StackId); err != nil {
 		return nil, cloudError(err)
 	}
-	return api.StackIntegrationGcpDelete200JSONResponse{Body: gcpView(core.GCPIntegration{}, false)}, nil
+	return api.StackIntegrationGcpDelete200JSONResponse{Body: gcpView(integration.GCPIntegration{}, false)}, nil
 }
 
 // gcpView is a stack's Google Cloud integration i as the API answers it,
 // activated when found, naming its provider when its worker generates the
 // token; one not found answers no account and no scopes.
-func gcpView(i core.GCPIntegration, found bool) api.StackIntegrationGcp {
+func gcpView(i integration.GCPIntegration, found bool) api.StackIntegrationGcp {
 	if !found {
 		return api.StackIntegrationGcp{TokenScopes: []string{}}
 	}

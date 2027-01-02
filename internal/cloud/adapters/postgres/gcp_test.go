@@ -12,7 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
@@ -32,24 +32,24 @@ func (g *gcpAccounts) take() error {
 	return err
 }
 
-func (g *gcpAccounts) Create(_ context.Context, id, _, _ string) (core.ServiceAccount, error) {
+func (g *gcpAccounts) Create(_ context.Context, id, _, _ string) (integration.ServiceAccount, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.take(); err != nil {
-		return core.ServiceAccount{}, err
+		return integration.ServiceAccount{}, err
 	}
 	email := id + "@installation.iam.gserviceaccount.com"
 	g.held[email] = "1" + strings.Repeat("0", 20)
-	return core.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
+	return integration.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
 }
 
-func (g *gcpAccounts) Get(_ context.Context, email string) (core.ServiceAccount, error) {
+func (g *gcpAccounts) Get(_ context.Context, email string) (integration.ServiceAccount, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.take(); err != nil {
-		return core.ServiceAccount{}, err
+		return integration.ServiceAccount{}, err
 	}
-	return core.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
+	return integration.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
 }
 
 func (g *gcpAccounts) Delete(_ context.Context, email string) error {
@@ -63,18 +63,18 @@ func (g *gcpAccounts) Delete(_ context.Context, email string) error {
 	return nil
 }
 
-func (g *gcpAccounts) Token(_ context.Context, email string, _ []string, _ time.Duration) (core.AccessToken, error) {
+func (g *gcpAccounts) Token(_ context.Context, email string, _ []string, _ time.Duration) (integration.AccessToken, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.take(); err != nil {
-		return core.AccessToken{}, err
+		return integration.AccessToken{}, err
 	}
-	return core.AccessToken{Value: "ya29." + email}, nil
+	return integration.AccessToken{Value: "ya29." + email}, nil
 }
 
 // gcpService is f's service with the Google Cloud identity g.
-func (f *fixture) gcpService(g core.ServiceAccounts) *core.Service {
-	return core.New(core.Deps{
+func (f *fixture) gcpService(g integration.ServiceAccounts) *integration.Service {
+	return integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), GCP: f.store, ServiceAccounts: g, DB: f.db,
 		Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks, Authz: authz{}, Roles: f.roles,
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
@@ -86,7 +86,7 @@ func TestAccGCPIntegrationsRoundTripAndAreIsolatedByAccount(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	other := kernel.NewAccountID()
-	i := core.GCPIntegration{
+	i := integration.GCPIntegration{
 		Account: f.acct, Stack: f.web.ID, ServiceAccountEmail: "iw-web@installation.iam.gserviceaccount.com",
 		ServiceAccountUniqueID: "100000000000000000001", TokenScopes: []string{"https://www.googleapis.com/auth/compute"},
 		Created: f.now, Updated: f.now, Version: 1,
@@ -110,7 +110,7 @@ func TestAccGCPIntegrationsRoundTripAndAreIsolatedByAccount(t *testing.T) {
 	}
 	// Another account's stack of the same ID is another row, which
 	// neither account reads of the other.
-	if _, err := f.store.GetGCP(ctx, other, f.web.ID); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.store.GetGCP(ctx, other, f.web.ID); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("another account reads it: %v", err)
 	}
 	theirs := i
@@ -133,7 +133,7 @@ func TestAccGCPIntegrationsRoundTripAndAreIsolatedByAccount(t *testing.T) {
 	if err := f.store.DeleteGCP(ctx, f.acct, f.web.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.GetGCP(ctx, f.acct, f.web.ID); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.store.GetGCP(ctx, f.acct, f.web.ID); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("deleted = %v", err)
 	}
 	if _, err := f.store.GetGCP(ctx, other, f.web.ID); err != nil {
@@ -152,7 +152,7 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 	g := &gcpAccounts{held: map[string]string{}}
 	svc := f.gcpService(g)
 	compute := []string{"https://www.googleapis.com/auth/compute"}
-	i, err := svc.SetGCP(ctx, f.admin, "web", core.GCPInput{TokenScopes: compute})
+	i, err := svc.SetGCP(ctx, f.admin, "web", integration.GCPInput{TokenScopes: compute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 		}
 	}
 	// A Google Cloud refusal fails the phase naming the integration.
-	g.refuse = &core.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}
+	g.refuse = &integration.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}
 	_, err = svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: f.acct, Stack: f.web.ID, Run: kernel.NewULID(), Scope: cloudapi.ScopeRead})
 	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || !strings.Contains(inv.Detail, "Google Cloud integration of stack web") ||
 		!strings.Contains(inv.Detail, "403 PERMISSION_DENIED") {
@@ -182,7 +182,7 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 		t.Errorf("reported %+v in %v", docs, in)
 	}
 	f.now = f.now.Add(time.Hour)
-	again, err := svc.SetGCP(ctx, f.admin, "web", core.GCPInput{TokenScopes: []string{"https://www.googleapis.com/auth/cloud-platform"}})
+	again, err := svc.SetGCP(ctx, f.admin, "web", integration.GCPInput{TokenScopes: []string{"https://www.googleapis.com/auth/cloud-platform"}})
 	if err != nil || again.ServiceAccountEmail != want || again.Version != 2 || !again.Created.Equal(i.Created) || len(g.held) != 1 {
 		t.Fatalf("SetGCP again = %+v, %v", again, err)
 	}
@@ -190,7 +190,7 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 		t.Fatalf("GCPForStack = %+v %t %v", found, ok, err)
 	}
 	// Google Cloud failing the delete keeps the integration for a retry.
-	g.refuse = &core.GCPRefused{Status: http.StatusInternalServerError, Reason: "INTERNAL", Err: errBroken}
+	g.refuse = &integration.GCPRefused{Status: http.StatusInternalServerError, Reason: "INTERNAL", Err: errBroken}
 	if _, _, err := svc.DeleteGCP(ctx, f.admin, "web"); err == nil {
 		t.Fatal("a failed delete succeeded")
 	}
@@ -202,13 +202,13 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 		t.Fatalf("a second delete = %t %v", found, err)
 	}
 	if got := f.audits(t); !slices.Equal(got, []string{
-		core.GCPActionCreate, core.GCPActionCreate, core.GCPActionDelete,
+		integration.GCPActionCreate, integration.GCPActionCreate, integration.GCPActionDelete,
 	}) {
 		t.Fatalf("audits = %v", got)
 	}
 	var body, meta string
 	if err := f.db.QueryRow(ctx, `SELECT body::text, affected_type FROM audit_trail_entries
-		WHERE account_id = $1 AND action = $2 ORDER BY created_at LIMIT 1`, f.acct.ULID, core.GCPActionCreate).Scan(&body, &meta); err != nil {
+		WHERE account_id = $1 AND action = $2 ORDER BY created_at LIMIT 1`, f.acct.ULID, integration.GCPActionCreate).Scan(&body, &meta); err != nil {
 		t.Fatal(err)
 	}
 	if meta != "STACK" || !strings.Contains(body, compute[0]) || strings.Contains(body, "ya29") {
@@ -221,7 +221,7 @@ func TestAccGCPIntegrationGoesWithItsStackAndAccount(t *testing.T) {
 	ctx := t.Context()
 	g := &gcpAccounts{held: map[string]string{}}
 	svc := f.gcpService(g)
-	scopes := core.GCPInput{TokenScopes: []string{"https://www.googleapis.com/auth/compute"}}
+	scopes := integration.GCPInput{TokenScopes: []string{"https://www.googleapis.com/auth/compute"}}
 	if _, err := svc.SetGCP(ctx, f.admin, "web", scopes); err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestAccGCPIntegrationGoesWithItsStackAndAccount(t *testing.T) {
 		t.Fatal("the purge kept the integration")
 	}
 	// Without cloud.gcp the rows go alone.
-	if err := f.store.PutGCP(ctx, core.GCPIntegration{
+	if err := f.store.PutGCP(ctx, integration.GCPIntegration{
 		Account: f.acct, Stack: f.web.ID, ServiceAccountEmail: "x@installation.iam.gserviceaccount.com",
 		TokenScopes: scopes.TokenScopes, Created: f.now, Updated: f.now, Version: 1,
 	}); err != nil {
@@ -289,12 +289,12 @@ func TestAccGCPStoreUnavailable(t *testing.T) {
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
 	for name, err := range map[string]error{
 		"GetGCP":    func() error { _, err := s.GetGCP(ctx, acct, id); return err }(),
-		"PutGCP":    s.PutGCP(ctx, core.GCPIntegration{Account: acct, Stack: id}),
+		"PutGCP":    s.PutGCP(ctx, integration.GCPIntegration{Account: acct, Stack: id}),
 		"DeleteGCP": s.DeleteGCP(ctx, acct, id),
 		"GCPOf":     func() error { _, err := s.GCPOf(ctx, acct, []kernel.ULID{id}); return err }(),
 		"OldestGCP": func() error { _, err := s.OldestGCP(ctx, acct, 1); return err }(),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) {
+		if err == nil || errors.Is(err, integration.ErrNotFound) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}

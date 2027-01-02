@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // TestAccServiceRunState writes the runs domain's projection of a stack:
@@ -20,7 +20,7 @@ import (
 func TestAccServiceRunState(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	created := map[string]core.Stack{}
+	created := map[string]stack.Stack{}
 	for _, name := range []string{"Infra", "Web", "Idle"} {
 		st, err := f.svc.Create(ctx, f.admin, "", false, "", input(name))
 		if err != nil {
@@ -87,7 +87,7 @@ func TestAccServiceRunState(t *testing.T) {
 
 	if err := f.svc.SetRunState(
 		ctx, f.acct, got.ID, kernel.StackState(kernel.RunStateQueued), false,
-	); !errors.Is(err, core.ErrStackState) {
+	); !errors.Is(err, stack.ErrStackState) {
 		t.Errorf("SetRunState(QUEUED) = %v, want ErrStackState", err)
 	}
 	if err := f.svc.SetRunState(

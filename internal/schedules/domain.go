@@ -15,7 +15,7 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	scheduleshttp "github.com/weaveplatform/infraweave/internal/schedules/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/schedules/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -49,7 +49,7 @@ type Deps struct {
 	Runtime runsapi.RuntimeConfigs
 	Ends    runsapi.RunEnds
 	Now     func() time.Time
-	Jobs    core.Jobs
+	Jobs    schedule.Jobs
 	Creator runsapi.Creator
 	Deletes stacksapi.StackDeletes
 	Log     *slog.Logger
@@ -57,7 +57,7 @@ type Deps struct {
 
 // Domain is the schedules domain, constructed once per process.
 type Domain struct {
-	svc   *core.Service
+	svc   *schedule.Service
 	store *postgres.Store
 	api   scheduleshttp.Server
 }
@@ -65,7 +65,7 @@ type Domain struct {
 // New constructs the domain on d.
 func New(d Deps) *Domain {
 	store := postgres.New(d.DB, d.Keys)
-	svc := core.New(core.Deps{
+	svc := schedule.New(schedule.Deps{
 		Store: store, Detections: store, DB: d.DB, Stacks: d.Stacks, States: d.States, Authz: d.Authz,
 		Runtime: d.Runtime, Ends: d.Ends, Now: d.Now,
 		Jobs: d.Jobs, Creator: d.Creator, Deletes: d.Deletes, Log: d.Log,
@@ -99,8 +99,8 @@ func (d *Domain) Sources() []cron.Source { return []cron.Source{d.svc.Source(), 
 // drift detection, for a drift detection configuration.
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
-		{Kind: core.FireKind, Handler: d.svc.Handle, Options: queue.HandlerOptions{Feature: core.Feature}},
-		{Kind: core.DriftKind, Handler: d.svc.HandleDrift, Options: queue.HandlerOptions{Feature: core.DriftFeature}},
+		{Kind: schedule.FireKind, Handler: d.svc.Handle, Options: queue.HandlerOptions{Feature: schedule.Feature}},
+		{Kind: schedule.DriftKind, Handler: d.svc.HandleDrift, Options: queue.HandlerOptions{Feature: schedule.DriftFeature}},
 	}
 }
 

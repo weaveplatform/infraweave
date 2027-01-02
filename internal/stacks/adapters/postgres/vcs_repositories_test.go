@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 func TestAccVCSRepositoryProjection(t *testing.T) {
@@ -243,7 +243,7 @@ func TestAccRepointVCSRepositoryRollback(t *testing.T) {
 
 func TestUnitRepointVCSRepositoryRequiresTransaction(t *testing.T) {
 	store := postgres.New(nil)
-	service := core.New(core.Deps{})
+	service := stack.New(stack.Deps{})
 	repo := stacksapi.VCSRepository{Namespace: "acme", Name: "infra"}
 	for _, target := range []stacksapi.VCSRepository{repo, {Namespace: "acme", Name: "other"}} {
 		if _, err := store.RepointVCSRepository(t.Context(), kernel.AccountID{}, stacksapi.Use{}, repo, target); !errors.Is(err, stacksapi.ErrNoTransaction) {

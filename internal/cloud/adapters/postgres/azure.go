@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
@@ -54,7 +54,7 @@ func SealedColumns() []crypt.Column { return []crypt.Column{clientSecret, previo
 // associated data names it.
 func key(acct kernel.AccountID, id kernel.ULID) []string { return []string{acct.UUID(), id.UUID()} }
 
-var _ core.AzureStore = (*AzureStore)(nil)
+var _ integration.AzureStore = (*AzureStore)(nil)
 
 // azureColumns are an Azure integration's columns as scanAzure reads
 // them.
@@ -65,8 +65,8 @@ const azureColumns = `account_id, id, space_id, name, tenant_id, application_id,
 	coalesce(previous_client_secret_key_id, ''), previous_client_secret_replaced_at,
 	rotation_failing_since`
 
-func scanAzure(row pgx.Row) (core.AzureIntegration, error) {
-	var i core.AzureIntegration
+func scanAzure(row pgx.Row) (integration.AzureIntegration, error) {
+	var i integration.AzureIntegration
 	err := row.Scan(&i.Account, &i.ID, &i.Space, &i.Name, &i.TenantID, &i.ApplicationID,
 		&i.ObjectID, &i.DisplayName, &i.ServicePrincipal, &i.DefaultSubscription, &i.Labels,
 		&i.Autoattach, &i.ConsentProvided, &i.ConsentActor, &i.ConsentAt, &i.CreatedAt,
@@ -84,12 +84,12 @@ const (
 	azureUniqueWrite      = "azure_integration_attachments_write"
 )
 
-// azureWritten answers a write of i's error: a *core.NameTaken for its
+// azureWritten answers a write of i's error: a *integration.NameTaken for its
 // name.
-func azureWritten(err error, i core.AzureIntegration) error {
+func azureWritten(err error, i integration.AzureIntegration) error {
 	switch {
 	case violated(err) == azureUniqueName:
-		return &core.NameTaken{Kind: "Azure integration", Name: i.Name}
+		return &integration.NameTaken{Kind: "Azure integration", Name: i.Name}
 	case err != nil:
 		return fmt.Errorf("cloud: write Azure integration %s: %w", i.ID, sql.Unavailable(err))
 	}
@@ -98,7 +98,7 @@ func azureWritten(err error, i core.AzureIntegration) error {
 
 // Create writes a new integration with secret as its current client
 // secret, sealed to its row, none when secret is nil.
-func (s *AzureStore) Create(ctx context.Context, i core.AzureIntegration, secret *core.ClientSecret) error {
+func (s *AzureStore) Create(ctx context.Context, i integration.AzureIntegration, secret *integration.ClientSecret) error {
 	sealed, keyID, at, err := s.sealed(ctx, clientSecret, i, secret)
 	if err != nil {
 		return err
@@ -118,7 +118,7 @@ func (s *AzureStore) Create(ctx context.Context, i core.AzureIntegration, secret
 
 // sealed is secret sealed into column c of i's row, with its key ID and
 // time; all three nil without a secret.
-func (s *AzureStore) sealed(ctx context.Context, c crypt.Column, i core.AzureIntegration, secret *core.ClientSecret) ([]byte, *string, *time.Time, error) {
+func (s *AzureStore) sealed(ctx context.Context, c crypt.Column, i integration.AzureIntegration, secret *integration.ClientSecret) ([]byte, *string, *time.Time, error) {
 	if secret == nil {
 		return nil, nil, nil, nil
 	}
@@ -132,7 +132,7 @@ func (s *AzureStore) sealed(ctx context.Context, c crypt.Column, i core.AzureInt
 // SetCredential sets the integration's credential type and its current
 // client secret, none when secret is nil, and clears its previous secret
 // and its failing maintenance.
-func (s *AzureStore) SetCredential(ctx context.Context, i core.AzureIntegration, secret *core.ClientSecret) error {
+func (s *AzureStore) SetCredential(ctx context.Context, i integration.AzureIntegration, secret *integration.ClientSecret) error {
 	sealed, keyID, at, err := s.sealed(ctx, clientSecret, i, secret)
 	if err != nil {
 		return err
@@ -152,19 +152,19 @@ func (s *AzureStore) update(ctx context.Context, acct kernel.AccountID, id kerne
 		return fmt.Errorf("cloud: write Azure integration %s: %w", id, sql.Unavailable(err))
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("%w: Azure integration %s", core.ErrNotFound, id)
+		return fmt.Errorf("%w: Azure integration %s", integration.ErrNotFound, id)
 	}
 	return nil
 }
 
 // Secret opens acct's integration id's current client secret.
-func (s *AzureStore) Secret(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Secret, error) {
+func (s *AzureStore) Secret(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Secret, error) {
 	var sealed []byte
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT client_secret_sealed FROM azure_integrations
 		WHERE account_id = $1 AND id = $2`, acct, id).Scan(&sealed)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || (err == nil && sealed == nil):
-		return "", fmt.Errorf("%w: Azure integration %s's client secret", core.ErrNotFound, id)
+		return "", fmt.Errorf("%w: Azure integration %s's client secret", integration.ErrNotFound, id)
 	case err != nil:
 		return "", fmt.Errorf("cloud: read Azure integration %s's client secret: %w", id, sql.Unavailable(err))
 	}
@@ -172,19 +172,19 @@ func (s *AzureStore) Secret(ctx context.Context, acct kernel.AccountID, id kerne
 	if err != nil {
 		return "", fmt.Errorf("cloud: open Azure integration %s's client secret: %w", id, err)
 	}
-	return core.Secret(v.Reveal()), nil
+	return integration.Secret(v.Reveal()), nil
 }
 
 // Rotate makes next the integration's current client secret and its
 // current one, opened and resealed into the previous column, since a
 // column's name is part of the associated data, its previous one,
 // replaced at next.At.
-func (s *AzureStore) Rotate(ctx context.Context, i core.AzureIntegration, next core.ClientSecret) error {
+func (s *AzureStore) Rotate(ctx context.Context, i integration.AzureIntegration, next integration.ClientSecret) error {
 	var current []byte
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT client_secret_sealed FROM azure_integrations
 		WHERE account_id = $1 AND id = $2`, i.Account, i.ID).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("%w: Azure integration %s", core.ErrNotFound, i.ID)
+		return fmt.Errorf("%w: Azure integration %s", integration.ErrNotFound, i.ID)
 	} else if err != nil {
 		return fmt.Errorf("cloud: read Azure integration %s's client secret: %w", i.ID, sql.Unavailable(err))
 	}
@@ -239,7 +239,7 @@ func (s *AzureStore) SetServicePrincipal(ctx context.Context, acct kernel.Accoun
 // by key: the federated credential and worker identity ones, and the
 // client secret ones whose secret is missing or was stored at or before
 // rotate, or whose previous one was replaced at or before remove.
-func (s *AzureStore) Maintainable(ctx context.Context, rotate, remove time.Time, after core.AzureKey, n int) ([]core.AzureIntegration, error) {
+func (s *AzureStore) Maintainable(ctx context.Context, rotate, remove time.Time, after integration.AzureKey, n int) ([]integration.AzureIntegration, error) {
 	return s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE (account_id, id) > ($1, $2) AND (credential_type <> 'CLIENT_SECRET'
 			OR client_secret_created_at IS NULL OR client_secret_created_at <= $3
@@ -249,7 +249,7 @@ func (s *AzureStore) Maintainable(ctx context.Context, rotate, remove time.Time,
 
 // Write replaces the integration's fields but its tenant and its
 // application, and sets its version.
-func (s *AzureStore) Write(ctx context.Context, i core.AzureIntegration) error {
+func (s *AzureStore) Write(ctx context.Context, i integration.AzureIntegration) error {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE azure_integrations SET space_id = $3, name = $4,
 			service_principal_object_id = $5, default_subscription_id = $6, labels = $7,
 			autoattach_enabled = $8, admin_consent_provided = $9, consent_actor = $10,
@@ -261,41 +261,41 @@ func (s *AzureStore) Write(ctx context.Context, i core.AzureIntegration) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("%w: Azure integration %s", core.ErrNotFound, i.ID)
+		return fmt.Errorf("%w: Azure integration %s", integration.ErrNotFound, i.ID)
 	}
 	return nil
 }
 
 // Get reads acct's integration id.
-func (s *AzureStore) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock core.Lock) (core.AzureIntegration, error) {
+func (s *AzureStore) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock integration.Lock) (integration.AzureIntegration, error) {
 	return s.one(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 AND id = $2`+locks[lock], id.String(), acct, id)
 }
 
 // ByName reads acct's integration name.
-func (s *AzureStore) ByName(ctx context.Context, acct kernel.AccountID, name string) (core.AzureIntegration, error) {
+func (s *AzureStore) ByName(ctx context.Context, acct kernel.AccountID, name string) (integration.AzureIntegration, error) {
 	return s.one(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 AND name = $2`, name, acct, name)
 }
 
-func (s *AzureStore) one(ctx context.Context, q, what string, args ...any) (core.AzureIntegration, error) {
+func (s *AzureStore) one(ctx context.Context, q, what string, args ...any) (integration.AzureIntegration, error) {
 	i, err := scanAzure(tx.Q(ctx, s.db).QueryRow(ctx, q, args...))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.AzureIntegration{}, fmt.Errorf("%w: Azure integration %s", core.ErrNotFound, what)
+		return integration.AzureIntegration{}, fmt.Errorf("%w: Azure integration %s", integration.ErrNotFound, what)
 	case err != nil:
-		return core.AzureIntegration{}, fmt.Errorf("cloud: read Azure integration %s: %w", what,
+		return integration.AzureIntegration{}, fmt.Errorf("cloud: read Azure integration %s: %w", what,
 			sql.Unavailable(err))
 	}
 	return i, nil
 }
 
-func (s *AzureStore) many(ctx context.Context, q string, args ...any) ([]core.AzureIntegration, error) {
+func (s *AzureStore) many(ctx context.Context, q string, args ...any) ([]integration.AzureIntegration, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read Azure integrations: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.AzureIntegration, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (integration.AzureIntegration, error) {
 		return scanAzure(row)
 	})
 	if err != nil {
@@ -305,13 +305,13 @@ func (s *AzureStore) many(ctx context.Context, q string, args ...any) ([]core.Az
 }
 
 // ByIDs reads those of acct's integrations ids that it has, keyed by ID.
-func (s *AzureStore) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.AzureIntegration, error) {
+func (s *AzureStore) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]integration.AzureIntegration, error) {
 	all, err := s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 AND id = ANY($2)`, acct, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[kernel.ULID]core.AzureIntegration, len(all))
+	out := make(map[kernel.ULID]integration.AzureIntegration, len(all))
 	for _, i := range all {
 		out[i.ID] = i
 	}
@@ -320,7 +320,7 @@ func (s *AzureStore) ByIDs(ctx context.Context, acct kernel.AccountID, ids []ker
 
 // List reads a page of acct's integrations in spaces, by name in byte
 // order, which the names' unique key keeps total.
-func (s *AzureStore) List(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, page core.Page) ([]core.AzureIntegration, bool, error) {
+func (s *AzureStore) List(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, page integration.Page) ([]integration.AzureIntegration, bool, error) {
 	all, err := s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 AND space_id = ANY($2) AND name COLLATE "C" > $3
 		ORDER BY name COLLATE "C" LIMIT $4`, acct, spaces, page.After, page.Limit+1)
@@ -336,7 +336,7 @@ func (s *AzureStore) List(ctx context.Context, acct kernel.AccountID, spaces []k
 // Labelled reads acct's integrations in spaces with auto-attachment
 // enabled and a default subscription that carry any of labels, through
 // the labels' GIN index.
-func (s *AzureStore) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]core.AzureIntegration, error) {
+func (s *AzureStore) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]integration.AzureIntegration, error) {
 	return s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 AND space_id = ANY($2) AND autoattach_enabled
 			AND default_subscription_id IS NOT NULL AND labels && $3::text[]
@@ -370,7 +370,7 @@ func count(ctx context.Context, db DB, q string, acct kernel.AccountID) (int, er
 }
 
 // Oldest reads up to n of acct's integrations, oldest first.
-func (s *AzureStore) Oldest(ctx context.Context, acct kernel.AccountID, n int) ([]core.AzureIntegration, error) {
+func (s *AzureStore) Oldest(ctx context.Context, acct kernel.AccountID, n int) ([]integration.AzureIntegration, error) {
 	return s.many(ctx, `SELECT `+azureColumns+` FROM azure_integrations
 		WHERE account_id = $1 ORDER BY created_at, id LIMIT $2`, acct, n)
 }
@@ -390,26 +390,26 @@ func (s *AzureStore) Delete(ctx context.Context, acct kernel.AccountID, id kerne
 const azureAttachmentColumns = `account_id, id, integration_id, stack_id, read, write,
 	subscription_id, created_at`
 
-func scanAzureAttachment(row pgx.Row) (core.Attachment, error) {
-	var a core.Attachment
+func scanAzureAttachment(row pgx.Row) (integration.Attachment, error) {
+	var a integration.Attachment
 	err := row.Scan(&a.Account, &a.ID, &a.Integration, &a.Stack, &a.Read, &a.Write,
 		&a.Subscription, &a.CreatedAt)
 	return a, err //nolint:wrapcheck // callers name the read
 }
 
 // azureConflict answers a write of an attachment of stack's error: a
-// *core.Conflict for each unique key it breaks.
+// *integration.Conflict for each unique key it breaks.
 func azureConflict(err error, stack kernel.ULID) error {
 	switch violated(err) {
 	case "":
 	case azureUniqueRead:
-		return &core.Conflict{Detail: "the stack has a read Azure attachment already; " +
+		return &integration.Conflict{Detail: "the stack has a read Azure attachment already; " +
 			"a stack has one read and one write Azure attachment"}
 	case azureUniqueWrite:
-		return &core.Conflict{Detail: "the stack has a write Azure attachment already; " +
+		return &integration.Conflict{Detail: "the stack has a write Azure attachment already; " +
 			"a stack has one read and one write Azure attachment"}
 	case azureUniqueAttachment:
-		return &core.Conflict{Detail: "the Azure integration is attached to the stack already"}
+		return &integration.Conflict{Detail: "the Azure integration is attached to the stack already"}
 	}
 	if err != nil {
 		return fmt.Errorf("cloud: attach an Azure integration to stack %s: %w", stack, sql.Unavailable(err))
@@ -418,7 +418,7 @@ func azureConflict(err error, stack kernel.ULID) error {
 }
 
 // Attach writes a.
-func (s *AzureStore) Attach(ctx context.Context, a core.Attachment) error {
+func (s *AzureStore) Attach(ctx context.Context, a integration.Attachment) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO azure_integration_attachments (`+
 		azureAttachmentColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		a.Account, a.ID, a.Integration, a.Stack, a.Read, a.Write, a.Subscription, a.CreatedAt)
@@ -433,20 +433,20 @@ func (s *AzureStore) SetAttachment(ctx context.Context, acct kernel.AccountID, i
 		SET read = $3, write = $4, subscription_id = $5 WHERE account_id = $1 AND id = $2
 		RETURNING stack_id`, acct, id, read, write, subscription).Scan(&stack)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("%w: attachment %s", core.ErrNotFound, id)
+		return fmt.Errorf("%w: attachment %s", integration.ErrNotFound, id)
 	}
 	return azureConflict(err, stack)
 }
 
 // Attachment reads acct's attachment id.
-func (s *AzureStore) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Attachment, error) {
+func (s *AzureStore) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Attachment, error) {
 	a, err := scanAzureAttachment(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+azureAttachmentColumns+`
 		FROM azure_integration_attachments WHERE account_id = $1 AND id = $2`, acct, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Attachment{}, fmt.Errorf("%w: attachment %s", core.ErrNotFound, id)
+		return integration.Attachment{}, fmt.Errorf("%w: attachment %s", integration.ErrNotFound, id)
 	case err != nil:
-		return core.Attachment{}, fmt.Errorf("cloud: read Azure attachment %s: %w", id,
+		return integration.Attachment{}, fmt.Errorf("cloud: read Azure attachment %s: %w", id,
 			sql.Unavailable(err))
 	}
 	return a, nil
@@ -464,7 +464,7 @@ func (s *AzureStore) Detach(ctx context.Context, acct kernel.AccountID, id kerne
 
 // Attachments reads the attachments of integrations, or of stacks when
 // byStack is set, keyed by that ID, oldest first.
-func (s *AzureStore) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *AzureStore) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]integration.Attachment, error) {
 	key := "integration_id"
 	if byStack {
 		key = "stack_id"
@@ -475,13 +475,13 @@ func (s *AzureStore) Attachments(ctx context.Context, acct kernel.AccountID, ids
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read Azure attachments: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Attachment, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (integration.Attachment, error) {
 		return scanAzureAttachment(row)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read Azure attachments: %w", sql.Unavailable(err))
 	}
-	out := map[kernel.ULID][]core.Attachment{}
+	out := map[kernel.ULID][]integration.Attachment{}
 	for _, a := range all {
 		k := a.Integration
 		if byStack {

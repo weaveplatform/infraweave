@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -20,7 +20,7 @@ func TestAccPolicyPresenceSharesEffectiveSelectionWithoutRuntimeOrEvidence(t *te
 	request := policyapi.SelectionRequest{Account: f.principal.AccountID, Type: policyapi.Push, Target: policyapi.Target{Kind: policyapi.StackTarget, ID: f.stacks.stack.ID}}
 	// This reader has no runtime or event sink; invalid stored bodies below also
 	// make an accidental evaluator call observable without inspecting OPA internals.
-	reader := core.New(core.Deps{DB: f.db, Store: f.store, Stacks: f.stacks, Spaces: f.spaces})
+	reader := policy.New(policy.Deps{DB: f.db, Store: f.store, Stacks: f.stacks, Spaces: f.spaces})
 	assert := func(want bool) {
 		t.Helper()
 		before := f.count(t, "events")
@@ -33,7 +33,7 @@ func TestAccPolicyPresenceSharesEffectiveSelectionWithoutRuntimeOrEvidence(t *te
 	p, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Inherited push", Type: rego.Push, Body: "package infraweave\ntrack := true", Labels: []string{"autoattach:prod"}},
+		policy.Input{Name: "Inherited push", Type: rego.Push, Body: "package infraweave\ntrack := true", Labels: []string{"autoattach:prod"}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestAccPolicyPresenceSharesEffectiveSelectionWithoutRuntimeOrEvidence(t *te
 		t.Fatal(err)
 	}
 	assert(false)
-	p, err = f.svc.Create(t.Context(), f.principal, core.Input{Name: "Explicit push", Type: rego.Push, Body: "package infraweave\npropose := true"})
+	p, err = f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Explicit push", Type: rego.Push, Body: "package infraweave\npropose := true"})
 	if err != nil {
 		t.Fatal(err)
 	}

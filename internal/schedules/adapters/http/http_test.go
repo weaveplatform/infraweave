@@ -17,7 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -30,28 +30,30 @@ type db struct{}
 
 func (db) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return noTx{}, nil }
 
-// memory is a core.Store over a map; firing is not the handlers'.
+// memory is a schedule.Store over a map; firing is not the handlers'.
 type memory struct {
-	core.Store
+	schedule.Store
 	mu   sync.Mutex
-	rows map[kernel.ULID]core.Schedule
+	rows map[kernel.ULID]schedule.Schedule
 }
 
-func (m *memory) Create(_ context.Context, s core.Schedule) error {
+func (m *memory) Create(_ context.Context, s schedule.Schedule) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rows[s.ID] = s
 	return nil
 }
 
-func (m *memory) Write(ctx context.Context, s core.Schedule, _ bool) error { return m.Create(ctx, s) }
+func (m *memory) Write(ctx context.Context, s schedule.Schedule, _ bool) error {
+	return m.Create(ctx, s)
+}
 
-func (m *memory) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID, _ bool) (core.Schedule, error) {
+func (m *memory) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID, _ bool) (schedule.Schedule, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.rows[id]
 	if !ok {
-		return core.Schedule{}, core.ErrNotFound
+		return schedule.Schedule{}, schedule.ErrNotFound
 	}
 	return s, nil
 }
@@ -63,8 +65,8 @@ func (m *memory) Delete(_ context.Context, _ kernel.AccountID, id kernel.ULID) e
 	return nil
 }
 
-func (*memory) ByStacks(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]core.Schedule, error) {
-	return map[kernel.ULID][]core.Schedule{}, nil
+func (*memory) ByStacks(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]schedule.Schedule, error) {
+	return map[kernel.ULID][]schedule.Schedule{}, nil
 }
 
 func (*memory) DeleteStack(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
@@ -132,9 +134,9 @@ func newFixture(t *testing.T) fixture {
 	acct := kernel.NewAccountID()
 	web := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "web"}
 	a, rt := &authz{}, &runtime{}
-	dets, e := &detections{rows: map[kernel.ULID]core.Detection{}}, &ends{}
-	svc := core.New(core.Deps{
-		Store: &memory{rows: map[kernel.ULID]core.Schedule{}}, Detections: dets, DB: db{}, Stacks: stacks{web: web},
+	dets, e := &detections{rows: map[kernel.ULID]schedule.Detection{}}, &ends{}
+	svc := schedule.New(schedule.Deps{
+		Store: &memory{rows: map[kernel.ULID]schedule.Schedule{}}, Detections: dets, DB: db{}, Stacks: stacks{web: web},
 		Authz: a, Runtime: rt, Ends: e,
 	})
 	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{

@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 )
 
 // StreamName is the schedules stream's name in schema_migrations.
@@ -83,7 +83,7 @@ type Store struct {
 // New returns the store on db, sealing runtime variables under seal.
 func New(db DB, seal Sealer) *Store { return &Store{db: db, seal: seal} }
 
-var _ core.Store = (*Store)(nil)
+var _ schedule.Store = (*Store)(nil)
 
 // columns are a schedule's columns as scan reads them.
 const columns = `account_id, id, stack_id, kind, coalesce(name, ''), coalesce(command, ''),
@@ -91,8 +91,8 @@ const columns = `account_id, id, stack_id, kind, coalesce(name, ''), coalesce(co
 	should_delete_resources, runtime_config, created_at, updated_at, version`
 
 // scan reads a row of columns, and then into more.
-func scan(row pgx.Row, more ...any) (core.Schedule, error) {
-	var s core.Schedule
+func scan(row pgx.Row, more ...any) (schedule.Schedule, error) {
+	var s schedule.Schedule
 	var runtime []byte
 	err := row.Scan(append([]any{
 		&s.Account, &s.ID, &s.Stack, &s.Kind, &s.Name, &s.Command,
@@ -106,7 +106,7 @@ func scan(row pgx.Row, more ...any) (core.Schedule, error) {
 }
 
 // sealed is s's environment sealed to its row, nil when it has none.
-func (st *Store) sealed(ctx context.Context, s core.Schedule) ([]byte, error) {
+func (st *Store) sealed(ctx context.Context, s schedule.Schedule) ([]byte, error) {
 	if len(s.Environment) == 0 {
 		return nil, nil
 	}
@@ -152,7 +152,7 @@ func jsonb(raw json.RawMessage) any {
 }
 
 // Create writes a new schedule.
-func (st *Store) Create(ctx context.Context, s core.Schedule) error {
+func (st *Store) Create(ctx context.Context, s schedule.Schedule) error {
 	sealed, err := st.sealed(ctx, s)
 	if err != nil {
 		return err
@@ -172,7 +172,7 @@ func (st *Store) Create(ctx context.Context, s core.Schedule) error {
 
 // Write replaces the schedule's fields, sets its version and clears its
 // fired_at, keeping its sealed environment when keepEnvironment is set.
-func (st *Store) Write(ctx context.Context, s core.Schedule, keepEnvironment bool) error {
+func (st *Store) Write(ctx context.Context, s schedule.Schedule, keepEnvironment bool) error {
 	sealed, err := st.sealed(ctx, s)
 	if err != nil {
 		return err
@@ -192,17 +192,17 @@ func (st *Store) Write(ctx context.Context, s core.Schedule, keepEnvironment boo
 }
 
 // Get reads acct's schedule id, locked FOR UPDATE when lock is set.
-func (st *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (core.Schedule, error) {
+func (st *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (schedule.Schedule, error) {
 	q := `SELECT ` + columns + ` FROM scheduled_jobs WHERE account_id = $1 AND id = $2`
 	if lock {
 		q += ` FOR UPDATE`
 	}
 	s, err := scan(tx.Q(ctx, st.db).QueryRow(ctx, q, acct, id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return core.Schedule{}, core.ErrNotFound
+		return schedule.Schedule{}, schedule.ErrNotFound
 	}
 	if err != nil {
-		return core.Schedule{}, fmt.Errorf("schedules: read schedule %s: %w", id, sql.Unavailable(err))
+		return schedule.Schedule{}, fmt.Errorf("schedules: read schedule %s: %w", id, sql.Unavailable(err))
 	}
 	return s, nil
 }
@@ -218,19 +218,19 @@ func (st *Store) Delete(ctx context.Context, acct kernel.AccountID, id kernel.UL
 
 // ByStacks reads the schedules of each of stacks, keyed by stack ID, by
 // creation.
-func (st *Store) ByStacks(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]core.Schedule, error) {
+func (st *Store) ByStacks(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]schedule.Schedule, error) {
 	rows, err := tx.Q(ctx, st.db).Query(ctx, `SELECT `+columns+` FROM scheduled_jobs
 		WHERE account_id = $1 AND stack_id = ANY($2) ORDER BY created_at, id`, acct, stacks)
 	if err != nil {
 		return nil, fmt.Errorf("schedules: read stacks' schedules: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (core.Schedule, error) {
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (schedule.Schedule, error) {
 		return scan(r)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("schedules: read stacks' schedules: %w", sql.Unavailable(err))
 	}
-	out := map[kernel.ULID][]core.Schedule{}
+	out := map[kernel.ULID][]schedule.Schedule{}
 	for _, s := range all {
 		out[s.Stack] = append(out[s.Stack], s)
 	}
@@ -277,14 +277,14 @@ func (st *Store) Audit(ctx context.Context, e kernel.AuditEntry) error {
 
 // Due locks up to limit schedules due at now, earliest first, passing
 // over rows another transaction holds.
-func (st *Store) Due(ctx context.Context, now time.Time, limit int) ([]core.Schedule, error) {
+func (st *Store) Due(ctx context.Context, now time.Time, limit int) ([]schedule.Schedule, error) {
 	rows, err := tx.Q(ctx, st.db).Query(ctx, `SELECT `+columns+` FROM scheduled_jobs
 		WHERE next_fire_at <= $1 ORDER BY next_fire_at, account_id, id LIMIT $2
 		FOR UPDATE SKIP LOCKED`, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("schedules: read due schedules: %w", sql.Unavailable(err))
 	}
-	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (core.Schedule, error) {
+	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (schedule.Schedule, error) {
 		return scan(r)
 	})
 	if err != nil {
@@ -294,7 +294,7 @@ func (st *Store) Due(ctx context.Context, now time.Time, limit int) ([]core.Sche
 }
 
 // Advance sets each schedule's next fire time in one statement.
-func (st *Store) Advance(ctx context.Context, next []core.Next) error {
+func (st *Store) Advance(ctx context.Context, next []schedule.Next) error {
 	accounts := make([]kernel.AccountID, len(next))
 	ids := make([]kernel.ULID, len(next))
 	ats := make([]*time.Time, len(next))
@@ -311,26 +311,26 @@ func (st *Store) Advance(ctx context.Context, next []core.Next) error {
 
 // Firing reads acct's schedule id locked FOR UPDATE, with its environment
 // opened.
-func (st *Store) Firing(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Schedule, error) {
+func (st *Store) Firing(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (schedule.Schedule, error) {
 	var sealed []byte
 	s, err := scan(tx.Q(ctx, st.db).QueryRow(ctx, `SELECT `+columns+`, runtime_environment_sealed
 		FROM scheduled_jobs WHERE account_id = $1 AND id = $2 FOR UPDATE`, acct, id), &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return core.Schedule{}, core.ErrNotFound
+		return schedule.Schedule{}, schedule.ErrNotFound
 	}
 	if err != nil {
-		return core.Schedule{}, fmt.Errorf("schedules: read schedule %s: %w", id, sql.Unavailable(err))
+		return schedule.Schedule{}, fmt.Errorf("schedules: read schedule %s: %w", id, sql.Unavailable(err))
 	}
 	if sealed == nil {
 		return s, nil
 	}
 	plain, err := st.seal.OpenColumn(ctx, environment, []string{acct.UUID(), id.UUID()}, sealed)
 	if err != nil {
-		return core.Schedule{}, fmt.Errorf("schedules: open the environment of %s: %w", id, err)
+		return schedule.Schedule{}, fmt.Errorf("schedules: open the environment of %s: %w", id, err)
 	}
 	var vs []variable
 	if err := json.Unmarshal(plain.Reveal(), &vs); err != nil {
-		return core.Schedule{}, fmt.Errorf("schedules: decode the environment of %s: %w", id, err)
+		return schedule.Schedule{}, fmt.Errorf("schedules: decode the environment of %s: %w", id, err)
 	}
 	for _, v := range vs {
 		s.Environment = append(s.Environment, runsapi.Variable{Name: v.Key, Value: v.Value})

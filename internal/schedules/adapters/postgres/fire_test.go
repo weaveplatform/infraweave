@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/schedules/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 )
 
 // TestAccFiringStore checks the firing reads and writes: Due locks the
@@ -29,9 +29,9 @@ func TestAccFiringStore(t *testing.T) {
 	s := postgres.New(db, keyring(t, db))
 	acct, stack := kernel.NewAccountID(), kernel.NewULID()
 	now := time.Now().UTC().Truncate(time.Second)
-	mk := func(next time.Time, env []runsapi.Variable) core.Schedule {
-		sc := core.Schedule{
-			Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: core.Run,
+	mk := func(next time.Time, env []runsapi.Variable) schedule.Schedule {
+		sc := schedule.Schedule{
+			Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: schedule.Run,
 			Cron: []string{"* * * * *"}, Timezone: "UTC", NextFire: &next, CreatedAt: now, UpdatedAt: now,
 			Version: 1,
 		}
@@ -76,7 +76,7 @@ func TestAccFiringStore(t *testing.T) {
 	wg.Wait()
 
 	next := now.Add(time.Minute)
-	if err := s.Advance(ctx, []core.Next{{Account: acct, ID: early.ID, At: &next}, {Account: acct, ID: late.ID}}); err != nil {
+	if err := s.Advance(ctx, []schedule.Next{{Account: acct, ID: early.ID, At: &next}, {Account: acct, ID: late.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.Get(ctx, acct, early.ID, false); !got.NextFire.Equal(next) {
@@ -95,7 +95,7 @@ func TestAccFiringStore(t *testing.T) {
 			t.Errorf("firing without variables = %+v, %v", got, err)
 		}
 		_, err = s.Firing(ctx, kernel.NewAccountID(), early.ID)
-		if !errors.Is(err, core.ErrNotFound) {
+		if !errors.Is(err, schedule.ErrNotFound) {
 			t.Errorf("another account's firing = %v", err)
 		}
 		return nil
@@ -136,8 +136,8 @@ func TestAccFiringStoreFails(t *testing.T) {
 	keys := keyring(t, db)
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
 	now := time.Now().UTC()
-	sc := core.Schedule{
-		Account: acct, ID: id, Stack: kernel.NewULID(), Kind: core.Run, Timestamp: &now, NextFire: &now,
+	sc := schedule.Schedule{
+		Account: acct, ID: id, Stack: kernel.NewULID(), Kind: schedule.Run, Timestamp: &now, NextFire: &now,
 		RuntimeConfig: json.RawMessage(`{}`), Environment: []runsapi.Variable{{Name: "A", Value: "b"}},
 		CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
@@ -153,7 +153,7 @@ func TestAccFiringStoreFails(t *testing.T) {
 	if _, err := s.Due(ctx, now, 1); err == nil {
 		t.Error("due on a closed pool")
 	}
-	if err := s.Advance(ctx, []core.Next{{Account: acct, ID: id}}); err == nil {
+	if err := s.Advance(ctx, []schedule.Next{{Account: acct, ID: id}}); err == nil {
 		t.Error("advance on a closed pool")
 	}
 	if _, err := s.Firing(ctx, acct, id); err == nil {
@@ -178,8 +178,8 @@ func TestAccConcurrentTickers(t *testing.T) {
 	const schedules = 2*cron.Batch + 30
 	for i := range schedules {
 		due := now.Add(-time.Duration(i+1) * time.Minute)
-		sc := core.Schedule{
-			Account: acct, ID: kernel.NewULID(), Stack: kernel.NewULID(), Kind: core.Task, Command: "make",
+		sc := schedule.Schedule{
+			Account: acct, ID: kernel.NewULID(), Stack: kernel.NewULID(), Kind: schedule.Task, Command: "make",
 			NextFire: &due, CreatedAt: now, UpdatedAt: now, Version: 1,
 		}
 		if i%2 == 0 {
@@ -191,7 +191,7 @@ func TestAccConcurrentTickers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc := core.New(core.Deps{Store: s, DB: db, Jobs: queue.New(db), Now: func() time.Time { return now }})
+	svc := schedule.New(schedule.Deps{Store: s, DB: db, Jobs: queue.New(db), Now: func() time.Time { return now }})
 	log := slog.New(slog.DiscardHandler)
 	var wg sync.WaitGroup
 	for range 2 {
@@ -208,7 +208,7 @@ func TestAccConcurrentTickers(t *testing.T) {
 	count := func() (jobs, keys int) {
 		t.Helper()
 		if err := db.QueryRow(ctx, `SELECT count(*), count(DISTINCT unique_key) FROM jobs
-			WHERE kind = $1 AND account_id = $2`, core.FireKind.Name, acct).Scan(&jobs, &keys); err != nil {
+			WHERE kind = $1 AND account_id = $2`, schedule.FireKind.Name, acct).Scan(&jobs, &keys); err != nil {
 			t.Fatal(err)
 		}
 		return jobs, keys

@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -144,7 +144,7 @@ func (s *Store) DeleteOrganization(ctx context.Context, org kernel.OrganizationI
 				return fmt.Errorf("features: %w", sql.Unavailable(err))
 			}
 		}
-		return s.tell(ctx, q, core.InvalidateKey(org))
+		return s.tell(ctx, q, entitlement.InvalidateKey(org))
 	})
 	if err != nil {
 		return fmt.Errorf("delete organization %s: %w", org, err)
@@ -206,7 +206,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct kernel.AccountID) error 
 				return fmt.Errorf("features: %w", sql.Unavailable(err))
 			}
 		}
-		return s.tell(ctx, q, core.AccountKey(acct))
+		return s.tell(ctx, q, entitlement.AccountKey(acct))
 	})
 	if err != nil {
 		return fmt.Errorf("delete account %s: %w", acct, err)
@@ -214,10 +214,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct kernel.AccountID) error 
 	return nil
 }
 
-// entitlement reads an organization's entitlement in one statement: its
+// readEntitlement reads an organization's entitlement in one statement: its
 // features are its tier's and its grants', and each limit's value is the
 // grant's when one exists, else the tier's, a grant of NULL lifting it.
-const entitlement = `
+const readEntitlement = `
 SELECT e.tier, e.entitlement_version,
   ARRAY(SELECT f.feature FROM (
       SELECT feature FROM tier_features WHERE tier = e.tier
@@ -235,7 +235,7 @@ FROM organization_entitlements e WHERE e.organization_id = $1`
 // Entitlement reads org's entitlement, locking its row until ctx's
 // transaction ends when lock is set.
 func (s *Store) Entitlement(ctx context.Context, org kernel.OrganizationID, lock bool) (featuresapi.Entitlement, error) {
-	query := entitlement
+	query := readEntitlement
 	if lock {
 		query += ` FOR UPDATE OF e`
 	}
@@ -329,7 +329,7 @@ func (s *Store) Seed(ctx context.Context, seeds []catalogue.Tier) error {
 		}
 		// Delivered on commit, so a replica already serving drops the
 		// tiers and entitlements it read before this release's seeds.
-		return s.tell(ctx, q, core.TiersKey)
+		return s.tell(ctx, q, entitlement.TiersKey)
 	})
 	if err != nil {
 		return fmt.Errorf("seed the tiers: %w", err)

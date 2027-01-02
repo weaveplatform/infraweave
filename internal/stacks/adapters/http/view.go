@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 )
 
@@ -27,7 +27,7 @@ import (
 // record or rollback, which views reads from the configuration, cloud,
 // runs and state domains. Other attachment, dependency and managed-resource projections
 // start empty for the owning domain to populate.
-func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, versions effective) (api.Stack, error) {
+func viewOf(st stack.Stack, space string, held []accessapi.Action, starred bool, versions effective) (api.Stack, error) {
 	vendor, err := vendorView(st, versions)
 	if err != nil {
 		return api.Stack{}, err
@@ -117,7 +117,7 @@ func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, 
 // is its terraformVersion when it has one, which takes precedence. A
 // Terragrunt stack's useStateManagement is whether infraweave keeps its
 // state, as its create decided.
-func vendorView(st core.Stack, versions effective) (*api.StackConfigVendor, error) {
+func vendorView(st stack.Stack, versions effective) (*api.StackConfigVendor, error) {
 	var c struct {
 		Version                    *string `json:"version"`
 		WorkflowTool               *string `json:"workflowTool"`
@@ -231,7 +231,7 @@ type resolver struct {
 }
 
 // versions are st's effective versions.
-func (r resolver) versions(ctx context.Context, st core.Stack) (out effective, err error) {
+func (r resolver) versions(ctx context.Context, st stack.Stack) (out effective, err error) {
 	switch iac.Kind(st.Vendor) {
 	case iac.Terragrunt:
 		out.terragrunt, err = r.terragrunt(ctx, st)
@@ -246,7 +246,7 @@ func (r resolver) versions(ctx context.Context, st core.Stack) (out effective, e
 // ranged is the release of vendor that st's runs take when its version is
 // a range, nil otherwise. The version is its terraformVersion, else its
 // vendor settings' version, as its runs' handover reads it.
-func (r resolver) ranged(ctx context.Context, vendor vendorsapi.Vendor, st core.Stack) (*string, error) {
+func (r resolver) ranged(ctx context.Context, vendor vendorsapi.Vendor, st stack.Stack) (*string, error) {
 	constraint := set(st.TerraformVersion)
 	if constraint == nil {
 		var c struct {
@@ -273,7 +273,7 @@ func (r resolver) ranged(ctx context.Context, vendor vendorsapi.Vendor, st core.
 // is set, as its runs' handover resolves them.
 //
 // ref: decision 0008 § "The run specification and its secrets"
-func (r resolver) terragrunt(ctx context.Context, st core.Stack) (api.EffectiveTerragruntVersionResult, error) {
+func (r resolver) terragrunt(ctx context.Context, st stack.Stack) (api.EffectiveTerragruntVersionResult, error) {
 	s := terragrunt.Read(st.VendorConfig)
 	out := api.EffectiveTerragruntVersionResult{Tool: api.TerragruntTool(s.ToolName())}
 	var err error

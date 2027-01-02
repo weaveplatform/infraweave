@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	entitlement "github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"

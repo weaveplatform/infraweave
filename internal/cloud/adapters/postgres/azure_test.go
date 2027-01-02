@@ -17,7 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -32,18 +32,18 @@ type apps struct {
 	deleteErr error
 	deleted   []string
 	passwords map[string][]string
-	creds     map[string][]core.FederatedCredential
+	creds     map[string][]integration.FederatedCredential
 	keys      int
 	// passwordErr fails adding and removing passwords, credErr every
 	// federated credential call, and spErr reading a service principal.
 	passwordErr, credErr, spErr error
 }
 
-func (a *apps) AddPassword(_ context.Context, id string, _ time.Time) (core.ClientSecret, error) {
+func (a *apps) AddPassword(_ context.Context, id string, _ time.Time) (integration.ClientSecret, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.passwordErr != nil {
-		return core.ClientSecret{}, a.passwordErr
+		return integration.ClientSecret{}, a.passwordErr
 	}
 	if a.passwords == nil {
 		a.passwords = map[string][]string{}
@@ -51,7 +51,7 @@ func (a *apps) AddPassword(_ context.Context, id string, _ time.Time) (core.Clie
 	a.keys++
 	key := fmt.Sprintf("key-%d", a.keys)
 	a.passwords[id] = append(a.passwords[id], key)
-	return core.ClientSecret{KeyID: key, Value: core.Secret("secret-" + key)}, nil
+	return integration.ClientSecret{KeyID: key, Value: integration.Secret("secret-" + key)}, nil
 }
 
 func (a *apps) RemovePassword(_ context.Context, id, key string) error {
@@ -70,20 +70,20 @@ func (a *apps) Passwords(_ context.Context, id string) ([]string, error) {
 	return slices.Clone(a.passwords[id]), a.passwordErr
 }
 
-func (a *apps) FederatedCredentials(_ context.Context, id string) ([]core.FederatedCredential, error) {
+func (a *apps) FederatedCredentials(_ context.Context, id string) ([]integration.FederatedCredential, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return slices.Clone(a.creds[id]), a.credErr
 }
 
-func (a *apps) AddFederatedCredential(_ context.Context, id string, c core.FederatedCredential) error {
+func (a *apps) AddFederatedCredential(_ context.Context, id string, c integration.FederatedCredential) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.credErr != nil {
 		return a.credErr
 	}
 	if a.creds == nil {
-		a.creds = map[string][]core.FederatedCredential{}
+		a.creds = map[string][]integration.FederatedCredential{}
 	}
 	a.creds[id] = append(a.creds[id], c)
 	return nil
@@ -95,11 +95,11 @@ func (a *apps) DeleteFederatedCredential(_ context.Context, id, name string) err
 	if a.credErr != nil {
 		return a.credErr
 	}
-	a.creds[id] = slices.DeleteFunc(a.creds[id], func(c core.FederatedCredential) bool { return c.Name == name })
+	a.creds[id] = slices.DeleteFunc(a.creds[id], func(c integration.FederatedCredential) bool { return c.Name == name })
 	return nil
 }
 
-func (a *apps) ServicePrincipal(context.Context, string, string, core.Secret) (string, error) {
+func (a *apps) ServicePrincipal(context.Context, string, string, integration.Secret) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return "sp-object", a.spErr
@@ -113,17 +113,17 @@ func (a *apps) passwordsOf(id string) []string {
 }
 
 // credsOf are the federated credentials of the application id.
-func (a *apps) credsOf(id string) []core.FederatedCredential {
+func (a *apps) credsOf(id string) []integration.FederatedCredential {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return slices.Clone(a.creds[id])
 }
 
-func (a *apps) Create(_ context.Context, name string) (core.Application, error) {
+func (a *apps) Create(_ context.Context, name string) (integration.Application, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.createErr != nil {
-		return core.Application{}, a.createErr
+		return integration.Application{}, a.createErr
 	}
 	if a.held == nil {
 		a.held = map[string]string{}
@@ -131,7 +131,7 @@ func (a *apps) Create(_ context.Context, name string) (core.Application, error) 
 	a.n++
 	id := "00000000-0000-0000-0000-00000000000" + string(rune('0'+a.n%10))
 	a.held["obj-"+id] = name
-	return core.Application{AppID: id, ObjectID: "obj-" + id}, nil
+	return integration.Application{AppID: id, ObjectID: "obj-" + id}, nil
 }
 
 func (a *apps) Delete(_ context.Context, id string) error {
@@ -160,7 +160,7 @@ const (
 
 // createAzure creates an Azure integration named name in space as the
 // admin, with in's other fields, failing the test on a refusal.
-func (f *fixture) createAzure(t *testing.T, name, space string, in core.AzureInput) core.AzureIntegration {
+func (f *fixture) createAzure(t *testing.T, name, space string, in integration.AzureInput) integration.AzureIntegration {
 	t.Helper()
 	in.Name, in.Space = name, space
 	if in.TenantID == "" {
@@ -173,7 +173,7 @@ func (f *fixture) createAzure(t *testing.T, name, space string, in core.AzureInp
 	return i
 }
 
-func (f *fixture) attachAzure(t *testing.T, i core.AzureIntegration, slug string, read, write bool, sub *string) core.Attachment {
+func (f *fixture) attachAzure(t *testing.T, i integration.AzureIntegration, slug string, read, write bool, sub *string) integration.Attachment {
 	t.Helper()
 	a, _, err := f.svc.AttachAzure(t.Context(), f.admin, slug, i.ID.String(), read, write, sub)
 	if err != nil {
@@ -182,7 +182,7 @@ func (f *fixture) attachAzure(t *testing.T, i core.AzureIntegration, slug string
 	return a
 }
 
-func azureNames(all []core.AzureIntegration) string {
+func azureNames(all []integration.AzureIntegration) string {
 	out := make([]string, len(all))
 	for n, i := range all {
 		out[n] = i.Name
@@ -193,7 +193,7 @@ func azureNames(all []core.AzureIntegration) string {
 func TestAccAzureCreateReadAndList(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{
 		TenantID: strings.ToUpper(customer), DefaultSubscription: ptr(sub1), Labels: []string{"b", "a", "a"},
 		Autoattach: true,
 	})
@@ -224,39 +224,39 @@ func TestAccAzureCreateReadAndList(t *testing.T) {
 	if byName, err := f.svc.AzureByName(ctx, f.reader, "prod"); err != nil || byName.ID != i.ID {
 		t.Fatalf("by name %+v %v", byName, err)
 	}
-	f.createAzure(t, "hid", "hidden", core.AzureInput{})
+	f.createAzure(t, "hid", "hidden", integration.AzureInput{})
 	if _, err := f.svc.AzureByName(ctx, f.reader, "hid"); !isMissing(err) {
 		t.Fatalf("a hidden integration by name: %v", err)
 	}
 	if _, err := f.svc.AzureByName(ctx, f.reader, "ghost"); !isMissing(err) {
 		t.Fatalf("err = %v", err)
 	}
-	f.createAzure(t, "app1", "app", core.AzureInput{})
-	all, more, err := f.svc.ListAzure(ctx, f.admin, core.Page{Limit: 2})
+	f.createAzure(t, "app1", "app", integration.AzureInput{})
+	all, more, err := f.svc.ListAzure(ctx, f.admin, integration.Page{Limit: 2})
 	if err != nil || !more || azureNames(all) != "app1,hid" {
 		t.Fatalf("first page %s %t %v", azureNames(all), more, err)
 	}
-	all, more, err = f.svc.ListAzure(ctx, f.admin, core.Page{After: "hid", Limit: 2})
+	all, more, err = f.svc.ListAzure(ctx, f.admin, integration.Page{After: "hid", Limit: 2})
 	if err != nil || more || azureNames(all) != "prod" {
 		t.Fatalf("second page %s %t %v", azureNames(all), more, err)
 	}
-	if all, _, err := f.svc.ListAzure(ctx, f.reader, core.Page{Limit: 10}); err != nil || azureNames(all) != "prod" {
+	if all, _, err := f.svc.ListAzure(ctx, f.reader, integration.Page{Limit: 10}); err != nil || azureNames(all) != "prod" {
 		t.Fatalf("the reader's list %s %v", azureNames(all), err)
 	}
 	// A stack in app reaches app, team and acme; one in hidden reaches
 	// hidden alone.
-	if all, _, err := f.svc.AzureAttachable(ctx, f.admin, "app", core.Page{Limit: 10}); err != nil ||
+	if all, _, err := f.svc.AzureAttachable(ctx, f.admin, "app", integration.Page{Limit: 10}); err != nil ||
 		azureNames(all) != "app1,prod" {
 		t.Fatalf("attachable in app %s %v", azureNames(all), err)
 	}
-	if all, _, err := f.svc.StackAzureAttachable(ctx, f.admin, "db", core.Page{Limit: 10}); err != nil ||
+	if all, _, err := f.svc.StackAzureAttachable(ctx, f.admin, "db", integration.Page{Limit: 10}); err != nil ||
 		azureNames(all) != "hid" {
 		t.Fatalf("attachable to db %s %v", azureNames(all), err)
 	}
-	if _, _, err := f.svc.AzureAttachable(ctx, f.reader, "hidden", core.Page{Limit: 10}); !isMissing(err) {
+	if _, _, err := f.svc.AzureAttachable(ctx, f.reader, "hidden", integration.Page{Limit: 10}); !isMissing(err) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, _, err := f.svc.StackAzureAttachable(ctx, f.admin, "ghost", core.Page{Limit: 10}); !isMissing(err) {
+	if _, _, err := f.svc.StackAzureAttachable(ctx, f.admin, "ghost", integration.Page{Limit: 10}); !isMissing(err) {
 		t.Fatalf("err = %v", err)
 	}
 	if n, err := f.svc.AzureCount(ctx, f.acct); err != nil || n != 3 {
@@ -269,7 +269,7 @@ func TestAccAzureCreateReadAndList(t *testing.T) {
 		t.Fatalf("enabled %t %v", ok, err)
 	}
 	if got := f.audits(t); !slices.Equal(got, []string{
-		core.AzureActionCreate, core.AzureActionCreate, core.AzureActionCreate,
+		integration.AzureActionCreate, integration.AzureActionCreate, integration.AzureActionCreate,
 	}) {
 		t.Fatalf("audits %v", got)
 	}
@@ -279,12 +279,12 @@ func TestAccAzureCreateRefuses(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	cases := []struct {
-		in   core.AzureInput
+		in   integration.AzureInput
 		want []string
 	}{
-		{core.AzureInput{TenantID: "acme"}, []string{"/name", "/tenantID"}},
-		{core.AzureInput{Name: "x", TenantID: customer, DefaultSubscription: ptr("sub")}, []string{"/defaultSubscriptionId"}},
-		{core.AzureInput{Name: "x", TenantID: customer, Autoattach: true}, []string{"/defaultSubscriptionId"}},
+		{integration.AzureInput{TenantID: "acme"}, []string{"/name", "/tenantID"}},
+		{integration.AzureInput{Name: "x", TenantID: customer, DefaultSubscription: ptr("sub")}, []string{"/defaultSubscriptionId"}},
+		{integration.AzureInput{Name: "x", TenantID: customer, Autoattach: true}, []string{"/defaultSubscriptionId"}},
 	}
 	for _, c := range cases {
 		_, err := f.svc.CreateAzure(ctx, f.admin, c.in)
@@ -292,26 +292,26 @@ func TestAccAzureCreateRefuses(t *testing.T) {
 			t.Errorf("%+v: pointers %v, want %v", c.in, got, c.want)
 		}
 	}
-	if _, err := f.svc.CreateAzure(ctx, f.reader, core.AzureInput{Name: "x", TenantID: customer, Space: "hidden"}); !isMissing(err) {
+	if _, err := f.svc.CreateAzure(ctx, f.reader, integration.AzureInput{Name: "x", TenantID: customer, Space: "hidden"}); !isMissing(err) {
 		t.Fatalf("an unreadable space: %v", err)
 	}
-	f.createAzure(t, "prod", "", core.AzureInput{})
-	if _, err := f.svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "prod", TenantID: customer}); !isTaken(err) ||
+	f.createAzure(t, "prod", "", integration.AzureInput{})
+	if _, err := f.svc.CreateAzure(ctx, f.admin, integration.AzureInput{Name: "prod", TenantID: customer}); !isTaken(err) ||
 		!strings.Contains(err.Error(), "Azure integration") {
 		t.Fatalf("a taken name: %v", err)
 	}
 	// Graph failing creates nothing.
-	f.apps.createErr = &core.GraphFailure{Status: 503, Err: errBroken}
-	if _, err := f.svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "down", TenantID: customer}); !errors.Is(err, errBroken) {
+	f.apps.createErr = &integration.GraphFailure{Status: 503, Err: errBroken}
+	if _, err := f.svc.CreateAzure(ctx, f.admin, integration.AzureInput{Name: "down", TenantID: customer}); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
 	}
 	f.apps.createErr = nil
 	// An account whose slug cannot be read names no application.
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), Applications: f.apps, DB: f.db, Spaces: f.spaces,
 		Accounts: accounts{err: errBroken}, Stacks: f.stacks, Authz: f.authzOf(), Roles: f.roles,
 	})
-	if _, err := svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "slugless", TenantID: customer}); !errors.Is(err, errBroken) {
+	if _, err := svc.CreateAzure(ctx, f.admin, integration.AzureInput{Name: "slugless", TenantID: customer}); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
 	}
 	if n := f.apps.count(); n != 1 {
@@ -327,15 +327,15 @@ func TestAccAzureCreateRefuses(t *testing.T) {
 func TestAccAzureAbandon(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	f.createAzure(t, "prod", "team", core.AzureInput{})
+	f.createAzure(t, "prod", "team", integration.AzureInput{})
 	// The space is readable before Graph is called, and gone by the
 	// transaction's hold.
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), Applications: f.apps, DB: f.db,
 		Spaces: holdFails{f.spaces, errBroken}, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: f.roles, Now: func() time.Time { return f.now },
 	})
-	if _, err := svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "lost", TenantID: customer, Space: "team"}); !errors.Is(err, errBroken) {
+	if _, err := svc.CreateAzure(ctx, f.admin, integration.AzureInput{Name: "lost", TenantID: customer, Space: "team"}); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
 	}
 	if n := f.apps.count(); n != 1 || len(f.apps.deleted) != 1 {
@@ -364,13 +364,13 @@ func TestAccAzureAbandonAdopted(t *testing.T) {
 		TenantID: tenantOfOperator, ClientID: clientOfOperator, AuthorityHost: srv.URL + "/",
 		GraphEndpoint: srv.URL, CAFile: ca,
 	}, azure.Options{Backoff: time.Millisecond, Deadline: 5 * time.Second})}
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), Applications: graph, DB: f.db,
 		Spaces: holdFails{f.spaces, errBroken}, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: f.roles, Now: func() time.Time { return f.now },
 	})
 	fake.FailNext(entrafake.FaultCommitted, 1)
-	_, err := svc.CreateAzure(t.Context(), f.admin, core.AzureInput{Name: "lost", TenantID: customer, Space: "team"})
+	_, err := svc.CreateAzure(t.Context(), f.admin, integration.AzureInput{Name: "lost", TenantID: customer, Space: "team"})
 	if !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
 	}
@@ -409,9 +409,9 @@ func (h holdFails) Hold(context.Context, kernel.AccountID, kernel.ULID) error { 
 func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
 	f.now = f.now.Add(time.Minute)
-	up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
+	up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
 		Name: "renamed", Space: "team", TenantID: "ignored", DefaultSubscription: ptr(sub1),
 		Labels: []string{"x"}, Autoattach: true,
 	})
@@ -420,31 +420,31 @@ func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 		t.Fatalf("update %+v %v", up, err)
 	}
 	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.ExpectVersions(1),
-		core.AzureInput{Name: "stale"}); !errors.Is(err, kernel.ErrStale) {
+		integration.AzureInput{Name: "stale"}); !errors.Is(err, kernel.ErrStale) {
 		t.Fatalf("a stale update: %v", err)
 	}
-	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{}); pointers(t, err)[0] != "/name" {
+	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{}); pointers(t, err)[0] != "/name" {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := f.svc.UpdateAzure(ctx, f.admin, "nope", kernel.Expect{}, core.AzureInput{Name: "x"}); !isMissing(err) {
+	if _, err := f.svc.UpdateAzure(ctx, f.admin, "nope", kernel.Expect{}, integration.AzureInput{Name: "x"}); !isMissing(err) {
 		t.Fatalf("err = %v", err)
 	}
 	// A move needs SPACE_ADMIN where it goes, and is refused while a stack
 	// attached by hand would lose it.
 	f.attachAzure(t, up, "web", true, false, nil)
-	_, err = f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
+	_, err = f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
 		Name: "renamed", Space: "hidden",
 	})
 	if !slices.Equal(pointers(t, err), []string{"/space"}) ||
 		!strings.Contains(err.Error(), "Stack web would no longer reach Azure integration renamed") {
 		t.Fatalf("a move: %v", err)
 	}
-	if _, err := f.svc.UpdateAzure(ctx, f.writer, i.ID.String(), kernel.Expect{}, core.AzureInput{
+	if _, err := f.svc.UpdateAzure(ctx, f.writer, i.ID.String(), kernel.Expect{}, integration.AzureInput{
 		Name: "renamed", Space: "app",
 	}); !isDenied(err) {
 		t.Fatalf("a move without admin: %v", err)
 	}
-	moved, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
+	moved, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
 		Name: "renamed", Space: "app",
 	})
 	if err != nil || moved.Space != f.sp["app"] {
@@ -468,7 +468,7 @@ func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 		t.Fatalf("a stale delete: %v", err)
 	}
 	// Graph failing keeps the integration for a retry.
-	f.apps.deleteErr = &core.GraphFailure{Status: 503, Err: errBroken}
+	f.apps.deleteErr = &integration.GraphFailure{Status: 503, Err: errBroken}
 	if _, err := f.svc.DeleteAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
 	}
@@ -487,8 +487,8 @@ func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 		t.Fatalf("attachments outlived the integration: %v", ids)
 	}
 	want := []string{
-		core.AzureActionCreate, core.AzureActionUpdate, core.AzureActionAttach, core.AzureActionUpdate,
-		core.AzureActionConfirmConsent, core.AzureActionClearConsent, core.AzureActionDelete,
+		integration.AzureActionCreate, integration.AzureActionUpdate, integration.AzureActionAttach, integration.AzureActionUpdate,
+		integration.AzureActionConfirmConsent, integration.AzureActionClearConsent, integration.AzureActionDelete,
 	}
 	if got := f.audits(t); !slices.Equal(got, want) {
 		t.Fatalf("audits %v, want %v", got, want)
@@ -500,16 +500,16 @@ func TestAccAzureUpdateConsentAndDelete(t *testing.T) {
 func TestAccAzureUnsupported(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
-	svc := core.New(core.Deps{
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{},
 		Stacks: f.stacks, Authz: f.authzOf(), Roles: f.roles,
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
 	})
-	if _, err := svc.CreateAzure(ctx, f.admin, core.AzureInput{Name: "x", TenantID: customer}); !errors.Is(err, core.ErrAzureUnsupported) {
+	if _, err := svc.CreateAzure(ctx, f.admin, integration.AzureInput{Name: "x", TenantID: customer}); !errors.Is(err, integration.ErrAzureUnsupported) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := svc.DeleteAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}); !errors.Is(err, core.ErrAzureUnsupported) {
+	if _, err := svc.DeleteAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}); !errors.Is(err, integration.ErrAzureUnsupported) {
 		t.Fatalf("err = %v", err)
 	}
 	if ok, err := svc.AzureEnabled(ctx, f.acct); ok || err != nil {
@@ -530,9 +530,9 @@ func TestAccAzureUnsupported(t *testing.T) {
 func TestAccAzureAttachments(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	prod := f.createAzure(t, "prod", "team", core.AzureInput{})
-	other := f.createAzure(t, "other", "team", core.AzureInput{})
-	hid := f.createAzure(t, "hid", "hidden", core.AzureInput{})
+	prod := f.createAzure(t, "prod", "team", integration.AzureInput{})
+	other := f.createAzure(t, "other", "team", integration.AzureInput{})
+	hid := f.createAzure(t, "hid", "hidden", integration.AzureInput{})
 	a, st, err := f.svc.AttachAzure(ctx, f.admin, "web", prod.ID.String(), true, false, ptr(sub1))
 	if err != nil || st.Slug != "web" || *a.Subscription != sub1 || !a.Read || a.Write {
 		t.Fatalf("attach %+v %v", a, err)
@@ -584,7 +584,7 @@ func TestAccAzureAttachments(t *testing.T) {
 	if _, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, "nope", true, false, nil); !isMissing(err) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, core.AutoPrefix+"x", true, false, nil); err == nil {
+	if _, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, integration.AutoPrefix+"x", true, false, nil); err == nil {
 		t.Fatal("an automatic attachment was updated")
 	}
 	up, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, a.ID.String(), true, false, ptr(sub2))
@@ -615,12 +615,12 @@ func TestAccAzureAttachments(t *testing.T) {
 	if _, _, err := f.svc.DetachAzure(ctx, f.admin, a.ID.String()); !isMissing(err) {
 		t.Fatalf("a second detach: %v", err)
 	}
-	if _, _, err := f.svc.DetachAzure(ctx, f.admin, core.AutoPrefix+"x"); err == nil {
+	if _, _, err := f.svc.DetachAzure(ctx, f.admin, integration.AutoPrefix+"x"); err == nil {
 		t.Fatal("an automatic attachment was detached")
 	}
 	want := []string{
-		core.AzureActionCreate, core.AzureActionCreate, core.AzureActionCreate, core.AzureActionAttach,
-		core.AzureActionAttach, core.AzureActionAttachment, core.AzureActionDetach,
+		integration.AzureActionCreate, integration.AzureActionCreate, integration.AzureActionCreate, integration.AzureActionAttach,
+		integration.AzureActionAttach, integration.AzureActionAttachment, integration.AzureActionDetach,
 	}
 	if got := f.audits(t); !slices.Equal(got, want) {
 		t.Fatalf("audits %v, want %v", got, want)
@@ -637,12 +637,12 @@ func TestAccAzureModuleAttachments(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
-	i := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialFederated})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{Credential: integration.CredentialFederated})
 	f.attachAzure(t, i, "web", true, true, nil)
 	// The fake trusts' subject names the caller type and the caller, so a
 	// module's credential is told from a stack's by them.
-	ofModule := func() []core.FederatedCredential {
-		var out []core.FederatedCredential
+	ofModule := func() []integration.FederatedCredential {
+		var out []integration.FederatedCredential
 		for _, c := range f.apps.credsOf(i.ObjectID) {
 			if strings.Contains(c.Subject, ":module:terraform-aws-vpc:") {
 				out = append(out, c)
@@ -709,10 +709,10 @@ func TestAccAzureAutoattach(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	f.stacks.labels["web"] = []string{"prod"}
-	i := f.createAzure(t, "prod", "team", core.AzureInput{
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{
 		Labels: []string{"autoattach:prod"}, Autoattach: true, DefaultSubscription: ptr(sub1),
 	})
-	f.createAzure(t, "noauto", "team", core.AzureInput{Labels: []string{"autoattach:prod"}})
+	f.createAzure(t, "noauto", "team", integration.AzureInput{Labels: []string{"autoattach:prod"}})
 	all, err := f.svc.AzureAttachedTo(ctx, i)
 	if err != nil || len(all) != 1 || !all[0].Auto || !all[0].Read || !all[0].Write || all[0].Stack != f.web.ID {
 		t.Fatalf("automatic %+v %v", all, err)
@@ -741,7 +741,7 @@ func TestAccAzureGuards(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	space, stack := f.svc.SpaceGuard(), f.svc.StackGuard()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
 	if in, err := space.SpaceInUse(ctx, f.acct, f.sp["team"]); !in || err != nil {
 		t.Fatalf("in use = %v, %v", in, err)
 	}
@@ -749,7 +749,7 @@ func TestAccAzureGuards(t *testing.T) {
 		t.Fatalf("in use = %v, %v", in, err)
 	}
 	f.attachAzure(t, i, "web", true, true, nil)
-	aws := f.create(t, "aws", "team", core.Input{})
+	aws := f.create(t, "aws", "team", integration.Input{})
 	f.attach(t, aws, "web", true, true)
 	lost, err := space.LostOnMove(ctx, accessapi.SpaceMove{
 		Account: f.acct, Space: f.sp["app"], To: []kernel.ULID{f.sp["hidden"], f.acct.ULID},
@@ -775,20 +775,20 @@ func TestAccAzureStore(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	s := postgres.NewAzure(f.db, f.keys)
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
 	dup := i
 	dup.ID = kernel.NewULID()
 	if err := s.Create(ctx, dup, nil); !isTaken(err) {
 		t.Fatalf("a taken name: %v", err)
 	}
-	other := f.createAzure(t, "other", "team", core.AzureInput{})
+	other := f.createAzure(t, "other", "team", integration.AzureInput{})
 	other.Name = "prod"
 	if err := s.Write(ctx, other); !isTaken(err) {
 		t.Fatalf("a rename to a taken name: %v", err)
 	}
 	ghost := i
 	ghost.ID = kernel.NewULID()
-	if err := s.Write(ctx, ghost); !errors.Is(err, core.ErrNotFound) {
+	if err := s.Write(ctx, ghost); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
 	// An automatic attachment needs a default subscription.
@@ -797,34 +797,34 @@ func TestAccAzureStore(t *testing.T) {
 	if err := s.Write(ctx, bad); err == nil || isTaken(err) {
 		t.Fatalf("an auto-attaching integration without a subscription: %v", err)
 	}
-	if _, err := s.Get(ctx, f.acct, kernel.NewULID(), core.NoLock); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.Get(ctx, f.acct, kernel.NewULID(), integration.NoLock); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
-	if err := s.SetAttachment(ctx, f.acct, kernel.NewULID(), true, false, nil); !errors.Is(err, core.ErrNotFound) {
+	if err := s.SetAttachment(ctx, f.acct, kernel.NewULID(), true, false, nil); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := s.Attachment(ctx, f.acct, kernel.NewULID()); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.Attachment(ctx, f.acct, kernel.NewULID()); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
-	a := core.Attachment{
+	a := integration.Attachment{
 		ID: kernel.NewULID(), Account: f.acct, Integration: i.ID, Stack: f.web.ID, Read: true, CreatedAt: f.now,
 	}
 	if err := s.Attach(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
-		a    core.Attachment
+		a    integration.Attachment
 		want string
 	}{
-		{core.Attachment{Integration: i.ID, Write: true}, "attached to the stack already"},
-		{core.Attachment{Integration: other.ID, Read: true}, "read Azure attachment"},
+		{integration.Attachment{Integration: i.ID, Write: true}, "attached to the stack already"},
+		{integration.Attachment{Integration: other.ID, Read: true}, "read Azure attachment"},
 	} {
 		c.a.ID, c.a.Account, c.a.Stack, c.a.CreatedAt = kernel.NewULID(), f.acct, f.web.ID, f.now
 		if err := s.Attach(ctx, c.a); !isConflict(err) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("err = %v, want %s", err, c.want)
 		}
 	}
-	w := core.Attachment{
+	w := integration.Attachment{
 		ID: kernel.NewULID(), Account: f.acct, Integration: other.ID, Stack: f.web.ID, Write: true, CreatedAt: f.now,
 	}
 	if err := s.Attach(ctx, w); err != nil {
@@ -844,8 +844,8 @@ func TestAccAzureStore(t *testing.T) {
 func TestAccAzurePurge(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	a := f.createAzure(t, "a", "team", core.AzureInput{})
-	f.createAzure(t, "b", "team", core.AzureInput{})
+	a := f.createAzure(t, "a", "team", integration.AzureInput{})
+	f.createAzure(t, "b", "team", integration.AzureInput{})
 	f.attachAzure(t, a, "web", true, false, nil)
 	f.apps.deleteErr = errBroken
 	if _, err := f.svc.PurgeAzure(ctx, f.acct, 1); !errors.Is(err, errBroken) {
@@ -878,10 +878,10 @@ func TestAccAzureStoreUnavailable(t *testing.T) {
 	db.Close()
 	ctx := t.Context()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
-	i := core.AzureIntegration{Account: acct, ID: id, Name: "x"}
-	_, getErr := s.Get(ctx, acct, id, core.NoLock)
+	i := integration.AzureIntegration{Account: acct, ID: id, Name: "x"}
+	_, getErr := s.Get(ctx, acct, id, integration.NoLock)
 	_, byIDsErr := s.ByIDs(ctx, acct, []kernel.ULID{id})
-	_, _, listErr := s.List(ctx, acct, nil, core.Page{Limit: 1})
+	_, _, listErr := s.List(ctx, acct, nil, integration.Page{Limit: 1})
 	_, labelErr := s.Labelled(ctx, acct, nil, []string{"x"})
 	_, inErr := s.InSpace(ctx, acct, id)
 	_, countErr := s.Count(ctx, acct)
@@ -890,17 +890,17 @@ func TestAccAzureStoreUnavailable(t *testing.T) {
 	_, attsErr := s.Attachments(ctx, acct, []kernel.ULID{id}, false)
 	_, stacksErr := s.AttachedStacks(ctx, acct)
 	_, secretErr := s.Secret(ctx, acct, id)
-	_, dueErr := s.Maintainable(ctx, time.Now(), time.Now(), core.AzureKey{}, 1)
+	_, dueErr := s.Maintainable(ctx, time.Now(), time.Now(), integration.AzureKey{}, 1)
 	for n, err := range []error{
-		secretErr, dueErr, s.SetCredential(ctx, i, nil), s.Rotate(ctx, i, core.ClientSecret{}),
+		secretErr, dueErr, s.SetCredential(ctx, i, nil), s.Rotate(ctx, i, integration.ClientSecret{}),
 		s.ForgetPrevious(ctx, acct, id), s.SetRotationFailing(ctx, acct, id, nil),
 		s.SetServicePrincipal(ctx, acct, id, "sp"),
 		s.Create(ctx, i, nil), s.Write(ctx, i), getErr, byIDsErr, listErr, labelErr, inErr, countErr,
-		oldErr, s.Delete(ctx, acct, id), s.Attach(ctx, core.Attachment{Account: acct, ID: id}),
+		oldErr, s.Delete(ctx, acct, id), s.Attach(ctx, integration.Attachment{Account: acct, ID: id}),
 		s.SetAttachment(ctx, acct, id, true, false, nil), attErr, s.Detach(ctx, acct, id), attsErr,
 		stacksErr, s.DeleteStack(ctx, acct, id),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) || isTaken(err) || isConflict(err) {
+		if err == nil || errors.Is(err, integration.ErrNotFound) || isTaken(err) || isConflict(err) {
 			t.Errorf("call %d: err = %v", n, err)
 		}
 	}

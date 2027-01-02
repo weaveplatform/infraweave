@@ -11,8 +11,8 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
 	"github.com/weaveplatform/infraweave/internal/policies/core/inputs"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 // ContractPattern is the discovery route on the shared API listener.
@@ -23,7 +23,7 @@ const ContractPattern = "/.well-known/policy-contract.json"
 type Server struct {
 	contract func() ([]byte, error)
 	version  func() (string, error)
-	svc      *core.Service
+	svc      *policy.Service
 	spaces   accessapi.Spaces
 	edges    *edges
 }
@@ -39,7 +39,7 @@ func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.co
 
 // New serves policy management and reflects the contract at most once per
 // domain without caching an authenticated HTTP response.
-func New(svc *core.Service, spaces accessapi.Spaces) Server {
+func New(svc *policy.Service, spaces accessapi.Spaces) Server {
 	return Server{contract: sync.OnceValues(func() ([]byte, error) { return encodeContract(inputs.Contract) }), svc: svc, spaces: spaces, edges: &edges{}}
 }
 

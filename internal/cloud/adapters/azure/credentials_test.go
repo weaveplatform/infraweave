@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // customer is a customer's tenant that consents to an integration's
@@ -124,7 +124,7 @@ func TestUnitFederatedCredentials(t *testing.T) {
 	if got, err := a.FederatedCredentials(ctx, app.ObjectID); err != nil || len(got) != 0 {
 		t.Fatalf("none = %+v, %v", got, err)
 	}
-	cred := core.FederatedCredential{
+	cred := integration.FederatedCredential{
 		Name: "infraweave-1", Issuer: "https://issuer", Subject: "sub", Audience: "aud", Description: "runs",
 	}
 	if err := a.AddFederatedCredential(ctx, app.ObjectID, cred); err != nil {
@@ -240,7 +240,7 @@ func TestUnitFederatedCredentialsOfAnApplicationGraphHasYetToReplicate(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred := core.FederatedCredential{Name: "infraweave-1", Issuer: "https://issuer", Subject: "sub", Audience: "aud"}
+	cred := integration.FederatedCredential{Name: "infraweave-1", Issuer: "https://issuer", Subject: "sub", Audience: "aud"}
 	if err := a.AddFederatedCredential(ctx, added.ObjectID, cred); err != nil {
 		t.Fatalf("a credential added to a just-created application: %v", err)
 	}

@@ -25,7 +25,6 @@ import (
 	runshttp "github.com/weaveplatform/infraweave/internal/runs/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/runs/adapters/postgres"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/runs/core"
 	"github.com/weaveplatform/infraweave/internal/runs/core/approval"
 	"github.com/weaveplatform/infraweave/internal/runs/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/core/control"
@@ -41,6 +40,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/core/read"
 	"github.com/weaveplatform/infraweave/internal/runs/core/references"
 	"github.com/weaveplatform/infraweave/internal/runs/core/report"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runfacts"
 	"github.com/weaveplatform/infraweave/internal/runs/core/schedule"
 	"github.com/weaveplatform/infraweave/internal/runs/core/surface"
 	"github.com/weaveplatform/infraweave/internal/runs/core/timers"
@@ -189,7 +189,7 @@ type Domain struct {
 	policyTrigger      *policytrigger.Service
 	jobs               schedule.Queue
 	store              *postgres.Store
-	runs               *core.Service
+	runs               *runfacts.Service
 	lifecycle          *lifecycle.Lifecycle
 	scheduler          *schedule.Scheduler
 	claims             *schedule.Claims
@@ -310,7 +310,7 @@ func New(d Deps) *Domain {
 		},
 		store:      store,
 		references: resolver,
-		runs:       core.New(store),
+		runs:       runfacts.New(store),
 		lifecycle:  lc,
 		scheduler:  scheduler,
 		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks, Modules: store}).
@@ -667,7 +667,7 @@ func (d *Domain) BindTestRetries(t runsapi.TestRetries) { d.control.BindTestRetr
 
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.
-func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
+func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return runfacts.NewModuleRuns(d.store) }
 
 // ModuleRunViews renders a module's runs as the API serves a run, the
 // forward edge internal/app hands the registry's routes.

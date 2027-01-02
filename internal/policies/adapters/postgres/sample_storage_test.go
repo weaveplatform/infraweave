@@ -23,7 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 )
 
@@ -66,8 +66,8 @@ func newSampleWorld(t *testing.T) *sampleWorld {
 	objects := blobs.New(pool, q, objectstore.WriterOnly(raw), keys, c)
 	f.store = postgres.NewWithSamples(pool, keys)
 	samples := sampling.New(sampling.Deps{DB: pool, Store: f.store, Queue: q, Objects: objects, Now: func() time.Time { return f.now }})
-	f.svc = core.New(
-		core.Deps{
+	f.svc = policy.New(
+		policy.Deps{
 			DB:       pool,
 			Store:    f.store,
 			Spaces:   f.spaces,
@@ -91,7 +91,7 @@ func (w *sampleWorld) evaluate(t *testing.T) policyapi.Evaluation {
 sample := true
 deny contains "denied sample" if {print("private-retained-print")}
 private_source := "private-retained-source"`
-	if _, err := w.f.svc.Create(t.Context(), w.f.principal, core.Input{Name: "Retained denial", Type: rego.Plan, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
+	if _, err := w.f.svc.Create(t.Context(), w.f.principal, policy.Input{Name: "Retained denial", Type: rego.Plan, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
 		t.Fatal(err)
 	}
 	input := evaluationInput(t, "plan-tracked-warn.json")
@@ -319,7 +319,7 @@ func TestAccLoginDefaultsRetainExactSamplesWithBothRealRegoDialects(t *testing.T
 			if _, err := w.f.svc.Create(
 				t.Context(),
 				w.f.principal,
-				core.Input{Name: "Default login sample", Type: rego.Login, Engine: engine, Body: "package infraweave\nallow := false\n"},
+				policy.Input{Name: "Default login sample", Type: rego.Login, Engine: engine, Body: "package infraweave\nallow := false\n"},
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -355,7 +355,7 @@ func TestAccSampleBudgetExhaustionCannotAuthorizeOrPublishRequestedEvidence(t *t
 			if _, err := w.f.svc.Create(
 				t.Context(),
 				w.f.principal,
-				core.Input{Name: "Denied over budget", Type: rego.Plan, Engine: engine, Body: body, Labels: []string{"autoattach:*"}},
+				policy.Input{Name: "Denied over budget", Type: rego.Plan, Engine: engine, Body: body, Labels: []string{"autoattach:*"}},
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -402,7 +402,7 @@ func TestAccCaptureKindsMatchEvaluatedEventsWithoutInventingInitializationCaptur
 			if test.kind == policyapi.Initialization {
 				body = "package infraweave\nsample := true\n"
 			}
-			if _, err := w.f.svc.Create(t.Context(), w.f.principal, core.Input{Name: "Event capture", Type: rego.Type(test.kind), Body: body, Labels: labels}); err != nil {
+			if _, err := w.f.svc.Create(t.Context(), w.f.principal, policy.Input{Name: "Event capture", Type: rego.Type(test.kind), Body: body, Labels: labels}); err != nil {
 				t.Fatal(err)
 			}
 			input := json.RawMessage(test.raw)

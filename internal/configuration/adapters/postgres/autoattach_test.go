@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -14,12 +14,12 @@ import (
 
 // labelled creates a context named name in space as the admin, with
 // labels.
-func (f *fixture) labelled(t *testing.T, name, space string, labels ...string) core.Context {
+func (f *fixture) labelled(t *testing.T, name, space string, labels ...string) contexts.Context {
 	t.Helper()
 	c, err := f.svc.Create(
 		t.Context(),
 		f.admin,
-		core.Input{Space: space, Name: name, Labels: labels},
+		contexts.Input{Space: space, Name: name, Labels: labels},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func (f *fixture) labelled(t *testing.T, name, space string, labels ...string) c
 func (f *fixture) relabel(t *testing.T, slug, name, space string, labels ...string) {
 	t.Helper()
 	if _, err := f.svc.Update(t.Context(), f.admin, slug, kernel.Expect{},
-		core.Input{Space: space, Name: name, Labels: labels}, false); err != nil {
+		contexts.Input{Space: space, Name: name, Labels: labels}, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -81,7 +81,7 @@ func TestAccLabelled(t *testing.T) {
 		t.Errorf("another account's = %v, %v", got, err)
 	}
 
-	a := core.Attachment{
+	a := contexts.Attachment{
 		ID: kernel.NewULID(), Account: f.acct, Context: got[0].ID, Stack: f.data.ID,
 		Autoattached: true, CreatedAt: f.now,
 	}
@@ -217,7 +217,7 @@ func TestAccAutoattachConcurrent(t *testing.T) {
 	f := newFixture(t)
 	changed := make(chan error, 1)
 	err := tx.Do(ctx, f.db, tx.Options{}, func(ctx context.Context) error {
-		if _, err := f.svc.Create(ctx, f.admin, core.Input{
+		if _, err := f.svc.Create(ctx, f.admin, contexts.Input{
 			Space: "team", Name: "Late", Labels: []string{"autoattach:infra"},
 		}); err != nil {
 			return err

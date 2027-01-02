@@ -21,7 +21,7 @@ import (
 	policieshttp "github.com/weaveplatform/infraweave/internal/policies/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -33,7 +33,7 @@ const ContractPattern = policieshttp.ContractPattern
 // shared API listener.
 type Domain struct {
 	server  policieshttp.Server
-	svc     *core.Service
+	svc     *policy.Service
 	store   *postgres.Store
 	samples *sampling.Service
 }
@@ -85,8 +85,8 @@ func New(d Deps) *Domain {
 	if d.Keys != nil && d.Objects != nil {
 		samples = sampling.New(sampling.Deps{DB: d.DB, Store: store, Queue: queue.New(d.DB), Objects: d.Objects, Now: d.Now})
 	}
-	svc := core.New(
-		core.Deps{
+	svc := policy.New(
+		policy.Deps{
 			Store:        store,
 			DB:           d.DB,
 			Spaces:       d.Spaces,
@@ -177,7 +177,7 @@ func (d *Domain) Subscribe(events *outbox.Outbox) error {
 
 // Jobs binds accepted space versions to reconciliation of their current tree.
 func (d *Domain) Jobs() []queue.Registration {
-	jobs := []queue.Registration{{Kind: core.Reconcile, Handler: func(ctx context.Context, j queue.Job) error {
+	jobs := []queue.Registration{{Kind: policy.Reconcile, Handler: func(ctx context.Context, j queue.Job) error {
 		return d.svc.ReconcileAccount(ctx, kernel.AccountID{ULID: j.Account})
 	}, Options: queue.HandlerOptions{Feature: "policies"}}}
 	if d.samples != nil {

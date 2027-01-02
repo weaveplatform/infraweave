@@ -3,7 +3,7 @@ package configurationhttp
 import (
 	"context"
 
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 )
 
@@ -51,7 +51,7 @@ func (s Server) StackConfigAdd(ctx context.Context, req api.StackConfigAddReques
 		return nil, err
 	}
 	b := req.Body
-	e, created, err := s.svc.SetStackElement(ctx, p, req.StackId, core.ElementInput{
+	e, created, err := s.svc.SetStackElement(ctx, p, req.StackId, contexts.ElementInput{
 		Add: true, Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
 		Description: b.Description, FileMode: b.FileMode,
 	}, "", "/id")
@@ -71,7 +71,7 @@ func (s Server) StackConfigSet(ctx context.Context, req api.StackConfigSetReques
 		return nil, err
 	}
 	b := req.Body
-	e, created, err := s.svc.SetStackElement(ctx, p, req.StackId, core.ElementInput{
+	e, created, err := s.svc.SetStackElement(ctx, p, req.StackId, contexts.ElementInput{
 		Name: req.ConfigId, FileMount: b.Type == api.FILEMOUNT, Value: b.Value,
 		WriteOnly: b.WriteOnly, Description: b.Description, FileMode: b.FileMode,
 	}, "", "/configId")

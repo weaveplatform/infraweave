@@ -10,12 +10,12 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
-type requestViewStore struct{ core.Store }
+type requestViewStore struct{ stack.Store }
 
-func (requestViewStore) Starred(context.Context, kernel.AccountID, []kernel.ULID, core.Actor) (map[kernel.ULID]bool, error) {
+func (requestViewStore) Starred(context.Context, kernel.AccountID, []kernel.ULID, stack.Actor) (map[kernel.ULID]bool, error) {
 	return map[kernel.ULID]bool{}, nil
 }
 
@@ -53,7 +53,7 @@ func (r *requestReader) PullRequests(_ context.Context, account kernel.AccountID
 
 func TestUnitRequestViewBatchAndLateBinding(t *testing.T) {
 	t.Parallel()
-	service := core.New(core.Deps{Store: requestViewStore{}})
+	service := stack.New(stack.Deps{Store: requestViewStore{}})
 	server := New(service, nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	copy := server
 	account := kernel.NewAccountID()
@@ -76,7 +76,7 @@ func TestUnitRequestViewBatchAndLateBinding(t *testing.T) {
 			VendorConfig: []byte(`{}`),
 		},
 	}
-	stacks := []core.Stack{{Settings: settings[0]}, {Settings: settings[1]}}
+	stacks := []stack.Stack{{Settings: settings[0]}, {Settings: settings[1]}}
 	views, err := copy.views(t.Context(), principal, stacks...)
 	if err != nil || len(views) != 2 || views[0].PullRequests == nil || len(views[0].PullRequests) != 0 {
 		t.Fatal("unbound domain is not empty", views, err)

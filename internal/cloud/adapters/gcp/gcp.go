@@ -20,7 +20,7 @@ import (
 	"golang.org/x/oauth2/google/externalaccount"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
@@ -38,7 +38,7 @@ const subjectTokenType = "urn:ietf:params:oauth:token-type:jwt" //nolint:gosec /
 const iamPrefix = "//iam.googleapis.com/"
 
 // errAnswered is Google Cloud answering a call with a refusal or a
-// failure, which a *core.GCPRefused carries with its status.
+// failure, which a *integration.GCPRefused carries with its status.
 var errAnswered = errors.New("gcp: the call was answered with a refusal")
 
 // DefaultTimeout bounds each call to Google Cloud.
@@ -62,14 +62,14 @@ type Options struct {
 
 // Client is the installation's Google Cloud identity in its project: it
 // creates and deletes the stacks' service accounts and mints their access
-// tokens, as core.ServiceAccounts.
+// tokens, as integration.ServiceAccounts.
 type Client struct {
 	settings Settings
 	http     *http.Client
 	token    oauth2.TokenSource
 }
 
-var _ core.ServiceAccounts = (*Client)(nil)
+var _ integration.ServiceAccounts = (*Client)(nil)
 
 // New is a client for s, which must be configured. It reaches no network:
 // Ready asks for the installation's first token.
@@ -145,7 +145,7 @@ func (c *Client) Ready(ctx context.Context) error {
 // cases picks at random.
 func (c *Client) installation(ctx context.Context) (*oauth2.Token, error) {
 	if ctx.Err() != nil {
-		return nil, &core.GCPRefused{Err: context.Cause(ctx)}
+		return nil, &integration.GCPRefused{Err: context.Cause(ctx)}
 	}
 	type result struct {
 		tok *oauth2.Token
@@ -161,14 +161,14 @@ func (c *Client) installation(ctx context.Context) (*oauth2.Token, error) {
 	select {
 	case r := <-done:
 		if ctx.Err() != nil {
-			return nil, &core.GCPRefused{Err: context.Cause(ctx)}
+			return nil, &integration.GCPRefused{Err: context.Cause(ctx)}
 		}
 		if r.err != nil {
 			return nil, refusal(r.err)
 		}
 		return r.tok, nil
 	case <-ctx.Done():
-		return nil, &core.GCPRefused{Err: context.Cause(ctx)}
+		return nil, &integration.GCPRefused{Err: context.Cause(ctx)}
 	}
 }
 
@@ -221,11 +221,11 @@ func (m metadataSource) Token() (*oauth2.Token, error) {
 var answered = regexp.MustCompile(`status code (\d{3}): (.*)`)
 
 // refusal is err, a failure to obtain the installation's own token, as a
-// *core.GCPRefused: the token endpoint's HTTP status with its OAuth error
+// *integration.GCPRefused: the token endpoint's HTTP status with its OAuth error
 // or Google's error.status, and no answer otherwise. It keeps no answer's
 // body, so it never holds a token.
 func refusal(err error) error {
-	if gcp, ok := errors.AsType[*core.GCPRefused](err); ok {
+	if gcp, ok := errors.AsType[*integration.GCPRefused](err); ok {
 		return gcp
 	}
 	code, body := 0, ""
@@ -238,10 +238,10 @@ func refusal(err error) error {
 	if code == 0 {
 		// No answer came, so err is the host's identity or the transport
 		// failing, and names no token.
-		return &core.GCPRefused{Err: fmt.Errorf("the installation's token: %w", err)}
+		return &integration.GCPRefused{Err: fmt.Errorf("the installation's token: %w", err)}
 	}
 	reason, message := refusalOf([]byte(body))
-	return &core.GCPRefused{
+	return &integration.GCPRefused{
 		Status: code, Reason: reason, Message: message,
 		Err: fmt.Errorf("%w: the installation's token: %d %s", errAnswered, code, reason),
 	}
@@ -275,7 +275,7 @@ func refusalOf(body []byte) (reason, message string) {
 
 // call sends method to u with in as its JSON body, as the installation,
 // and decodes a 2xx answer into out. Another answer is a
-// *core.GCPRefused with its status and Google's error.status and
+// *integration.GCPRefused with its status and Google's error.status and
 // message.
 func (c *Client) call(ctx context.Context, op, method, u string, in, out any) error {
 	var body io.Reader
@@ -290,7 +290,7 @@ func (c *Client) call(ctx context.Context, op, method, u string, in, out any) er
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
-		return &core.GCPRefused{Err: fmt.Errorf("%s: %w", op, err)}
+		return &integration.GCPRefused{Err: fmt.Errorf("%s: %w", op, err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
@@ -300,12 +300,12 @@ func (c *Client) call(ctx context.Context, op, method, u string, in, out any) er
 	defer resp.Body.Close() //nolint:errcheck // the body is read whole
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return &core.GCPRefused{Status: resp.StatusCode, Err: fmt.Errorf("%s: %w", op, err)}
+		return &integration.GCPRefused{Status: resp.StatusCode, Err: fmt.Errorf("%s: %w", op, err)}
 	}
 	if resp.StatusCode/100 != 2 {
 		var e apiError
 		_ = json.Unmarshal(b, &e) // a body that is not Google's names no status
-		return &core.GCPRefused{
+		return &integration.GCPRefused{
 			Status: resp.StatusCode, Reason: e.Error.Status, Message: e.Error.Message,
 			Err: fmt.Errorf("%w: %s: %d %s: %s", errAnswered, op, resp.StatusCode, e.Error.Status, e.Error.Message),
 		}
@@ -314,7 +314,7 @@ func (c *Client) call(ctx context.Context, op, method, u string, in, out any) er
 		return nil
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return &core.GCPRefused{Status: resp.StatusCode, Err: fmt.Errorf("%s: the answer: %w", op, err)}
+		return &integration.GCPRefused{Status: resp.StatusCode, Err: fmt.Errorf("%s: the answer: %w", op, err)}
 	}
 	return nil
 }
@@ -336,34 +336,34 @@ func (c *Client) accounts() string {
 // project. One that exists already, as one a create whose answer was lost
 // made, is answered by its email alone, since IAM may not let it be read
 // yet: Get reads the rest.
-func (c *Client) Create(ctx context.Context, accountID, displayName, description string) (core.ServiceAccount, error) {
+func (c *Client) Create(ctx context.Context, accountID, displayName, description string) (integration.ServiceAccount, error) {
 	var a account
 	err := c.call(ctx, "create service account "+accountID, http.MethodPost, c.accounts(), map[string]any{
 		"accountId":      accountID,
 		"serviceAccount": map[string]string{"displayName": displayName, "description": description},
 	}, &a)
-	if refused, ok := errors.AsType[*core.GCPRefused](err); ok && refused.Status == http.StatusConflict {
-		return core.ServiceAccount{Email: accountID + "@" + c.settings.Project + ".iam.gserviceaccount.com"}, nil
+	if refused, ok := errors.AsType[*integration.GCPRefused](err); ok && refused.Status == http.StatusConflict {
+		return integration.ServiceAccount{Email: accountID + "@" + c.settings.Project + ".iam.gserviceaccount.com"}, nil
 	}
 	if err != nil {
-		return core.ServiceAccount{}, err
+		return integration.ServiceAccount{}, err
 	}
-	return core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
+	return integration.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
 }
 
 // Get reads the service account email.
-func (c *Client) Get(ctx context.Context, email string) (core.ServiceAccount, error) {
+func (c *Client) Get(ctx context.Context, email string) (integration.ServiceAccount, error) {
 	var a account
 	if err := c.call(ctx, "read service account "+email, http.MethodGet, c.accounts()+"/"+url.PathEscape(email), nil, &a); err != nil {
-		return core.ServiceAccount{}, err
+		return integration.ServiceAccount{}, err
 	}
-	return core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
+	return integration.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
 }
 
 // Delete deletes the service account email; one already gone is deleted.
 func (c *Client) Delete(ctx context.Context, email string) error {
 	err := c.call(ctx, "delete service account "+email, http.MethodDelete, c.accounts()+"/"+url.PathEscape(email), nil, nil)
-	if refused, ok := errors.AsType[*core.GCPRefused](err); ok && refused.Status == http.StatusNotFound {
+	if refused, ok := errors.AsType[*integration.GCPRefused](err); ok && refused.Status == http.StatusNotFound {
 		return nil
 	}
 	return err
@@ -376,8 +376,8 @@ const listPage = 100
 // List lists every service account of the installation's project whose
 // account ID starts with prefix, following IAM's nextPageToken from page
 // to page.
-func (c *Client) List(ctx context.Context, prefix string) ([]core.ServiceAccount, error) {
-	var out []core.ServiceAccount
+func (c *Client) List(ctx context.Context, prefix string) ([]integration.ServiceAccount, error) {
+	var out []integration.ServiceAccount
 	token := ""
 	for {
 		q := url.Values{"pageSize": {strconv.Itoa(listPage)}}
@@ -393,7 +393,7 @@ func (c *Client) List(ctx context.Context, prefix string) ([]core.ServiceAccount
 		}
 		for _, a := range page.Accounts {
 			if id, _, _ := strings.Cut(a.Email, "@"); strings.HasPrefix(id, prefix) {
-				out = append(out, core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID})
+				out = append(out, integration.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID})
 			}
 		}
 		if page.NextPageToken == "" {
@@ -405,7 +405,7 @@ func (c *Client) List(ctx context.Context, prefix string) ([]core.ServiceAccount
 
 // Token mints an access token of the service account email with scopes,
 // valid for lifetime, through IAM Credentials' generateAccessToken.
-func (c *Client) Token(ctx context.Context, email string, scopes []string, lifetime time.Duration) (core.AccessToken, error) {
+func (c *Client) Token(ctx context.Context, email string, scopes []string, lifetime time.Duration) (integration.AccessToken, error) {
 	var out struct {
 		AccessToken string    `json:"accessToken"`
 		ExpireTime  time.Time `json:"expireTime"`
@@ -416,10 +416,10 @@ func (c *Client) Token(ctx context.Context, email string, scopes []string, lifet
 		"scope": scopes, "lifetime": strconv.FormatInt(int64(lifetime/time.Second), 10) + "s",
 	}, &out)
 	if err != nil {
-		return core.AccessToken{}, err
+		return integration.AccessToken{}, err
 	}
 	if out.AccessToken == "" {
-		return core.AccessToken{}, &core.GCPRefused{Status: http.StatusOK, Err: fmt.Errorf("%w: mint a token for %s: no token", errAnswered, email)}
+		return integration.AccessToken{}, &integration.GCPRefused{Status: http.StatusOK, Err: fmt.Errorf("%w: mint a token for %s: no token", errAnswered, email)}
 	}
-	return core.AccessToken{Value: out.AccessToken, Expires: out.ExpireTime}, nil
+	return integration.AccessToken{Value: out.AccessToken, Expires: out.ExpireTime}, nil
 }

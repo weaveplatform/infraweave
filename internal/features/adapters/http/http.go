@@ -11,12 +11,12 @@ import (
 	"strings"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 )
 
 // Allower decides whether the request ctx carries may use a feature,
-// refusing it with a *core.Refusal; core.Service is one.
+// refusing it with a *entitlement.Refusal; entitlement.Service is one.
 type Allower interface {
 	Allow(ctx context.Context, feature string) error
 }
@@ -41,7 +41,7 @@ func Middleware(a Allower, gate func(*nethttp.Request) (featuresapi.Gate, bool))
 			}
 			for _, f := range needs {
 				err := a.Allow(r.Context(), f)
-				if refused, ok := errors.AsType[*core.Refusal](err); ok {
+				if refused, ok := errors.AsType[*entitlement.Refusal](err); ok {
 					problem.Write(w, refusal(refused))
 					return
 				}
@@ -99,7 +99,7 @@ func valueAt(doc any, pointer string) any {
 	return doc
 }
 
-func refusal(r *core.Refusal) problem.Problem {
+func refusal(r *entitlement.Refusal) problem.Problem {
 	if r.Disabled {
 		p := problem.FeatureDisabled.New(fmt.Sprintf(
 			"The operator has switched off %s for this installation.", r.Feature))

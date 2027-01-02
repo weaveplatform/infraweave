@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccEvaluationMixedRegoDialectsKeepSelectedVersionSnapshot(t *testing.T) {
@@ -16,7 +16,7 @@ func TestAccEvaluationMixedRegoDialectsKeepSelectedVersionSnapshot(t *testing.T)
 	old, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Classic dialect", Type: rego.Plan, Engine: rego.V0, Labels: []string{"autoattach:*"}, Body: `package infraweave
+		policy.Input{Name: "Classic dialect", Type: rego.Plan, Engine: rego.V0, Labels: []string{"autoattach:*"}, Body: `package infraweave
 helper := "classic"
 warn[helper] { sanitized("hello") == "938b9824" }
 flag["classic-owner"] { true }`},
@@ -27,7 +27,7 @@ flag["classic-owner"] { true }`},
 	if _, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Current dialect", Type: rego.Plan, Engine: rego.V1, Labels: []string{"autoattach:*"}, Body: `package infraweave
+		policy.Input{Name: "Current dialect", Type: rego.Plan, Engine: rego.V1, Labels: []string{"autoattach:*"}, Body: `package infraweave
 helper := "current"
 deny contains helper if true
 flag contains "current-owner" if true`},
@@ -42,7 +42,7 @@ flag contains "current-owner" if true`},
 			f.principal,
 			old.ID.String(),
 			kernel.Expect{},
-			core.Input{
+			policy.Input{
 				Name:   "Changed while building",
 				Type:   rego.Plan,
 				Engine: rego.V1,

@@ -9,15 +9,15 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
-var _ core.Store = (*Store)(nil)
+var _ entitlement.Store = (*Store)(nil)
 
 // SQLSTATEs of the operator's writes: a tier name in use, and a tier an
 // ON DELETE RESTRICT reference still holds, which PostgreSQL reports as
@@ -29,7 +29,7 @@ const (
 
 // HeldTiers reads every tier with how many organizations hold it, in name
 // order.
-func (s *Store) HeldTiers(ctx context.Context) ([]core.Held, error) {
+func (s *Store) HeldTiers(ctx context.Context) ([]entitlement.Held, error) {
 	ts, err := s.Tiers(ctx)
 	if err != nil {
 		return nil, err
@@ -50,9 +50,9 @@ func (s *Store) HeldTiers(ctx context.Context) ([]core.Held, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("features: %w", sql.Unavailable(err))
 	}
-	out := make([]core.Held, 0, len(ts))
+	out := make([]entitlement.Held, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, core.Held{Tier: t, Organizations: held[t.Name]})
+		out = append(out, entitlement.Held{Tier: t, Organizations: held[t.Name]})
 	}
 	return out, nil
 }
@@ -89,7 +89,7 @@ func content(ctx context.Context, q tx.Querier, t catalogue.Tier) error {
 }
 
 // CreateTier creates t and tells every replica; a name another tier has
-// is core.ErrExists.
+// is entitlement.ErrExists.
 func (s *Store) CreateTier(ctx context.Context, t catalogue.Tier) error {
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		q := tx.Q(ctx, s.db)
@@ -98,7 +98,7 @@ func (s *Store) CreateTier(ctx context.Context, t catalogue.Tier) error {
 		}
 		_, err := q.Exec(ctx, `INSERT INTO tiers (name) VALUES ($1)`, t.Name)
 		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == uniqueViolation {
-			return fmt.Errorf("%w: %q", core.ErrExists, t.Name)
+			return fmt.Errorf("%w: %q", entitlement.ErrExists, t.Name)
 		}
 		if err != nil {
 			return fmt.Errorf("features: %w", sql.Unavailable(err))
@@ -108,7 +108,7 @@ func (s *Store) CreateTier(ctx context.Context, t catalogue.Tier) error {
 		}
 		// No organization holds the new tier, but a refusal names the
 		// tiers that hold a feature from each replica's snapshot of them.
-		return s.tell(ctx, q, core.TiersKey)
+		return s.tell(ctx, q, entitlement.TiersKey)
 	})
 	if err != nil {
 		return fmt.Errorf("create tier %q: %w", t.Name, err)
@@ -139,7 +139,7 @@ func (s *Store) ReplaceTier(ctx context.Context, t catalogue.Tier) error {
 			SET entitlement_version = entitlement_version + 1 WHERE tier = $1`, t.Name); err != nil {
 			return fmt.Errorf("features: %w", sql.Unavailable(err))
 		}
-		return s.tell(ctx, q, core.TiersKey)
+		return s.tell(ctx, q, entitlement.TiersKey)
 	})
 	if err != nil {
 		return fmt.Errorf("replace tier %q: %w", t.Name, err)
@@ -148,7 +148,7 @@ func (s *Store) ReplaceTier(ctx context.Context, t catalogue.Tier) error {
 }
 
 // DeleteTier deletes a tier, its features and its limits; an organization
-// or the default holding it is core.ErrInvalidState. Its tier_seeds row
+// or the default holding it is entitlement.ErrInvalidState. Its tier_seeds row
 // stays, so a release never installs a deleted seeded tier again.
 func (s *Store) DeleteTier(ctx context.Context, name string) error {
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -167,7 +167,7 @@ func (s *Store) DeleteTier(ctx context.Context, name string) error {
 		tag, err := q.Exec(ctx, `DELETE FROM tiers WHERE name = $1`, name)
 		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == restrictViolation {
 			return fmt.Errorf("%w: an organization or the default holds tier %q",
-				core.ErrInvalidState, name)
+				entitlement.ErrInvalidState, name)
 		}
 		switch {
 		case err != nil:
@@ -175,7 +175,7 @@ func (s *Store) DeleteTier(ctx context.Context, name string) error {
 		case tag.RowsAffected() == 0:
 			return fmt.Errorf("%w: tier %q", featuresapi.ErrNotFound, name)
 		}
-		return s.tell(ctx, q, core.TiersKey)
+		return s.tell(ctx, q, entitlement.TiersKey)
 	})
 	if err != nil {
 		return fmt.Errorf("delete tier %q: %w", name, err)
@@ -185,8 +185,8 @@ func (s *Store) DeleteTier(ctx context.Context, name string) error {
 
 // BillingState reads the switch and the default tier, Enterprise while
 // the operator has named none.
-func (s *Store) BillingState(ctx context.Context) (core.Billing, error) {
-	var b core.Billing
+func (s *Store) BillingState(ctx context.Context) (entitlement.Billing, error) {
+	var b entitlement.Billing
 	err := tx.Q(ctx, s.db).QueryRow(ctx,
 		`SELECT enabled, coalesce(default_tier, $1) FROM billing`, catalogue.Enterprise).
 		Scan(&b.Enabled, &b.DefaultTier)
@@ -207,7 +207,7 @@ func (s *Store) SetBilling(ctx context.Context, enabled bool, defaultTier *strin
 		if err != nil {
 			return write(err, "tier "+deref(defaultTier))
 		}
-		return s.tell(ctx, q, core.BillingKey)
+		return s.tell(ctx, q, entitlement.BillingKey)
 	})
 	if err != nil {
 		return fmt.Errorf("set billing: %w", err)
@@ -224,8 +224,8 @@ func deref(s *string) string {
 
 // Grants reads org's grants; an organization without an entitlement is
 // featuresapi.ErrNotFound.
-func (s *Store) Grants(ctx context.Context, org kernel.OrganizationID) (core.Grants, error) {
-	g := core.Grants{Limits: map[string]*int64{}}
+func (s *Store) Grants(ctx context.Context, org kernel.OrganizationID) (entitlement.Grants, error) {
+	g := entitlement.Grants{Limits: map[string]*int64{}}
 	var exists bool
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM organization_entitlements WHERE organization_id = $1),
@@ -268,7 +268,7 @@ func (s *Store) touch(ctx context.Context, q tx.Querier, org kernel.Organization
 	case tag.RowsAffected() == 0:
 		return fmt.Errorf("%w: entitlement of organization %s", featuresapi.ErrNotFound, org)
 	}
-	return s.tell(ctx, q, core.InvalidateKey(org))
+	return s.tell(ctx, q, entitlement.InvalidateKey(org))
 }
 
 // tell notifies infraweave_invalidate with payload, delivered to every
@@ -309,7 +309,7 @@ func (s *Store) SetTier(ctx context.Context, org kernel.OrganizationID, tier str
 		_, err := q.Exec(ctx,
 			`UPDATE organization_entitlements SET tier = $2 WHERE organization_id = $1`, org, tier)
 		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == foreignKeyViolation {
-			return fmt.Errorf("%w: %q", core.ErrUnknownTier, tier)
+			return fmt.Errorf("%w: %q", entitlement.ErrUnknownTier, tier)
 		}
 		return write(err, "tier "+tier)
 	})

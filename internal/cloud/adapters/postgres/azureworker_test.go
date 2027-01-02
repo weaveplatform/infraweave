@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -60,15 +60,15 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 	f.stacks.runOn("web", blue)
 	api := f.api()
 	f.stacks.runOn("api", green)
-	i := f.createAzure(t, "prod", "acme", core.AzureInput{Credential: core.CredentialWorkerIdentity})
-	if i.Credential != core.CredentialWorkerIdentity || i.SecretKeyID != "" || len(f.apps.passwordsOf(i.ObjectID)) != 0 {
+	i := f.createAzure(t, "prod", "acme", integration.AzureInput{Credential: integration.CredentialWorkerIdentity})
+	if i.Credential != integration.CredentialWorkerIdentity || i.SecretKeyID != "" || len(f.apps.passwordsOf(i.ObjectID)) != 0 {
 		t.Fatalf("created %+v", i)
 	}
 	f.attachAzure(t, i, "web", true, true, nil)
 	f.attachAzure(t, i, "api", true, false, nil)
 	creds := f.apps.credsOf(i.ObjectID)
 	if len(creds) != 1 || creds[0].Subject != oid1 || creds[0].Issuer != managed(oid1).Issuer ||
-		creds[0].Audience != core.TokenExchangeAudience || !strings.HasPrefix(creds[0].Name, "infraweave-") {
+		creds[0].Audience != integration.TokenExchangeAudience || !strings.HasPrefix(creds[0].Name, "infraweave-") {
 		t.Fatalf("credentials %+v", creds)
 	}
 
@@ -128,8 +128,8 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 	if got := f.subjects(i.ObjectID); !slices.Equal(got, []string{oid2, cluster.Subject}) {
 		t.Fatalf("maintained subjects %v", got)
 	}
-	if !slices.ContainsFunc(f.apps.credsOf(i.ObjectID), func(c core.FederatedCredential) bool {
-		return c.Issuer == cluster.Issuer && c.Subject == cluster.Subject && c.Audience == core.TokenExchangeAudience
+	if !slices.ContainsFunc(f.apps.credsOf(i.ObjectID), func(c integration.FederatedCredential) bool {
+		return c.Issuer == cluster.Issuer && c.Subject == cluster.Subject && c.Audience == integration.TokenExchangeAudience
 	}) {
 		t.Fatalf("credentials %+v", f.apps.credsOf(i.ObjectID))
 	}
@@ -139,8 +139,8 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 	}
 
 	// Back to a client secret: the pools' credentials go.
-	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
-		Name: "prod", Space: "acme", Credential: core.CredentialClientSecret,
+	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
+		Name: "prod", Space: "acme", Credential: integration.CredentialClientSecret,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,8 +148,8 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 		t.Fatalf("subjects after the switch %v", got)
 	}
 	// And to the workers' identities again: the passwords go.
-	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
-		Name: "prod", Space: "acme", Credential: core.CredentialWorkerIdentity,
+	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
+		Name: "prod", Space: "acme", Credential: integration.CredentialWorkerIdentity,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 func TestAccAzureWorkerIdentityRefusals(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "acme", core.AzureInput{Credential: core.CredentialWorkerIdentity})
+	i := f.createAzure(t, "prod", "acme", integration.AzureInput{Credential: integration.CredentialWorkerIdentity})
 	f.attachAzure(t, i, "web", true, true, nil)
 	for _, c := range []struct {
 		name string
@@ -197,14 +197,14 @@ func TestAccAzureWorkerIdentityRefusals(t *testing.T) {
 		slug := fmt.Sprintf("s%d", n)
 		f.stacks.runOn(slug, f.pools.declare(slug, managed(fmt.Sprintf("bbbbbbbb-0000-0000-0000-%012d", n))))
 		_, _, err := f.svc.AttachAzure(ctx, f.admin, slug, i.ID.String(), true, false, nil)
-		if n < core.MaxFederatedCredentials && err != nil {
+		if n < integration.MaxFederatedCredentials && err != nil {
 			t.Fatalf("%s: %v", slug, err)
 		}
-		if n == core.MaxFederatedCredentials && (!isConflict(err) || !strings.Contains(err.Error(), "21 federated credentials")) {
+		if n == integration.MaxFederatedCredentials && (!isConflict(err) || !strings.Contains(err.Error(), "21 federated credentials")) {
 			t.Fatalf("a 21st identity: %v", err)
 		}
 	}
-	if n := len(f.subjects(i.ObjectID)); n != core.MaxFederatedCredentials {
+	if n := len(f.subjects(i.ObjectID)); n != integration.MaxFederatedCredentials {
 		t.Fatalf("%d credentials", n)
 	}
 

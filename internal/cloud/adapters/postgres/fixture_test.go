@@ -18,7 +18,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
@@ -333,13 +333,13 @@ type roles struct {
 	none    bool
 	err     error
 	trusted map[string][]string
-	assumed []core.Assumption
+	assumed []integration.Assumption
 }
 
 func (r *roles) CallerAccount(context.Context) (string, error) {
 	switch {
 	case r.none:
-		return "", core.ErrUnsupported
+		return "", integration.ErrUnsupported
 	case r.err != nil:
 		return "", r.err
 	}
@@ -348,21 +348,21 @@ func (r *roles) CallerAccount(context.Context) (string, error) {
 
 // Assume issues a session whose access key ID names the assumption's
 // order, ASIA1 first.
-func (r *roles) Assume(_ context.Context, a core.Assumption) (core.Session, error) {
+func (r *roles) Assume(_ context.Context, a integration.Assumption) (integration.Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
 	case r.none:
-		return core.Session{}, core.ErrUnsupported
+		return integration.Session{}, integration.ErrUnsupported
 	case r.err != nil:
-		return core.Session{}, r.err
+		return integration.Session{}, r.err
 	}
 	r.assumed = append(r.assumed, a)
 	if ids, ok := r.trusted[a.RoleARN]; ok && !slices.Contains(ids, a.ExternalID) {
-		return core.Session{}, &core.Refused{Message: "not authorized to perform sts:AssumeRole"}
+		return integration.Session{}, &integration.Refused{Message: "not authorized to perform sts:AssumeRole"}
 	}
 	n := strconv.Itoa(len(r.assumed))
-	return core.Session{AccessKeyID: "ASIA" + n, SecretAccessKey: "secret" + n, SessionToken: "token" + n}, nil
+	return integration.Session{AccessKeyID: "ASIA" + n, SecretAccessKey: "secret" + n, SessionToken: "token" + n}, nil
 }
 
 // externalIDs are the external IDs of each assumption, in order.
@@ -385,7 +385,7 @@ type fixture struct {
 	raised                *raised
 	db                    *pgxpool.Pool
 	store                 *postgres.Store
-	svc                   *core.Service
+	svc                   *integration.Service
 	spaces                *spaces
 	stacks                *stacks
 	roles                 *roles
@@ -527,7 +527,7 @@ func newFixture(t *testing.T) *fixture {
 		now: time.Unix(1_800_000_000, 0), keys: keyring(t, db), trusts: &trusts{},
 		pools: &pools{all: map[kernel.ULID]workersapi.PoolIdentity{}}, raised: &raised{},
 	}
-	f.svc = core.New(core.Deps{
+	f.svc = integration.New(integration.Deps{
 		Store: store, Azure: postgres.NewAzure(db, f.keys), Applications: f.apps, DB: db, Spaces: tree,
 		Accounts: accounts{}, Stacks: st, Authz: az, Roles: r, Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
 		Now: func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools, Events: f.raised,
@@ -540,7 +540,7 @@ func role(name string) string { return "arn:aws:iam::222222222222:role/" + name 
 
 // create creates an integration named name in space as the admin, with
 // in's other fields, failing the test on a refusal.
-func (f *fixture) create(t *testing.T, name, space string, in core.Input) core.Integration {
+func (f *fixture) create(t *testing.T, name, space string, in integration.Input) integration.Integration {
 	t.Helper()
 	in.Name, in.Space = name, space
 	if in.RoleARN == "" {
@@ -555,7 +555,7 @@ func (f *fixture) create(t *testing.T, name, space string, in core.Input) core.I
 
 // attach attaches i to the stack slug as the admin for the sides given,
 // failing the test on a refusal.
-func (f *fixture) attach(t *testing.T, i core.Integration, slug string, read, write bool) core.Attachment {
+func (f *fixture) attach(t *testing.T, i integration.Integration, slug string, read, write bool) integration.Attachment {
 	t.Helper()
 	a, _, err := f.svc.Attach(t.Context(), f.admin, slug, i.ID.String(), read, write)
 	if err != nil {

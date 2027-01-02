@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/federationtest"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // The server's own AWS role, another role, and the account they are in.
@@ -130,7 +130,7 @@ func TestUnitAWSIdentityRefused(t *testing.T) {
 			c.cred.Name, c.cred.Issuer = "server", issuer
 			f := federated(t, IdentityAWS, c.cred)
 			_, err := Applications{C: New(f.set, Options{Backoff: time.Millisecond, AWS: src})}.Create(t.Context(), "infraweave-acme-01")
-			var g *core.GraphFailure
+			var g *integration.GraphFailure
 			if !errors.As(err, &g) || !g.SignIn || g.Code != c.code {
 				t.Fatalf("Create = %#v", err)
 			}

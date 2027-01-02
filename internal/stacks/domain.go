@@ -13,8 +13,8 @@ import (
 	stackshttp "github.com/weaveplatform/infraweave/internal/stacks/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
 	"github.com/weaveplatform/infraweave/internal/stacks/core/dependency"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -63,7 +63,7 @@ type Deps struct {
 
 // Domain is the stacks domain, constructed once per process.
 type Domain struct {
-	stacks *core.Service
+	stacks *stack.Service
 	graph  *dependency.Service
 	store  *postgres.Store
 	deps   *postgres.Dependencies
@@ -73,7 +73,7 @@ type Domain struct {
 // New constructs the domain on d.
 func New(d Deps) *Domain {
 	store, deps := postgres.New(d.DB), postgres.NewDependencies(d.DB)
-	svc := core.New(core.Deps{
+	svc := stack.New(stack.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Bindings: d.Bindings,
 		Grants: d.Grants, Pools: d.Pools, Users: store, Dependants: deps, Events: d.Events, Now: d.Now,
 	})

@@ -13,7 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // The server's service account's unique ID, which the operator's
@@ -85,7 +85,7 @@ func TestUnitGCPIdentity(t *testing.T) {
 func TestUnitGCPIdentityRefused(t *testing.T) {
 	f, host := gcpHosted(t, otherSA)
 	_, err := Applications{C: f.client()}.Create(t.Context(), "infraweave-acme-01")
-	var g *core.GraphFailure
+	var g *integration.GraphFailure
 	if !errors.As(err, &g) || !g.SignIn || g.Code != "AADSTS700213" || g.Status != http.StatusUnauthorized {
 		t.Fatalf("another service account = %#v", err)
 	}

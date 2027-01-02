@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
@@ -18,14 +18,14 @@ import (
 func TestAccPolicyContextSlugs(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	for _, in := range []core.Input{
-		{Name: "Manual Zulu", Space: "team", Stacks: []core.StackInput{{Stack: "web", Priority: 1}}},
-		{Name: "Manual Alpha", Space: "team", Stacks: []core.StackInput{{Stack: "web", Priority: 1}}},
-		{Name: "Manual Late", Space: "team", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
+	for _, in := range []contexts.Input{
+		{Name: "Manual Zulu", Space: "team", Stacks: []contexts.StackInput{{Stack: "web", Priority: 1}}},
+		{Name: "Manual Alpha", Space: "team", Stacks: []contexts.StackInput{{Stack: "web", Priority: 1}}},
+		{Name: "Manual Late", Space: "team", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
 		{Name: "Auto Alpha", Space: "team", Labels: []string{"autoattach:*"}},
 		{Name: "Auto Zulu", Space: "team", Labels: []string{"autoattach:*"}},
 	} {
-		in.Config = []core.ElementInput{
+		in.Config = []contexts.ElementInput{
 			{Name: "TOKEN", Value: new("private-context-token"), WriteOnly: true},
 			{Name: "config.txt", Value: new("cHJpdmF0ZQ=="), FileMount: true},
 		}

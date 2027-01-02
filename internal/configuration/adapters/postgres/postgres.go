@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -96,31 +96,31 @@ type Store struct {
 // New returns the store on db, sealing values under seal.
 func New(db DB, seal Sealer) *Store { return &Store{db: db, seal: seal} }
 
-var _ core.Store = (*Store)(nil)
+var _ contexts.Store = (*Store)(nil)
 
 // columns are a context's columns as scan reads them, over contexts c.
 const columns = `c.account_id, c.id, c.slug, c.space_id, c.name, c.description, c.labels, c.hooks,
 	c.created_at, c.updated_at, c.version`
 
 // scan reads columns, then into extra.
-func scan(row pgx.Row, extra ...any) (core.Context, error) {
-	var c core.Context
+func scan(row pgx.Row, extra ...any) (contexts.Context, error) {
+	var c contexts.Context
 	var hooks []byte
 	err := row.Scan(append([]any{
 		&c.Account, &c.ID, &c.Slug, &c.Space, &c.Name, &c.Description, &c.Labels, &hooks,
 		&c.CreatedAt, &c.UpdatedAt, &c.Version,
 	}, extra...)...)
 	if err != nil {
-		return core.Context{}, err //nolint:wrapcheck // callers name the read
+		return contexts.Context{}, err //nolint:wrapcheck // callers name the read
 	}
 	if err := json.Unmarshal(hooks, &c.Hooks); err != nil {
-		return core.Context{}, fmt.Errorf("configuration: hooks of %s: %w", c.Slug, err)
+		return contexts.Context{}, fmt.Errorf("configuration: hooks of %s: %w", c.Slug, err)
 	}
 	return c, nil
 }
 
 // Create writes a new context.
-func (s *Store) Create(ctx context.Context, c core.Context) error {
+func (s *Store) Create(ctx context.Context, c contexts.Context) error {
 	hooks, err := json.Marshal(c.Hooks)
 	if err != nil {
 		return fmt.Errorf("configuration: hooks of %s: %w", c.Slug, err)
@@ -131,7 +131,7 @@ func (s *Store) Create(ctx context.Context, c core.Context) error {
 		c.Account, c.ID, c.Slug, c.Space, c.Name, c.Description, c.Labels, hooks, c.CreatedAt,
 		c.UpdatedAt, c.Version)
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
-		return &core.SlugTaken{Slug: c.Slug}
+		return &contexts.SlugTaken{Slug: c.Slug}
 	} else if err != nil {
 		return fmt.Errorf("configuration: write context %s: %w", c.Slug, sql.Unavailable(err))
 	}
@@ -139,7 +139,7 @@ func (s *Store) Create(ctx context.Context, c core.Context) error {
 }
 
 // Write replaces the context's fields and sets its version.
-func (s *Store) Write(ctx context.Context, c core.Context) error {
+func (s *Store) Write(ctx context.Context, c contexts.Context) error {
 	hooks, err := json.Marshal(c.Hooks)
 	if err != nil {
 		return fmt.Errorf("configuration: hooks of %s: %w", c.Slug, err)
@@ -152,23 +152,23 @@ func (s *Store) Write(ctx context.Context, c core.Context) error {
 	case err != nil:
 		return fmt.Errorf("configuration: write context %s: %w", c.Slug, sql.Unavailable(err))
 	case tag.RowsAffected() == 0:
-		return fmt.Errorf("%w: context %s", core.ErrNotFound, c.Slug)
+		return fmt.Errorf("%w: context %s", contexts.ErrNotFound, c.Slug)
 	}
 	return nil
 }
 
 // BySlug reads acct's context slug.
-func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock core.Lock) (core.Context, error) {
+func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock contexts.Lock) (contexts.Context, error) {
 	q := `SELECT ` + columns + ` FROM contexts c WHERE c.account_id = $1 AND c.slug = $2`
-	if lock == core.Update {
+	if lock == contexts.Update {
 		q += ` FOR UPDATE`
 	}
 	c, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, acct, slug))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Context{}, fmt.Errorf("%w: context %s", core.ErrNotFound, slug)
+		return contexts.Context{}, fmt.Errorf("%w: context %s", contexts.ErrNotFound, slug)
 	case err != nil:
-		return core.Context{}, fmt.Errorf(
+		return contexts.Context{}, fmt.Errorf(
 			"configuration: read context %s: %w",
 			slug,
 			sql.Unavailable(err),
@@ -178,19 +178,19 @@ func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, 
 }
 
 // ByIDs reads those of acct's contexts ids that it has, keyed by ID.
-func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.Context, error) {
+func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]contexts.Context, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM contexts c
 		WHERE c.account_id = $1 AND c.id = ANY($2)`, acct, ids)
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read contexts: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Context, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (contexts.Context, error) {
 		return scan(row)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read contexts: %w", sql.Unavailable(err))
 	}
-	out := make(map[kernel.ULID]core.Context, len(all))
+	out := make(map[kernel.ULID]contexts.Context, len(all))
 	for _, c := range all {
 		out[c.ID] = c
 	}
@@ -199,14 +199,14 @@ func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.U
 
 // Labelled reads acct's contexts in spaces that carry any of labels, by
 // name, through the labels' GIN index.
-func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]core.Context, error) {
+func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]contexts.Context, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM contexts c
 		WHERE c.account_id = $1 AND c.space_id = ANY($2) AND c.labels && $3::text[]
 		ORDER BY c.name COLLATE "C", c.slug`, acct, spaces, labels)
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read contexts by label: %w", sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Context, error) {
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (contexts.Context, error) {
 		return scan(row)
 	})
 	if err != nil {
@@ -251,7 +251,7 @@ const openedColumns = `e.account_id, e.id, e.context_id, e.stack_id, e.element, 
 	e.value_sealed, e.checksum, e.write_only, e.description, e.file_mode, e.created_at`
 
 // scanElement reads elementColumns, opening a readable value.
-func (s *Store) scanElement(ctx context.Context, row pgx.Row) (core.Element, error) {
+func (s *Store) scanElement(ctx context.Context, row pgx.Row) (contexts.Element, error) {
 	o, err := s.scanOpened(ctx, row)
 	if err == nil && o.Secret != nil {
 		plain := string(o.Secret.Reveal())
@@ -262,14 +262,14 @@ func (s *Store) scanElement(ctx context.Context, row pgx.Row) (core.Element, err
 
 // scanOpened reads elementColumns or openedColumns, opening the value it
 // reads into Secret.
-func (s *Store) scanOpened(ctx context.Context, row pgx.Row) (core.Opened, error) {
-	var e core.Element
+func (s *Store) scanOpened(ctx context.Context, row pgx.Row) (contexts.Opened, error) {
+	var e contexts.Element
 	var ctxID, stack *kernel.ULID
 	var sealed []byte
 	err := row.Scan(&e.Account, &e.ID, &ctxID, &stack, &e.Name, &e.FileMount, &sealed, &e.Checksum,
 		&e.WriteOnly, &e.Description, &e.FileMode, &e.CreatedAt)
 	if err != nil {
-		return core.Opened{}, err //nolint:wrapcheck // callers name the read
+		return contexts.Opened{}, err //nolint:wrapcheck // callers name the read
 	}
 	if ctxID != nil {
 		e.Owner.Context = *ctxID
@@ -277,11 +277,11 @@ func (s *Store) scanOpened(ctx context.Context, row pgx.Row) (core.Opened, error
 	if stack != nil {
 		e.Owner.Stack = *stack
 	}
-	o := core.Opened{Element: e}
+	o := contexts.Opened{Element: e}
 	if sealed != nil {
 		v, err := s.seal.OpenColumn(ctx, value, []string{e.Account.UUID(), e.ID.UUID()}, sealed)
 		if err != nil {
-			return core.Opened{}, fmt.Errorf("configuration: open element %s: %w", e.Name, err)
+			return contexts.Opened{}, fmt.Errorf("configuration: open element %s: %w", e.Name, err)
 		}
 		o.Secret = v
 	}
@@ -289,29 +289,29 @@ func (s *Store) scanOpened(ctx context.Context, row pgx.Row) (core.Opened, error
 }
 
 // owners are the context and stack IDs among owners.
-func owners(all []core.Owner) (contexts, stacks []kernel.ULID) {
+func owners(all []contexts.Owner) (named, stacks []kernel.ULID) {
 	for _, o := range all {
 		if o.Stack.IsZero() {
-			contexts = append(contexts, o.Context)
+			named = append(named, o.Context)
 		} else {
 			stacks = append(stacks, o.Stack)
 		}
 	}
-	return contexts, stacks
+	return named, stacks
 }
 
 // Elements reads the elements of each of owners, by name, keyed by the
 // owner's ID.
-func (s *Store) Elements(ctx context.Context, acct kernel.AccountID, all []core.Owner) (map[kernel.ULID][]core.Element, error) {
-	contexts, stacks := owners(all)
+func (s *Store) Elements(ctx context.Context, acct kernel.AccountID, all []contexts.Owner) (map[kernel.ULID][]contexts.Element, error) {
+	named, stacks := owners(all)
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+elementColumns+` FROM config_elements e
 		WHERE e.account_id = $1 AND (e.context_id = ANY($2) OR e.stack_id = ANY($3))
-		ORDER BY e.element COLLATE "C"`, acct, contexts, stacks)
+		ORDER BY e.element COLLATE "C"`, acct, named, stacks)
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read config elements: %w", sql.Unavailable(err))
 	}
 	defer rows.Close()
-	out := map[kernel.ULID][]core.Element{}
+	out := map[kernel.ULID][]contexts.Element{}
 	for rows.Next() {
 		e, err := s.scanElement(ctx, rows)
 		if err != nil {
@@ -332,16 +332,16 @@ func (s *Store) Elements(ctx context.Context, acct kernel.AccountID, all []core.
 // Opened reads the elements of each of owners with every value opened,
 // by name, keyed by the owner's ID: a run's spec is the one reader of a
 // write-only value.
-func (s *Store) Opened(ctx context.Context, acct kernel.AccountID, all []core.Owner) (map[kernel.ULID][]core.Opened, error) {
-	contexts, stacks := owners(all)
+func (s *Store) Opened(ctx context.Context, acct kernel.AccountID, all []contexts.Owner) (map[kernel.ULID][]contexts.Opened, error) {
+	named, stacks := owners(all)
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+openedColumns+` FROM config_elements e
 		WHERE e.account_id = $1 AND (e.context_id = ANY($2) OR e.stack_id = ANY($3))
-		ORDER BY e.element COLLATE "C"`, acct, contexts, stacks)
+		ORDER BY e.element COLLATE "C"`, acct, named, stacks)
 	if err != nil {
 		return nil, fmt.Errorf("configuration: open config elements: %w", sql.Unavailable(err))
 	}
 	defer rows.Close()
-	out := map[kernel.ULID][]core.Opened{}
+	out := map[kernel.ULID][]contexts.Opened{}
 	for rows.Next() {
 		o, err := s.scanOpened(ctx, rows)
 		if err != nil {
@@ -360,7 +360,7 @@ func (s *Store) Opened(ctx context.Context, acct kernel.AccountID, all []core.Ow
 }
 
 // ownerWhere is the condition on e's owner, with the owner's ID at $2.
-func ownerWhere(o core.Owner) (string, kernel.ULID) {
+func ownerWhere(o contexts.Owner) (string, kernel.ULID) {
 	if o.Stack.IsZero() {
 		return "e.context_id = $2", o.Context
 	}
@@ -368,16 +368,16 @@ func ownerWhere(o core.Owner) (string, kernel.ULID) {
 }
 
 // Element reads owner's element name.
-func (s *Store) Element(ctx context.Context, acct kernel.AccountID, owner core.Owner, name string) (core.Element, error) {
+func (s *Store) Element(ctx context.Context, acct kernel.AccountID, owner contexts.Owner, name string) (contexts.Element, error) {
 	where, id := ownerWhere(owner)
 	e, err := s.scanElement(ctx, tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+elementColumns+`
 		FROM config_elements e WHERE e.account_id = $1 AND `+where+` AND e.element = $3`,
 		acct, id, name))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Element{}, fmt.Errorf("%w: config element %s", core.ErrNotFound, name)
+		return contexts.Element{}, fmt.Errorf("%w: config element %s", contexts.ErrNotFound, name)
 	case err != nil:
-		return core.Element{}, fmt.Errorf(
+		return contexts.Element{}, fmt.Errorf(
 			"configuration: read config element %s: %w",
 			name,
 			sql.Unavailable(err),
@@ -388,7 +388,7 @@ func (s *Store) Element(ctx context.Context, acct kernel.AccountID, owner core.O
 
 // PutElement writes e, sealing its value to e's row, or keeping the value
 // of e's row when e.Value is nil.
-func (s *Store) PutElement(ctx context.Context, e core.Element) error {
+func (s *Store) PutElement(ctx context.Context, e contexts.Element) error {
 	var sealed []byte
 	if e.Value != nil {
 		var err error
@@ -437,7 +437,7 @@ func (s *Store) PutElement(ctx context.Context, e core.Element) error {
 // elements. The two-key form keeps it apart from the single-key locks
 // the migrator takes, and a hash collision only makes two owners' writers
 // take turns.
-func (s *Store) LockElements(ctx context.Context, acct kernel.AccountID, owner core.Owner) error {
+func (s *Store) LockElements(ctx context.Context, acct kernel.AccountID, owner contexts.Owner) error {
 	_, id := ownerWhere(owner)
 	_, err := tx.Q(ctx, s.db).Exec(ctx,
 		`SELECT pg_advisory_xact_lock(hashtext('config_elements'), hashtext($1::text || '/' || $2::text))`,
@@ -450,7 +450,7 @@ func (s *Store) LockElements(ctx context.Context, acct kernel.AccountID, owner c
 
 // DeleteElements deletes owner's elements names, every one when names is
 // nil.
-func (s *Store) DeleteElements(ctx context.Context, acct kernel.AccountID, owner core.Owner, names []string) error {
+func (s *Store) DeleteElements(ctx context.Context, acct kernel.AccountID, owner contexts.Owner, names []string) error {
 	where, id := ownerWhere(owner)
 	q := `DELETE FROM config_elements e WHERE e.account_id = $1 AND ` + where +
 		` AND ($3::text[] IS NULL OR e.element = ANY($3))`
@@ -465,8 +465,8 @@ func (s *Store) DeleteElements(ctx context.Context, acct kernel.AccountID, owner
 const attachmentColumns = `account_id, id, context_id, stack_id, priority, is_autoattached,
 	created_at`
 
-func scanAttachment(row pgx.Row) (core.Attachment, error) {
-	var a core.Attachment
+func scanAttachment(row pgx.Row) (contexts.Attachment, error) {
+	var a contexts.Attachment
 	err := row.Scan(&a.Account, &a.ID, &a.Context, &a.Stack, &a.Priority, &a.Autoattached,
 		&a.CreatedAt)
 	return a, err //nolint:wrapcheck // callers name the read
@@ -474,7 +474,7 @@ func scanAttachment(row pgx.Row) (core.Attachment, error) {
 
 // Attach writes a, or the priority of the attachment its context already
 // has to its stack, which keeps its ID.
-func (s *Store) Attach(ctx context.Context, a core.Attachment) (core.Attachment, error) {
+func (s *Store) Attach(ctx context.Context, a contexts.Attachment) (contexts.Attachment, error) {
 	out, err := scanAttachment(tx.Q(ctx, s.db).QueryRow(ctx, `INSERT INTO context_attachments
 			(account_id, id, context_id, stack_id, priority, is_autoattached, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -483,7 +483,7 @@ func (s *Store) Attach(ctx context.Context, a core.Attachment) (core.Attachment,
 		RETURNING `+attachmentColumns,
 		a.Account, a.ID, a.Context, a.Stack, a.Priority, a.Autoattached, a.CreatedAt))
 	if err != nil {
-		return core.Attachment{}, fmt.Errorf("configuration: attach context %s: %w", a.Context,
+		return contexts.Attachment{}, fmt.Errorf("configuration: attach context %s: %w", a.Context,
 			sql.Unavailable(err))
 	}
 	return out, nil
@@ -491,7 +491,7 @@ func (s *Store) Attach(ctx context.Context, a core.Attachment) (core.Attachment,
 
 // AutoAttach writes a unless its context is attached to its stack
 // already, and reports whether it wrote it.
-func (s *Store) AutoAttach(ctx context.Context, a core.Attachment) (bool, error) {
+func (s *Store) AutoAttach(ctx context.Context, a contexts.Attachment) (bool, error) {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO context_attachments
 			(account_id, id, context_id, stack_id, priority, is_autoattached, created_at)
 		VALUES ($1, $2, $3, $4, $5, true, $6)
@@ -519,14 +519,14 @@ func (s *Store) LockAutoattach(ctx context.Context, acct kernel.AccountID) error
 }
 
 // Attachment reads acct's attachment id.
-func (s *Store) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Attachment, error) {
+func (s *Store) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (contexts.Attachment, error) {
 	a, err := scanAttachment(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+attachmentColumns+`
 		FROM context_attachments WHERE account_id = $1 AND id = $2`, acct, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Attachment{}, fmt.Errorf("%w: attachment %s", core.ErrNotFound, id)
+		return contexts.Attachment{}, fmt.Errorf("%w: attachment %s", contexts.ErrNotFound, id)
 	case err != nil:
-		return core.Attachment{}, fmt.Errorf("configuration: read attachment %s: %w", id,
+		return contexts.Attachment{}, fmt.Errorf("configuration: read attachment %s: %w", id,
 			sql.Unavailable(err))
 	}
 	return a, nil
@@ -543,7 +543,7 @@ func (s *Store) Detach(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 
 // Attachments reads the attachments of contexts ids, or of stacks ids
 // when byStack is set, keyed by that ID.
-func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]contexts.Attachment, error) {
 	by := "context_id"
 	if byStack {
 		by = "stack_id"
@@ -554,13 +554,13 @@ func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []ke
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read attachments: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Attachment, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (contexts.Attachment, error) {
 		return scanAttachment(row)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configuration: read attachments: %w", sql.Unavailable(err))
 	}
-	out := map[kernel.ULID][]core.Attachment{}
+	out := map[kernel.ULID][]contexts.Attachment{}
 	for _, a := range all {
 		key := a.Context
 		if byStack {
@@ -629,7 +629,7 @@ func (s *Store) DeleteStack(ctx context.Context, acct kernel.AccountID, stack ke
 	return nil
 }
 
-// contextColumn is the SQL of each of core.Fields. The account's space
+// contextColumn is the SQL of each of contexts.Fields. The account's space
 // tree belongs to the access domain, so space reads it from the scope.
 var contextColumn = map[string]sqlsearch.Column{
 	"id":          {Expr: "c.slug", Cast: "text", Text: true},
@@ -641,13 +641,13 @@ var contextColumn = map[string]sqlsearch.Column{
 	"updatedAt":   {Expr: "c.updated_at", Cast: "timestamptz"},
 }
 
-// contextSearch is the contexts table as core.Fields search it.
+// contextSearch is the contexts table as contexts.Fields search it.
 var contextSearch = func() sqlsearch.Entity {
 	e := sqlsearch.Entity{
 		List: "contexts", From: "contexts c", Select: columns, Space: "c.space_id", ID: "c.slug",
 		Order: []search.Order{{Field: "id"}},
 	}
-	for _, f := range core.Fields {
+	for _, f := range contexts.Fields {
 		c := contextColumn[f.Name]
 		c.Field = f
 		e.Columns = append(e.Columns, c)
@@ -656,7 +656,7 @@ var contextSearch = func() sqlsearch.Entity {
 }()
 
 // searchScope is scope as the search of acct's contexts reads it.
-func searchScope(acct kernel.AccountID, scope core.Scope) sqlsearch.Scope {
+func searchScope(acct kernel.AccountID, scope contexts.Scope) sqlsearch.Scope {
 	spaces := make([]sqlsearch.SpaceNode, len(scope.Spaces))
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
@@ -667,7 +667,7 @@ func searchScope(acct kernel.AccountID, scope core.Scope) sqlsearch.Scope {
 }
 
 // Search reads a page of acct's contexts in the scope that in keeps.
-func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope core.Scope) (search.Result[core.Context], error) {
+func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope contexts.Scope) (search.Result[contexts.Context], error) {
 	out, err := sqlsearch.Find(
 		ctx,
 		tx.Q(ctx, s.db),
@@ -684,7 +684,7 @@ func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Inp
 
 // Suggest lists the values acct's contexts in the scope that in keeps
 // hold.
-func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope core.Scope) (search.Suggestions, error) {
+func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope contexts.Scope) (search.Suggestions, error) {
 	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), contextSearch, searchScope(acct, scope), in)
 	if err != nil {
 		return out, fmt.Errorf("configuration: %w", err)

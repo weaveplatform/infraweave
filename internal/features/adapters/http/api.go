@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
@@ -36,13 +36,13 @@ type SeatCounter func(
 //
 // ref: decision 0021
 type Server struct {
-	svc   *core.Service
+	svc   *entitlement.Service
 	seats SeatCounter
 }
 
 // NewServer returns the partial serving through svc, counting seats
 // through seats.
-func NewServer(svc *core.Service, seats SeatCounter) Server {
+func NewServer(svc *entitlement.Service, seats SeatCounter) Server {
 	return Server{svc: svc, seats: seats}
 }
 

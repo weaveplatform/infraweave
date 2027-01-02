@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 )
 
@@ -21,7 +21,7 @@ func (s *Store) EvaluationPreviews(
 	policies, readable []kernel.ULID,
 	target *kernel.ULID,
 	at time.Time,
-) (map[kernel.ULID][]core.EvaluationRecord, error) {
+) (map[kernel.ULID][]policy.EvaluationRecord, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT policy_id,id,outcome,created_at FROM (
  SELECT e.policy_id,e.id,lower(e.outcome) AS outcome,e.created_at,
  row_number() OVER(PARTITION BY e.policy_id ORDER BY e.created_at DESC,e.id ASC) AS position
@@ -34,14 +34,14 @@ func (s *Store) EvaluationPreviews(
 		return nil, fmt.Errorf("policies: read evaluation previews: %w", sql.Unavailable(err))
 	}
 	defer rows.Close()
-	out := map[kernel.ULID][]core.EvaluationRecord{}
+	out := map[kernel.ULID][]policy.EvaluationRecord{}
 	for rows.Next() {
-		var policy kernel.ULID
-		var record core.EvaluationRecord
-		if err := rows.Scan(&policy, &record.ID, &record.Outcome, &record.At); err != nil {
+		var id kernel.ULID
+		var record policy.EvaluationRecord
+		if err := rows.Scan(&id, &record.ID, &record.Outcome, &record.At); err != nil {
 			return nil, fmt.Errorf("policies: scan evaluation preview: %w", sql.Unavailable(err))
 		}
-		out[policy] = append(out[policy], record)
+		out[id] = append(out[id], record)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("policies: evaluation preview rows: %w", sql.Unavailable(err))

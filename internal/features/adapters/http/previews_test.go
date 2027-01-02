@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -197,12 +197,12 @@ func TestAccFeaturePreviewRoutesRefused(t *testing.T) {
 // plan leaves out, whether or not the account opted in, and no reason for
 // one it includes.
 func TestUnitPreviewUnavailable(t *testing.T) {
-	preview := func(held bool) core.PreviewStatus {
-		return core.PreviewStatus{Feature: catalogue.Feature{Name: "x", Preview: &catalogue.Preview{}}, Held: held}
+	preview := func(held bool) entitlement.PreviewStatus {
+		return entitlement.PreviewStatus{Feature: catalogue.Feature{Name: "x", Preview: &catalogue.Preview{}}, Held: held}
 	}
 	for _, optedIn := range []bool{true, false} {
-		fs := previewBody(core.Previews{
-			Account: optedIn, Features: []core.PreviewStatus{preview(false), preview(true)},
+		fs := previewBody(entitlement.Previews{
+			Account: optedIn, Features: []entitlement.PreviewStatus{preview(false), preview(true)},
 		}, kernel.Principal{}).Features
 		if r := fs[0].UnavailableReason; r == nil || *r != api.FeaturePreviewUnavailableReasonPLAN {
 			t.Errorf("opted in %t, outside the plan = %v", optedIn, r)

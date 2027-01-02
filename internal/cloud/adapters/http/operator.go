@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
 	cursor "github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
@@ -26,14 +26,14 @@ const contentsList = "organization-contents"
 // deletion acts as it in the account that holds the stack or the
 // integration.
 type OperatorServer struct {
-	svc      *core.Service
+	svc      *integration.Service
 	accounts accessapi.OrganizationAccounts
 	deletes  stacksapi.StackDeletes
 }
 
 // NewOperatorServer returns the partial over svc, naming organizations'
 // accounts through accounts and deleting stacks through deletes.
-func NewOperatorServer(svc *core.Service, accounts accessapi.OrganizationAccounts, deletes stacksapi.StackDeletes) OperatorServer {
+func NewOperatorServer(svc *integration.Service, accounts accessapi.OrganizationAccounts, deletes stacksapi.StackDeletes) OperatorServer {
 	return OperatorServer{svc: svc, accounts: accounts, deletes: deletes}
 }
 
@@ -128,7 +128,7 @@ func (s OperatorServer) OrganizationIntegrationDelete(
 		in := p
 		in.AccountID = a.ID
 		err := s.svc.DeleteIntegration(ctx, in, string(req.Kind), req.Integration)
-		if _, missing := errors.AsType[*core.Missing](err); missing || errors.Is(err, core.ErrNotFound) {
+		if _, missing := errors.AsType[*integration.Missing](err); missing || errors.Is(err, integration.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -163,7 +163,7 @@ func noStack(org, stack string) error {
 }
 
 // contentsView is a's contents in the operator API's shape.
-func contentsView(a accessapi.OrganizationAccount, c core.Contents) opapi.AccountContents {
+func contentsView(a accessapi.OrganizationAccount, c integration.Contents) opapi.AccountContents {
 	out := opapi.AccountContents{
 		Id: a.ID.String(), Slug: a.Slug, Name: a.Name,
 		Stacks:       make([]opapi.ContentItem, 0, len(c.Stacks)),

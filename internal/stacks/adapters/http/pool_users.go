@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // WorkerPoolSearchUsers searches the stacks that select a private pool,
@@ -37,7 +37,7 @@ func (s Server) WorkerPoolSearchUsersSuggestions(
 // PublicWorkerPoolSearchUsers searches the caller's account's stacks
 // that select the public pool, in the spaces the caller may read.
 func (s Server) PublicWorkerPoolSearchUsers(ctx context.Context, req api.PublicWorkerPoolSearchUsersRequestObject) (api.PublicWorkerPoolSearchUsersResponseObject, error) {
-	out, err := s.searchUsers(ctx, core.Users{}, apisearch.Input(req.Params.Input))
+	out, err := s.searchUsers(ctx, stack.Users{}, apisearch.Input(req.Params.Input))
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (s Server) PublicWorkerPoolSearchUsersSuggestions(
 	ctx context.Context,
 	req api.PublicWorkerPoolSearchUsersSuggestionsRequestObject,
 ) (api.PublicWorkerPoolSearchUsersSuggestionsResponseObject, error) {
-	out, err := s.suggestUsers(ctx, core.Users{}, apisearch.SuggestionsInput(req.Params.Input))
+	out, err := s.suggestUsers(ctx, stack.Users{}, apisearch.SuggestionsInput(req.Params.Input))
 	if err != nil {
 		return nil, err
 	}
@@ -59,12 +59,12 @@ func (s Server) PublicWorkerPoolSearchUsersSuggestions(
 
 // poolUsers names the users of the pool id names. The route resolved id
 // to a pool of the caller's account, so it parses.
-func poolUsers(id string) core.Users {
+func poolUsers(id string) stack.Users {
 	pool, _ := kernel.ParseULID(id)
-	return core.Users{Pool: &pool}
+	return stack.Users{Pool: &pool}
 }
 
-func (s Server) searchUsers(ctx context.Context, u core.Users, in search.Input) (api.SearchWorkerPoolUsersOutput, error) {
+func (s Server) searchUsers(ctx context.Context, u stack.Users, in search.Input) (api.SearchWorkerPoolUsersOutput, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return api.SearchWorkerPoolUsersOutput{}, err
@@ -90,7 +90,7 @@ func (s Server) searchUsers(ctx context.Context, u core.Users, in search.Input) 
 	return out, nil
 }
 
-func (s Server) suggestUsers(ctx context.Context, u core.Users, in search.SuggestionsInput) (api.SearchSuggestionsOutput, error) {
+func (s Server) suggestUsers(ctx context.Context, u stack.Users, in search.SuggestionsInput) (api.SearchSuggestionsOutput, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return api.SearchSuggestionsOutput{}, err

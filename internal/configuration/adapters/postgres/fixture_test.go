@@ -19,7 +19,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/configuration/adapters/postgres"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -335,7 +335,7 @@ type fixture struct {
 	db                    *pgxpool.Pool
 	keys                  *crypt.Keyring
 	store                 *postgres.Store
-	svc                   *core.Service
+	svc                   *contexts.Service
 	spaces                *spaces
 	stacks                *stacks
 	acct                  kernel.AccountID
@@ -417,7 +417,7 @@ func newFixture(t *testing.T) *fixture {
 		web: web, data: data, admin: admin, writer: writer, reader: reader, authz: az,
 		now: time.Unix(1_800_000_000, 0),
 	}
-	f.svc = core.New(core.Deps{
+	f.svc = contexts.New(contexts.Deps{
 		Store: store, DB: db, Spaces: tree, Stacks: st, Authz: az,
 		Events: outbox.New(db, queue.New(db), kinds), Now: func() time.Time { return f.now },
 	})
@@ -451,12 +451,12 @@ func (f *fixture) changes(t *testing.T, id kernel.ULID) []string {
 
 // create creates a context named name in space as the admin, failing the
 // test on a refusal.
-func (f *fixture) create(t *testing.T, name, space string, config ...core.ElementInput) core.Context {
+func (f *fixture) create(t *testing.T, name, space string, config ...contexts.ElementInput) contexts.Context {
 	t.Helper()
 	c, err := f.svc.Create(
 		t.Context(),
 		f.admin,
-		core.Input{Space: space, Name: name, Config: config},
+		contexts.Input{Space: space, Name: name, Config: config},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -465,8 +465,8 @@ func (f *fixture) create(t *testing.T, name, space string, config ...core.Elemen
 }
 
 // variable is a plain environment variable named name holding value.
-func variable(name, value string) core.ElementInput {
-	return core.ElementInput{Name: name, Value: &value}
+func variable(name, value string) contexts.ElementInput {
+	return contexts.ElementInput{Name: name, Value: &value}
 }
 
 // pointers are the refused fields' pointers of err, a *kernel.Invalid.
@@ -483,9 +483,9 @@ func pointers(t *testing.T, err error) []string {
 	return out
 }
 
-// missing reports whether err is a *core.Missing of kind.
+// missing reports whether err is a *contexts.Missing of kind.
 func missing(err error, kind string) bool {
-	m, ok := errors.AsType[*core.Missing](err)
+	m, ok := errors.AsType[*contexts.Missing](err)
 	return ok && m.Kind == kind
 }
 

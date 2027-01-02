@@ -7,7 +7,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/configuration/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -22,12 +22,12 @@ func TestAccStoreUnavailable(t *testing.T) {
 	ctx := context.Background()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
 	ids := []kernel.ULID{id}
-	owner := core.Owner{Context: id}
-	scope := core.Scope{Reachable: ids}
+	owner := contexts.Owner{Context: id}
+	scope := contexts.Scope{Reachable: ids}
 	for name, err := range map[string]error{
-		"Create": s.Create(ctx, core.Context{ID: id, Account: acct, Slug: "s"}),
-		"Write":  s.Write(ctx, core.Context{ID: id, Account: acct}),
-		"BySlug": func() error { _, err := s.BySlug(ctx, acct, "s", core.Update); return err }(),
+		"Create": s.Create(ctx, contexts.Context{ID: id, Account: acct, Slug: "s"}),
+		"Write":  s.Write(ctx, contexts.Context{ID: id, Account: acct}),
+		"BySlug": func() error { _, err := s.BySlug(ctx, acct, "s", contexts.Update); return err }(),
 		"ByIDs":  func() error { _, err := s.ByIDs(ctx, acct, ids); return err }(),
 		"Delete": s.Delete(ctx, acct, id),
 		"InSpace": func() error {
@@ -39,14 +39,14 @@ func TestAccStoreUnavailable(t *testing.T) {
 			_, err := s.Suggest(ctx, acct, search.SuggestionsInput{}, scope)
 			return err
 		}(),
-		"Elements": func() error { _, err := s.Elements(ctx, acct, []core.Owner{owner}); return err }(),
+		"Elements": func() error { _, err := s.Elements(ctx, acct, []contexts.Owner{owner}); return err }(),
 		"Element":  func() error { _, err := s.Element(ctx, acct, owner, "A"); return err }(),
-		"PutElement": s.PutElement(ctx, core.Element{
+		"PutElement": s.PutElement(ctx, contexts.Element{
 			ID: id, Account: acct, Owner: owner, Name: "A", Value: new("v"),
 		}),
 		"DeleteElements": s.DeleteElements(ctx, acct, owner, nil),
 		"Attach": func() error {
-			_, err := s.Attach(ctx, core.Attachment{ID: id, Account: acct, Context: id, Stack: id})
+			_, err := s.Attach(ctx, contexts.Attachment{ID: id, Account: acct, Context: id, Stack: id})
 			return err
 		}(),
 		"Attachment":     func() error { _, err := s.Attachment(ctx, acct, id); return err }(),
@@ -59,13 +59,13 @@ func TestAccStoreUnavailable(t *testing.T) {
 			return err
 		}(),
 		"AutoAttach": func() error {
-			_, err := s.AutoAttach(ctx, core.Attachment{ID: id, Account: acct, Context: id, Stack: id})
+			_, err := s.AutoAttach(ctx, contexts.Attachment{ID: id, Account: acct, Context: id, Stack: id})
 			return err
 		}(),
 		"LockAutoattach": s.LockAutoattach(ctx, acct),
-		"Opened":         func() error { _, err := s.Opened(ctx, acct, []core.Owner{owner}); return err }(),
+		"Opened":         func() error { _, err := s.Opened(ctx, acct, []contexts.Owner{owner}); return err }(),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) {
+		if err == nil || errors.Is(err, contexts.ErrNotFound) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestAccServiceUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := core.Input{Space: "team", Name: "Shared"}
+	in := contexts.Input{Space: "team", Name: "Shared"}
 	ops := map[string]func() error{
 		"Context":           func() error { _, err := f.svc.Context(ctx, f.acct, "shared"); return err },
 		"SpaceOf":           func() error { _, err := f.svc.SpaceOf(ctx, f.acct, "shared"); return err },
@@ -111,9 +111,9 @@ func TestAccServiceUnavailable(t *testing.T) {
 			return err
 		},
 		"Create": func() error {
-			_, err := f.svc.Create(ctx, f.admin, core.Input{
+			_, err := f.svc.Create(ctx, f.admin, contexts.Input{
 				Space: "team", Name: "Other",
-				Stacks: []core.StackInput{{Stack: "web"}},
+				Stacks: []contexts.StackInput{{Stack: "web"}},
 			})
 			return err
 		},
@@ -176,8 +176,8 @@ func TestAccServiceUnavailable(t *testing.T) {
 	f.db.Close()
 	for name, op := range ops {
 		err := op()
-		var m *core.Missing
-		if err == nil || errors.Is(err, core.ErrNotFound) || errors.As(err, &m) {
+		var m *contexts.Missing
+		if err == nil || errors.Is(err, contexts.ErrNotFound) || errors.As(err, &m) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}
@@ -186,9 +186,9 @@ func TestAccServiceUnavailable(t *testing.T) {
 // TestUnitErrors reads each error as the API's detail quotes it.
 func TestUnitErrors(t *testing.T) {
 	for err, want := range map[error]string{
-		&core.Denied{Action: accessapi.ActionContextCreate}: "you may not perform CONTEXT_CREATE here",
-		&core.Missing{Kind: "stack", ID: "web"}:             `configuration: no stack "web"`,
-		&core.SlugTaken{Slug: "prod"}:                       `configuration: slug "prod" is taken`,
+		&contexts.Denied{Action: accessapi.ActionContextCreate}: "you may not perform CONTEXT_CREATE here",
+		&contexts.Missing{Kind: "stack", ID: "web"}:             `configuration: no stack "web"`,
+		&contexts.SlugTaken{Slug: "prod"}:                       `configuration: slug "prod" is taken`,
 	} {
 		if err.Error() != want {
 			t.Errorf("%T = %q", err, err.Error())
@@ -197,7 +197,7 @@ func TestUnitErrors(t *testing.T) {
 	if len(postgres.Held()) != 4 || postgres.SealedColumns()[0].Table != "config_elements" {
 		t.Errorf("Held %v, SealedColumns %v", postgres.Held(), postgres.SealedColumns())
 	}
-	if s := core.New(core.Deps{}); s == nil {
+	if s := contexts.New(contexts.Deps{}); s == nil {
 		t.Error("New with no clock")
 	}
 }

@@ -20,11 +20,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/runs/core"
 	"github.com/weaveplatform/infraweave/internal/runs/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/core/report"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runfacts"
 	"github.com/weaveplatform/infraweave/internal/runs/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
@@ -76,7 +76,7 @@ func (w *world) createThrough(t *testing.T, c runsapi.Creator, in runsapi.Create
 
 // moduleRuns is the runs domain's port a module's domain reads and
 // deletes its runs through.
-func (w *world) moduleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(w.store) }
+func (w *world) moduleRuns() runsapi.ModuleRuns { return runfacts.NewModuleRuns(w.store) }
 
 // quiet runs f, failing the test when the fake stacks domain receives a
 // call meanwhile.
@@ -957,7 +957,7 @@ func TestAccModuleRunAccess(t *testing.T) {
 	c, _ := w.internalCreator()
 	m := vpcModule(w, kernel.NewULID(), nil)
 	reader := w.reader(w.access())
-	states := core.New(w.store)
+	states := runfacts.New(w.store)
 	stackRun := mustCreate(t, w, kernel.RunTypeTracked, "abc123").ID
 	other := kernel.NewULID()
 	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {

@@ -2,9 +2,9 @@
 // one row per AWS integration with its role ARN, region, session duration,
 // custom external ID and labels, and aws_integration_attachments, which
 // stacks each integration serves for read, write or both. Store implements
-// core.Store; a unique key a write breaks answers core.NameTaken or
-// core.Conflict, and the partial unique indexes keep a stack at one read
-// and one write attachment. AzureStore implements core.AzureStore over
+// integration.Store; a unique key a write breaks answers integration.NameTaken or
+// integration.Conflict, and the partial unique indexes keep a stack at one read
+// and one write attachment. AzureStore implements integration.AzureStore over
 // azure_integrations, one row per Azure integration with its tenant, its
 // Entra application's client and object IDs, its default subscription and
 // its consent statement, its credential type and its client secrets, and
@@ -15,7 +15,7 @@
 // for secrets.reseal; Rotate opens the current one and reseals it as the
 // previous, since the column's name is part of the associated data, and
 // Maintainable finds the integrations of every account that maintenance
-// is due for. Store implements core.GCPStore over gcp_integrations too,
+// is due for. Store implements integration.GCPStore over gcp_integrations too,
 // one row per stack with a Google Cloud integration, keyed by the stack,
 // with its service account's email and unique ID, its token scopes, and
 // for one generated in the worker its workload identity provider and

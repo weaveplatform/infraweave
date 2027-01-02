@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // PrincipalsDeps are what Principals takes: the cloud settings, the
@@ -74,7 +74,7 @@ func (p principals) List(ctx context.Context) ([]cloudapi.Principal, error) {
 		}
 	}
 	if p.sas != nil {
-		accounts, err := p.sas.List(ctx, core.GCPAccountPrefix)
+		accounts, err := p.sas.List(ctx, integration.GCPAccountPrefix)
 		if err != nil {
 			return nil, fmt.Errorf("cloud: %w", err)
 		}

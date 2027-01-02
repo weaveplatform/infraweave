@@ -10,8 +10,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
 	"github.com/weaveplatform/infraweave/internal/stacks/core/dependency"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // unreachable is a pool of a PostgreSQL no one listens for: every query
@@ -79,7 +79,7 @@ func TestUnitStoresUnavailable(t *testing.T) {
 		"stacks InSpaces": func(ctx context.Context) error { return result(stacks.InSpaces(ctx, acct, ids)) },
 		"stacks Labels":   func(ctx context.Context) error { return result(stacks.Labels(ctx, acct, ids)) },
 		"stacks Starred": func(ctx context.Context) error {
-			return result(stacks.Starred(ctx, acct, ids, core.Actor{Kind: kernel.PrincipalAPIKey, ID: id}))
+			return result(stacks.Starred(ctx, acct, ids, stack.Actor{Kind: kernel.PrincipalAPIKey, ID: id}))
 		},
 		"stacks PoolInUse": func(ctx context.Context) error { return result(stacks.PoolInUse(ctx, acct, id)) },
 	} {

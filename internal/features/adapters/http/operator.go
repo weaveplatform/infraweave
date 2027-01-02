@@ -8,8 +8,8 @@ import (
 	"slices"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
@@ -28,13 +28,13 @@ type Organizations func(ctx context.Context, slug string) (id kernel.Organizatio
 // and grants. The operator authenticator admits operator principals
 // alone, so every caller is one.
 type OperatorServer struct {
-	svc  *core.Service
+	svc  *entitlement.Service
 	orgs Organizations
 }
 
 // NewOperatorServer returns the partial serving through svc, naming
 // organizations through orgs.
-func NewOperatorServer(svc *core.Service, orgs Organizations) OperatorServer {
+func NewOperatorServer(svc *entitlement.Service, orgs Organizations) OperatorServer {
 	return OperatorServer{svc: svc, orgs: orgs}
 }
 
@@ -52,7 +52,7 @@ func (s OperatorServer) Tiers(ctx context.Context, req opapi.TiersRequestObject)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store marks an unreachable database
 	}
-	ts = slices.DeleteFunc(ts, func(h core.Held) bool { return h.Name <= after })
+	ts = slices.DeleteFunc(ts, func(h entitlement.Held) bool { return h.Name <= after })
 	n := int(kernel.PageLimit(req.Params.Limit))
 	body := opapi.TierPage{Items: make([]opapi.Tier, 0, min(len(ts), n))}
 	for _, h := range ts[:min(len(ts), n)] {
@@ -134,7 +134,7 @@ func (s OperatorServer) OrganizationEntitlement(ctx context.Context, req opapi.O
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.OrganizationEntitlement(ctx, org)
 		},
 	)
@@ -149,7 +149,7 @@ func (s OperatorServer) OrganizationTierSet(ctx context.Context, req opapi.Organ
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.SetTier(ctx, org, req.Body.Tier)
 		},
 	)
@@ -164,7 +164,7 @@ func (s OperatorServer) OrganizationFeatureGrant(ctx context.Context, req opapi.
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.GrantFeature(ctx, org, req.Feature)
 		},
 	)
@@ -179,7 +179,7 @@ func (s OperatorServer) OrganizationFeatureRevoke(ctx context.Context, req opapi
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.RevokeFeature(ctx, org, req.Feature)
 		},
 	)
@@ -194,7 +194,7 @@ func (s OperatorServer) OrganizationLimitGrant(ctx context.Context, req opapi.Or
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.GrantLimit(ctx, org, req.Limit, req.Body.Value)
 		},
 	)
@@ -209,7 +209,7 @@ func (s OperatorServer) OrganizationLimitRevoke(ctx context.Context, req opapi.O
 	e, err := s.entitlement(
 		ctx,
 		req.Organization,
-		func(org kernel.OrganizationID) (core.Operated, error) {
+		func(org kernel.OrganizationID) (entitlement.Operated, error) {
 			return s.svc.RevokeLimit(ctx, org, req.Limit)
 		},
 	)
@@ -221,7 +221,7 @@ func (s OperatorServer) OrganizationLimitRevoke(ctx context.Context, req opapi.O
 
 // entitlement resolves slug and answers fn's entitlement of it, a slug no
 // organization has answering 404.
-func (s OperatorServer) entitlement(ctx context.Context, slug string, fn func(kernel.OrganizationID) (core.Operated, error)) (opapi.Entitlement, error) {
+func (s OperatorServer) entitlement(ctx context.Context, slug string, fn func(kernel.OrganizationID) (entitlement.Operated, error)) (opapi.Entitlement, error) {
 	org, ok, err := s.orgs(ctx, slug)
 	switch {
 	case err != nil:
@@ -245,12 +245,12 @@ func (s OperatorServer) entitlement(ctx context.Context, slug string, fn func(ke
 // unreachable.
 func operatorError(err error) error {
 	switch {
-	case errors.Is(err, core.ErrInvalid), errors.Is(err, core.ErrUnknownTier):
+	case errors.Is(err, entitlement.ErrInvalid), errors.Is(err, entitlement.ErrUnknownTier):
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.ValidationFailed.Error(err.Error())
-	case errors.Is(err, core.ErrExists):
+	case errors.Is(err, entitlement.ErrExists):
 		return problem.AlreadyExists.Error(err.Error()) //nolint:wrapcheck // as above
-	case errors.Is(err, core.ErrInvalidState):
+	case errors.Is(err, entitlement.ErrInvalidState):
 		return problem.InvalidState.Error(err.Error()) //nolint:wrapcheck // as above
 	case errors.Is(err, featuresapi.ErrNotFound):
 		return problem.NotFound.Error(err.Error()) //nolint:wrapcheck // as above
@@ -258,11 +258,11 @@ func operatorError(err error) error {
 	return err
 }
 
-func billingView(b core.Billing) opapi.Billing {
+func billingView(b entitlement.Billing) opapi.Billing {
 	return opapi.Billing{Enabled: b.Enabled, DefaultTier: b.DefaultTier}
 }
 
-func tierView(h core.Held) opapi.Tier {
+func tierView(h entitlement.Held) opapi.Tier {
 	return opapi.Tier{
 		Name:          h.Name,
 		Features:      nonNil(h.Features),
@@ -272,7 +272,7 @@ func tierView(h core.Held) opapi.Tier {
 	}
 }
 
-func entitlementView(o core.Operated) opapi.Entitlement {
+func entitlementView(o entitlement.Operated) opapi.Entitlement {
 	limits := make([]opapi.LimitGrant, 0, len(o.Grants.Limits))
 	for _, name := range slices.Sorted(maps.Keys(o.Grants.Limits)) {
 		limits = append(limits, opapi.LimitGrant{Limit: name, Value: o.Grants.Limits[name]})

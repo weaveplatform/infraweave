@@ -10,7 +10,7 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -24,15 +24,15 @@ func TestAccContextCreate(t *testing.T) {
 	f := newFixture(t)
 	file := base64.StdEncoding.EncodeToString([]byte("key = 1\n"))
 	desc, mode := "the token", "600"
-	c, err := f.svc.Create(ctx, f.admin, core.Input{
+	c, err := f.svc.Create(ctx, f.admin, contexts.Input{
 		Space: "team", Name: "Prod / EU", Labels: []string{"b", "a"},
 		Hooks: map[string][]string{stacksapi.BeforePlan: {"echo 1"}, "unknown": {"x"}},
-		Config: []core.ElementInput{
+		Config: []contexts.ElementInput{
 			variable("REGION", "eu-west-1"),
 			{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true, Description: &desc},
 			{Name: "conf/app.toml", FileMount: true, Value: &file, FileMode: &mode},
 		},
-		Stacks: []core.StackInput{{Stack: "web", Priority: 3}},
+		Stacks: []contexts.StackInput{{Stack: "web", Priority: 3}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -84,35 +84,35 @@ func TestAccContextCreate(t *testing.T) {
 	if _, err := f.svc.Create(
 		ctx,
 		f.admin,
-		core.Input{Space: "team", Name: "prod eu"},
+		contexts.Input{Space: "team", Name: "prod eu"},
 	); !isTaken(
 		err,
 	) {
 		t.Errorf("a taken slug = %v", err)
 	}
 
-	big := base64.StdEncoding.EncodeToString(make([]byte, core.MaxFile+1))
-	bad := map[string]core.Input{
+	big := base64.StdEncoding.EncodeToString(make([]byte, contexts.MaxFile+1))
+	bad := map[string]contexts.Input{
 		"/name":     {Name: " "},
 		"/labels/0": {Name: "x", Labels: []string{" a"}},
 		"/configAttachments/1/id": {
 			Name:   "x",
-			Config: []core.ElementInput{variable("A", "1"), variable("A", "2")},
+			Config: []contexts.ElementInput{variable("A", "1"), variable("A", "2")},
 		},
-		"/configAttachments/0/value": {Name: "x", Config: []core.ElementInput{{Name: "A"}}},
+		"/configAttachments/0/value": {Name: "x", Config: []contexts.ElementInput{{Name: "A"}}},
 		"/configAttachments/0/fileMode": {
 			Name:   "x",
-			Config: []core.ElementInput{{Name: "A", Value: new(""), FileMode: &mode}},
+			Config: []contexts.ElementInput{{Name: "A", Value: new(""), FileMode: &mode}},
 		},
 	}
-	bad["/name "] = core.Input{Name: "---"}
+	bad["/name "] = contexts.Input{Name: "---"}
 	for want, in := range bad {
 		_, err := f.svc.Create(ctx, f.admin, in)
 		if got := pointers(t, err); !slices.Contains(got, strings.TrimSpace(want)) {
 			t.Errorf("%s: refused %v", want, got)
 		}
 	}
-	elements := map[string]core.ElementInput{
+	elements := map[string]contexts.ElementInput{
 		"/id":       {Name: ""},
 		"/id ":      {Name: "A\x00"},
 		"/id  ":     {Name: "A=B", Value: new("")},
@@ -126,7 +126,7 @@ func TestAccContextCreate(t *testing.T) {
 		"/fileMode": {Name: "f", FileMount: true, Value: new(""), FileMode: new("rwx")},
 	}
 	for want, e := range elements {
-		_, err := f.svc.Create(ctx, f.admin, core.Input{Name: "x", Config: []core.ElementInput{e}})
+		_, err := f.svc.Create(ctx, f.admin, contexts.Input{Name: "x", Config: []contexts.ElementInput{e}})
 		if got := pointers(
 			t,
 			err,
@@ -140,7 +140,7 @@ func TestAccContextCreate(t *testing.T) {
 	if _, err := f.svc.Create(
 		ctx,
 		f.admin,
-		core.Input{Space: "nope", Name: "x"},
+		contexts.Input{Space: "nope", Name: "x"},
 	); !missing(
 		err,
 		"space",
@@ -150,7 +150,7 @@ func TestAccContextCreate(t *testing.T) {
 	if _, err := f.svc.Create(
 		ctx,
 		f.reader,
-		core.Input{Space: "hidden", Name: "x"},
+		contexts.Input{Space: "hidden", Name: "x"},
 	); !missing(
 		err,
 		"space",
@@ -158,36 +158,36 @@ func TestAccContextCreate(t *testing.T) {
 		t.Errorf("a hidden space = %v", err)
 	}
 	for stack, want := range map[string]string{"nope": "stack"} {
-		_, err := f.svc.Create(ctx, f.admin, core.Input{
+		_, err := f.svc.Create(ctx, f.admin, contexts.Input{
 			Space: "team", Name: "y",
-			Stacks: []core.StackInput{{Stack: stack}},
+			Stacks: []contexts.StackInput{{Stack: stack}},
 		})
 		if !missing(err, want) {
 			t.Errorf("attaching %s = %v", stack, err)
 		}
 	}
-	_, err = f.svc.Create(ctx, f.writer, core.Input{
+	_, err = f.svc.Create(ctx, f.writer, contexts.Input{
 		Space: "team", Name: "y",
-		Stacks: []core.StackInput{{Stack: "db"}},
+		Stacks: []contexts.StackInput{{Stack: "db"}},
 	})
 	if !missing(err, "stack") {
 		t.Errorf("attaching a hidden stack = %v", err)
 	}
-	_, err = f.svc.Create(ctx, f.reader, core.Input{
+	_, err = f.svc.Create(ctx, f.reader, contexts.Input{
 		Space: "team", Name: "y",
-		Stacks: []core.StackInput{{Stack: "web"}},
+		Stacks: []contexts.StackInput{{Stack: "web"}},
 	})
 	if !denied(err, accessapi.ActionStackContextAttach) {
 		t.Errorf("attaching without the action = %v", err)
 	}
-	_, err = f.svc.Create(ctx, f.admin, core.Input{
+	_, err = f.svc.Create(ctx, f.admin, contexts.Input{
 		Space: "team", Name: "y",
-		Stacks: []core.StackInput{{Stack: "db"}},
+		Stacks: []contexts.StackInput{{Stack: "db"}},
 	})
 	if got := pointers(t, err); !reflect.DeepEqual(got, []string{"/stackAttachments/0/stack"}) {
 		t.Errorf("attaching an unreachable stack: %v", got)
 	}
-	if _, err := f.svc.Context(ctx, f.acct, "y"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.Context(ctx, f.acct, "y"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("a refused create left %v", err)
 	}
 }
@@ -202,9 +202,9 @@ func TestAccContextUpdate(t *testing.T) {
 	if _, _, err := f.svc.Attach(ctx, f.admin, "shared", "web", 0); err != nil {
 		t.Fatal(err)
 	}
-	in := core.Input{
+	in := contexts.Input{
 		Space: "team", Name: "Shared Two", Labels: []string{"x"},
-		Config: []core.ElementInput{variable("B", "2")},
+		Config: []contexts.ElementInput{variable("B", "2")},
 	}
 	got, err := f.svc.Update(ctx, f.writer, "shared", kernel.ExpectVersions(2), in, false)
 	if err != nil {
@@ -233,13 +233,13 @@ func TestAccContextUpdate(t *testing.T) {
 	if _, err := f.svc.Update(ctx, f.admin, "shared", kernel.Expect{}, in, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Element(ctx, f.acct, "shared", "A"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.Element(ctx, f.acct, "shared", "A"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("A after replacing the elements = %v", err)
 	}
 	if e, err := f.svc.Element(ctx, f.acct, "shared", "B"); err != nil || *e.Value != "2" {
 		t.Errorf("B = %+v, %v", e, err)
 	}
-	in.Config = []core.ElementInput{{Name: "C"}}
+	in.Config = []contexts.ElementInput{{Name: "C"}}
 	if got := pointers(t, func() error {
 		_, err := f.svc.Update(ctx, f.admin, "shared", kernel.Expect{}, in, true)
 		return err
@@ -247,7 +247,7 @@ func TestAccContextUpdate(t *testing.T) {
 		t.Errorf("an element with no value: %v", got)
 	}
 	in.Config = nil
-	in.Stacks = []core.StackInput{{Stack: "web"}}
+	in.Stacks = []contexts.StackInput{{Stack: "web"}}
 	if got := pointers(t, func() error {
 		_, err := f.svc.Update(ctx, f.admin, "shared", kernel.Expect{}, in, false)
 		return err
@@ -289,7 +289,7 @@ func TestAccContextUpdate(t *testing.T) {
 		false,
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("a missing context = %v", err)
 	}
@@ -306,17 +306,17 @@ func TestAccContextElements(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
 	c := f.create(t, "Shared", "team")
-	set := func(in core.ElementInput) (core.Element, bool, error) {
+	set := func(in contexts.ElementInput) (contexts.Element, bool, error) {
 		return f.svc.SetElement(ctx, f.writer, "shared", in, "", "/configId")
 	}
-	e, created, err := set(core.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true})
+	e, created, err := set(contexts.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true})
 	if err != nil || !created || e.Value != nil || e.Checksum != sum("s3cret") || !e.WriteOnly {
 		t.Fatalf("created %+v, %v, %v", e, created, err)
 	}
 	f.now = f.now.Add(time.Second)
 	desc := "rotated"
 	again, created, err := set(
-		core.ElementInput{Name: "TOKEN", WriteOnly: true, Description: &desc},
+		contexts.ElementInput{Name: "TOKEN", WriteOnly: true, Description: &desc},
 	)
 	if err != nil || created || again.ID != e.ID || again.Checksum != e.Checksum ||
 		again.Description != "rotated" || !again.CreatedAt.Equal(e.CreatedAt) {
@@ -331,7 +331,7 @@ func TestAccContextElements(t *testing.T) {
 		t.Errorf("stored %q, %v", sealed, err)
 	}
 	if _, _, err := set(
-		core.ElementInput{Name: "TOKEN"},
+		contexts.ElementInput{Name: "TOKEN"},
 	); !reflect.DeepEqual(
 		pointers(t, err),
 		[]string{"/value"},
@@ -339,20 +339,20 @@ func TestAccContextElements(t *testing.T) {
 		t.Errorf("making a write-only value readable without it = %v", err)
 	}
 	if _, _, err := set(
-		core.ElementInput{Name: "TOKEN", FileMount: true, WriteOnly: true},
+		contexts.ElementInput{Name: "TOKEN", FileMount: true, WriteOnly: true},
 	); err == nil {
 		t.Error("changing the type without a value was accepted")
 	}
-	if _, _, err := set(core.ElementInput{Name: "NEW"}); err == nil {
+	if _, _, err := set(contexts.ElementInput{Name: "NEW"}); err == nil {
 		t.Error("a new element with no value was accepted")
 	}
-	plain, created, err := set(core.ElementInput{Name: "TOKEN", Value: new("open")})
+	plain, created, err := set(contexts.ElementInput{Name: "TOKEN", Value: new("open")})
 	if err != nil || created || *plain.Value != "open" || plain.Checksum != sum("open") ||
 		!plain.CreatedAt.Equal(f.now) || plain.ID != e.ID {
 		t.Errorf("replaced %+v, %v, %v", plain, created, err)
 	}
 	if _, _, err := set(
-		core.ElementInput{Name: "/abs", FileMount: true, Value: new("")},
+		contexts.ElementInput{Name: "/abs", FileMount: true, Value: new("")},
 	); !reflect.DeepEqual(
 		pointers(t, err),
 		[]string{"/configId"},
@@ -363,16 +363,16 @@ func TestAccContextElements(t *testing.T) {
 		ctx,
 		f.writer,
 		"nope",
-		core.ElementInput{Name: "A", Value: new("")},
+		contexts.ElementInput{Name: "A", Value: new("")},
 		"",
 		"/id",
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("a missing context = %v", err)
 	}
-	if _, err := f.svc.Element(ctx, f.acct, "nope", "A"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.Element(ctx, f.acct, "nope", "A"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("an element of a missing context = %v", err)
 	}
 	gone, err := f.svc.DeleteElement(ctx, f.writer, "shared", "TOKEN")
@@ -386,7 +386,7 @@ func TestAccContextElements(t *testing.T) {
 		"TOKEN",
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("deleting it again = %v", err)
 	}
@@ -456,7 +456,7 @@ func TestAccContextAttach(t *testing.T) {
 		0,
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("attaching a missing context = %v", err)
 	}
@@ -514,7 +514,7 @@ func TestAccContextAttach(t *testing.T) {
 		a.ID.String(),
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("an attachment of a missing context = %v", err)
 	}
@@ -523,7 +523,7 @@ func TestAccContextAttach(t *testing.T) {
 	if err != nil || gone.ID != a.ID || st != f.web {
 		t.Errorf("detached %+v, %+v, %v", gone, st, err)
 	}
-	if _, _, err := f.svc.Detach(ctx, f.admin, a.ID.String()); !errors.Is(err, core.ErrNotFound) {
+	if _, _, err := f.svc.Detach(ctx, f.admin, a.ID.String()); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("detaching again = %v", err)
 	}
 	if got := f.changes(t, top.ID); !reflect.DeepEqual(got,
@@ -575,7 +575,7 @@ func TestAccContextDelete(t *testing.T) {
 		true,
 	); !errors.Is(
 		err,
-		core.ErrNotFound,
+		contexts.ErrNotFound,
 	) {
 		t.Errorf("deleting it again = %v", err)
 	}
@@ -600,7 +600,7 @@ func TestAccContextSearch(t *testing.T) {
 	} {
 		f.create(t, c.name, c.space)
 	}
-	slugs := func(r search.Result[core.Context]) []string {
+	slugs := func(r search.Result[contexts.Context]) []string {
 		out := make([]string, 0, len(r.Edges))
 		for _, e := range r.Edges {
 			out = append(out, e.Node.Slug)
@@ -675,7 +675,7 @@ func TestAccContextSearch(t *testing.T) {
 func TestAccContextGuards(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	f.create(t, "Team", "team", variable("A", "1"), core.ElementInput{
+	f.create(t, "Team", "team", variable("A", "1"), contexts.ElementInput{
 		Name: "S", Value: new("secret"), WriteOnly: true,
 	})
 	f.create(t, "App", "app")
@@ -732,8 +732,8 @@ func TestAccContextGuards(t *testing.T) {
 		t.Errorf("moving db, which has no context: %v, %v", moved, err)
 	}
 
-	own := core.Element{
-		ID: kernel.NewULID(), Account: f.acct, Owner: core.Owner{Stack: f.web.ID},
+	own := contexts.Element{
+		ID: kernel.NewULID(), Account: f.acct, Owner: contexts.Owner{Stack: f.web.ID},
 		Name: "OWN", Value: new("mine"), Checksum: "c", CreatedAt: f.now,
 	}
 	if err := f.store.PutElement(ctx, own); err != nil {
@@ -782,11 +782,11 @@ func TestAccContextGuards(t *testing.T) {
 }
 
 func isTaken(err error) bool {
-	_, ok := errors.AsType[*core.SlugTaken](err)
+	_, ok := errors.AsType[*contexts.SlugTaken](err)
 	return ok
 }
 
 func denied(err error, action accessapi.Action) bool {
-	d, ok := errors.AsType[*core.Denied](err)
+	d, ok := errors.AsType[*contexts.Denied](err)
 	return ok && d.Action == action
 }

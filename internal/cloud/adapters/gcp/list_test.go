@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp/gcpfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 func TestUnitListReadsEveryPageOfTheProjectsAccountsWithThePrefix(t *testing.T) {
@@ -28,7 +28,7 @@ func TestUnitListReadsEveryPageOfTheProjectsAccountsWithThePrefix(t *testing.T) 
 		t.Errorf("listed %v, want %v", got, want)
 	}
 	f.FailNext(gcpfake.FaultDenied, 1)
-	var refused *core.GCPRefused
+	var refused *integration.GCPRefused
 	if _, err := c.List(t.Context(), "iw-"); !errors.As(err, &refused) || refused.Status != 403 {
 		t.Errorf("a refused listing = %v", err)
 	}

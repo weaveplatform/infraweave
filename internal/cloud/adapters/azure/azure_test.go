@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // The operator's tenant and application in the tests.
@@ -518,11 +518,11 @@ func TestUnitApplications(t *testing.T) {
 	f.fake.FailNext(entrafake.FaultUnavailable, 1<<30)
 	a.C = New(f.set, Options{Backoff: time.Millisecond, Deadline: 5 * time.Second})
 	_, err = a.Create(t.Context(), "down")
-	g, ok := errors.AsType[*core.GraphFailure](err)
+	g, ok := errors.AsType[*integration.GraphFailure](err)
 	if !ok || g.Status != http.StatusServiceUnavailable || g.Code != "serviceNotAvailable" {
 		t.Fatalf("err = %v, want a GraphFailure", err)
 	}
-	if err := failure(errors.New("other")); err.(*core.GraphFailure).Status != 0 { //nolint:forcetypeassert,errorlint // failure answers its own type
+	if err := failure(errors.New("other")); err.(*integration.GraphFailure).Status != 0 { //nolint:forcetypeassert,errorlint // failure answers its own type
 		t.Error("a failure without an answer has a status")
 	}
 }

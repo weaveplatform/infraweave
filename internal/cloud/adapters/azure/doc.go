@@ -32,8 +32,8 @@
 // already, is checked against the listing and taken as done.
 // ServicePrincipal signs in to a customer's tenant as an integration's
 // application with its secret and reads its service principal there.
-// Applications is the client as the service's core.Applications, its
-// failures as *core.GraphFailure.
+// Applications is the client as the service's integration.Applications, its
+// failures as *integration.GraphFailure.
 //
 // ref: report 12 § "3.1 Behaviour"
 // ref: decision 0021 "Vendor-bound operations"

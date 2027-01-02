@@ -9,7 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // scheduleReader answers schedules for every stack, or fails with err.
@@ -34,9 +34,9 @@ func (r scheduleReader) Schedules(_ context.Context, _ kernel.AccountID, stacks 
 // decode fails the view.
 func TestUnitScheduleViews(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
-	stacks := []core.Stack{{Settings: stacksapi.Settings{
+	stacks := []stack.Stack{{Settings: stacksapi.Settings{
 		Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
 	}}}
 	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
@@ -102,9 +102,9 @@ func (r scheduleReader) DriftDetections(_ context.Context, _ kernel.AccountID, s
 // progress, and that a failed read fails the view.
 func TestUnitDriftDetectionView(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
-	stacks := []core.Stack{{Settings: stacksapi.Settings{
+	stacks := []stack.Stack{{Settings: stacksapi.Settings{
 		Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
 	}}}
 	server.BindSchedules(scheduleReader{})
@@ -141,12 +141,12 @@ func TestUnitDriftDetectionView(t *testing.T) {
 
 func TestUnitStackNotificationCount(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
 	noted, quiet := kernel.NewULID(), kernel.NewULID()
-	stacks := make([]core.Stack, 0, 2)
+	stacks := make([]stack.Stack, 0, 2)
 	for _, id := range []kernel.ULID{noted, quiet} {
-		stacks = append(stacks, core.Stack{Settings: stacksapi.Settings{
+		stacks = append(stacks, stack.Stack{Settings: stacksapi.Settings{
 			Stack: stacksapi.Stack{ID: id, Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
 		}})
 	}

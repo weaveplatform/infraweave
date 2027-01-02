@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // Dependency is a stored dependency: the graph's edge with its account
@@ -36,7 +36,7 @@ type Owned struct {
 // joins the transaction its context carries.
 type Store interface {
 	stacksapi.StackDependencies
-	core.Dependants
+	stack.Dependants
 	// Lock holds acct's dependency graph until the context's transaction
 	// ends, so two writers never check a cycle against the same graph.
 	Lock(ctx context.Context, acct kernel.AccountID) error
@@ -73,7 +73,7 @@ type Store interface {
 
 // Stacks reads the stacks a dependency joins; the stacks service is one.
 type Stacks interface {
-	Stack(ctx context.Context, acct kernel.AccountID, slug string) (core.Stack, error)
+	Stack(ctx context.Context, acct kernel.AccountID, slug string) (stack.Stack, error)
 	ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]stacksapi.Stack, error)
 }
 
@@ -449,20 +449,20 @@ func (r *reads) both(ctx context.Context, d stacksapi.Dependency) (bool, error) 
 
 // stack reads the stack slug, which the caller must read; a *NoStack
 // otherwise.
-func (r *reads) stack(ctx context.Context, slug string) (core.Stack, error) {
+func (r *reads) stack(ctx context.Context, slug string) (stack.Stack, error) {
 	st, err := r.s.stacks.Stack(ctx, r.p.AccountID, slug)
 	if errors.Is(err, stacksapi.ErrNotFound) {
-		return core.Stack{}, &NoStack{Slug: slug}
+		return stack.Stack{}, &NoStack{Slug: slug}
 	}
 	if err != nil {
-		return core.Stack{}, err //nolint:wrapcheck // the stacks service names the read
+		return stack.Stack{}, err //nolint:wrapcheck // the stacks service names the read
 	}
 	ok, err := r.readable(ctx, st.Space)
 	switch {
 	case err != nil:
-		return core.Stack{}, err
+		return stack.Stack{}, err
 	case !ok:
-		return core.Stack{}, &NoStack{Slug: slug}
+		return stack.Stack{}, &NoStack{Slug: slug}
 	}
 	return st, nil
 }
@@ -495,7 +495,7 @@ func (r *reads) dependant(ctx context.Context, slug string) (stacksapi.Stack, er
 }
 
 // may refuses the caller action, one of the dependency actions, in space as
-// a *core.Denied naming SPACE_ADMIN, which covers each and which the
+// a *stack.Denied naming SPACE_ADMIN, which covers each and which the
 // routes' refusals name.
 func (r *reads) may(ctx context.Context, action accessapi.Action, space kernel.ULID) error {
 	ok, err := r.s.authz.Authorize(ctx, r.p, action, space)
@@ -503,7 +503,7 @@ func (r *reads) may(ctx context.Context, action accessapi.Action, space kernel.U
 	case err != nil:
 		return err //nolint:wrapcheck // the snapshot's read names itself
 	case !ok:
-		return &core.Denied{Action: accessapi.ActionSpaceAdmin}
+		return &stack.Denied{Action: accessapi.ActionSpaceAdmin}
 	}
 	return nil
 }

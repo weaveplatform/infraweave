@@ -14,9 +14,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/adapters/postgres"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/runs/core"
 	"github.com/weaveplatform/infraweave/internal/runs/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/core/read"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runfacts"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -166,7 +166,7 @@ func TestAccStoreStateAccess(t *testing.T) {
 			w.acct, run, w.stack, typ); err != nil {
 			t.Fatal(err)
 		}
-		want := core.Run{
+		want := runfacts.Run{
 			Account: w.acct, Stack: w.stack, State: kernel.RunStatePlanning, TriggeredBy: "alice",
 		}
 		if got, ok, err := w.store.RunOf(ctx, run); err != nil || !ok || got != want {
@@ -174,11 +174,11 @@ func TestAccStoreStateAccess(t *testing.T) {
 		}
 	}
 	if got, ok, err := w.store.RunOf(ctx, kernel.NewULID()); err != nil || ok ||
-		got != (core.Run{}) {
+		got != (runfacts.Run{}) {
 		t.Errorf("RunOf an unknown run = %+v, %t, %v", got, ok, err)
 	}
 
-	access := core.New(w.store)
+	access := runfacts.New(w.store)
 	otherAcct := kernel.NewAccountID()
 	otherStack := kernel.NewULID()
 	other := insertRun(t, w.db, otherAcct, otherStack, false)

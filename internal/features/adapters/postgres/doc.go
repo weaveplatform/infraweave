@@ -14,7 +14,7 @@
 // sets an organization's tier and its feature and limit grants; each change
 // bumps the entitlement version of every organization it touches. A tier an
 // organization holds or the default names cannot be deleted
-// (core.ErrInvalidState). It reads and sets an account's opt-in and a
+// (entitlement.ErrInvalidState). It reads and sets an account's opt-in and a
 // member's personal settings, each opt-out being a row, and deletes a
 // member's rows and, with the account, every row of the account. Every
 // method joins the transaction its context carries. Held names the columns that hold the access domain's

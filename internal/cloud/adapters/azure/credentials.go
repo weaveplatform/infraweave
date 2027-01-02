@@ -13,7 +13,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // Password is a password Graph added to an application: its key ID and
@@ -227,12 +227,12 @@ func (c *Client) ServicePrincipal(ctx context.Context, tenant, appID, secret str
 
 // AddPassword adds a password to the application id that expires at
 // expires.
-func (a Applications) AddPassword(ctx context.Context, id string, expires time.Time) (core.ClientSecret, error) {
+func (a Applications) AddPassword(ctx context.Context, id string, expires time.Time) (integration.ClientSecret, error) {
 	p, err := a.C.AddPassword(ctx, id, expires)
 	if err != nil {
-		return core.ClientSecret{}, failure(err)
+		return integration.ClientSecret{}, failure(err)
 	}
-	return core.ClientSecret{KeyID: p.KeyID, Value: core.Secret(p.Value)}, nil
+	return integration.ClientSecret{KeyID: p.KeyID, Value: integration.Secret(p.Value)}, nil
 }
 
 // RemovePassword removes the password key from the application id.
@@ -248,14 +248,14 @@ func (a Applications) Passwords(ctx context.Context, id string) ([]string, error
 
 // FederatedCredentials are the federated credentials of the application
 // id.
-func (a Applications) FederatedCredentials(ctx context.Context, id string) ([]core.FederatedCredential, error) {
+func (a Applications) FederatedCredentials(ctx context.Context, id string) ([]integration.FederatedCredential, error) {
 	all, err := a.C.FederatedCredentials(ctx, id)
 	if err != nil {
 		return nil, failure(err)
 	}
-	out := make([]core.FederatedCredential, 0, len(all))
+	out := make([]integration.FederatedCredential, 0, len(all))
 	for _, c := range all {
-		fc := core.FederatedCredential{Name: c.Name, Issuer: c.Issuer, Subject: c.Subject, Description: c.Description}
+		fc := integration.FederatedCredential{Name: c.Name, Issuer: c.Issuer, Subject: c.Subject, Description: c.Description}
 		if len(c.Audiences) > 0 {
 			fc.Audience = c.Audiences[0]
 		}
@@ -265,7 +265,7 @@ func (a Applications) FederatedCredentials(ctx context.Context, id string) ([]co
 }
 
 // AddFederatedCredential adds c to the application id.
-func (a Applications) AddFederatedCredential(ctx context.Context, id string, c core.FederatedCredential) error {
+func (a Applications) AddFederatedCredential(ctx context.Context, id string, c integration.FederatedCredential) error {
 	return failure(a.C.AddFederatedCredential(ctx, id, FederatedCredential{
 		Name: c.Name, Issuer: c.Issuer, Subject: c.Subject, Audiences: []string{c.Audience}, Description: c.Description,
 	}))
@@ -279,7 +279,7 @@ func (a Applications) DeleteFederatedCredential(ctx context.Context, id, name st
 
 // ServicePrincipal is the object ID of the service principal of the
 // application appID in tenant.
-func (a Applications) ServicePrincipal(ctx context.Context, tenant, appID string, secret core.Secret) (string, error) {
+func (a Applications) ServicePrincipal(ctx context.Context, tenant, appID string, secret integration.Secret) (string, error) {
 	id, err := a.C.ServicePrincipal(ctx, tenant, appID, string(secret))
 	return id, failure(err)
 }

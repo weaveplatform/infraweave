@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -16,24 +16,24 @@ import (
 // azureStore answers one Azure integration and one attachment of it for
 // every read, or err for every call when it is set.
 type azureStore struct {
-	i   core.AzureIntegration
-	a   core.Attachment
+	i   integration.AzureIntegration
+	a   integration.Attachment
 	err error
 }
 
-func (s *azureStore) Create(context.Context, core.AzureIntegration, *core.ClientSecret) error {
+func (s *azureStore) Create(context.Context, integration.AzureIntegration, *integration.ClientSecret) error {
 	return s.err
 }
-func (s *azureStore) Write(context.Context, core.AzureIntegration) error { return s.err }
-func (s *azureStore) SetCredential(context.Context, core.AzureIntegration, *core.ClientSecret) error {
+func (s *azureStore) Write(context.Context, integration.AzureIntegration) error { return s.err }
+func (s *azureStore) SetCredential(context.Context, integration.AzureIntegration, *integration.ClientSecret) error {
 	return s.err
 }
 
-func (s *azureStore) Secret(context.Context, kernel.AccountID, kernel.ULID) (core.Secret, error) {
+func (s *azureStore) Secret(context.Context, kernel.AccountID, kernel.ULID) (integration.Secret, error) {
 	return "s3cret", s.err
 }
 
-func (s *azureStore) Rotate(context.Context, core.AzureIntegration, core.ClientSecret) error {
+func (s *azureStore) Rotate(context.Context, integration.AzureIntegration, integration.ClientSecret) error {
 	return s.err
 }
 
@@ -49,31 +49,31 @@ func (s *azureStore) SetServicePrincipal(context.Context, kernel.AccountID, kern
 	return s.err
 }
 
-func (s *azureStore) Maintainable(context.Context, time.Time, time.Time, core.AzureKey, int) ([]core.AzureIntegration, error) {
+func (s *azureStore) Maintainable(context.Context, time.Time, time.Time, integration.AzureKey, int) ([]integration.AzureIntegration, error) {
 	return nil, s.err
 }
 
-func (s *azureStore) Get(context.Context, kernel.AccountID, kernel.ULID, core.Lock) (core.AzureIntegration, error) {
+func (s *azureStore) Get(context.Context, kernel.AccountID, kernel.ULID, integration.Lock) (integration.AzureIntegration, error) {
 	return s.i, s.err
 }
 
 // ByName finds the integration by its name alone.
-func (s *azureStore) ByName(_ context.Context, _ kernel.AccountID, name string) (core.AzureIntegration, error) {
+func (s *azureStore) ByName(_ context.Context, _ kernel.AccountID, name string) (integration.AzureIntegration, error) {
 	if s.err == nil && name != s.i.Name {
-		return core.AzureIntegration{}, core.ErrNotFound
+		return integration.AzureIntegration{}, integration.ErrNotFound
 	}
 	return s.i, s.err
 }
 
-func (s *azureStore) ByIDs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]core.AzureIntegration, error) {
-	return map[kernel.ULID]core.AzureIntegration{s.i.ID: s.i}, s.err
+func (s *azureStore) ByIDs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]integration.AzureIntegration, error) {
+	return map[kernel.ULID]integration.AzureIntegration{s.i.ID: s.i}, s.err
 }
 
-func (s *azureStore) List(context.Context, kernel.AccountID, []kernel.ULID, core.Page) ([]core.AzureIntegration, bool, error) {
-	return []core.AzureIntegration{s.i}, true, s.err
+func (s *azureStore) List(context.Context, kernel.AccountID, []kernel.ULID, integration.Page) ([]integration.AzureIntegration, bool, error) {
+	return []integration.AzureIntegration{s.i}, true, s.err
 }
 
-func (s *azureStore) Labelled(context.Context, kernel.AccountID, []kernel.ULID, []string) ([]core.AzureIntegration, error) {
+func (s *azureStore) Labelled(context.Context, kernel.AccountID, []kernel.ULID, []string) ([]integration.AzureIntegration, error) {
 	return nil, s.err
 }
 
@@ -84,15 +84,15 @@ func (s *azureStore) InSpace(context.Context, kernel.AccountID, kernel.ULID) (bo
 func (s *azureStore) Delete(context.Context, kernel.AccountID, kernel.ULID) error { return s.err }
 func (s *azureStore) Count(context.Context, kernel.AccountID) (int, error)        { return 1, s.err }
 
-func (s *azureStore) Oldest(context.Context, kernel.AccountID, int) ([]core.AzureIntegration, error) {
+func (s *azureStore) Oldest(context.Context, kernel.AccountID, int) ([]integration.AzureIntegration, error) {
 	return nil, s.err
 }
-func (s *azureStore) Attach(context.Context, core.Attachment) error { return s.err }
+func (s *azureStore) Attach(context.Context, integration.Attachment) error { return s.err }
 func (s *azureStore) SetAttachment(context.Context, kernel.AccountID, kernel.ULID, bool, bool, *string) error {
 	return s.err
 }
 
-func (s *azureStore) Attachment(context.Context, kernel.AccountID, kernel.ULID) (core.Attachment, error) {
+func (s *azureStore) Attachment(context.Context, kernel.AccountID, kernel.ULID) (integration.Attachment, error) {
 	return s.a, s.err
 }
 
@@ -100,11 +100,11 @@ func (s *azureStore) Detach(context.Context, kernel.AccountID, kernel.ULID) erro
 
 // Attachments answers the attachment for a stack's read alone, so an
 // attach in the tests finds neither side taken, and for the integration.
-func (s *azureStore) Attachments(_ context.Context, _ kernel.AccountID, _ []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *azureStore) Attachments(_ context.Context, _ kernel.AccountID, _ []kernel.ULID, byStack bool) (map[kernel.ULID][]integration.Attachment, error) {
 	if byStack {
 		return nil, s.err
 	}
-	return map[kernel.ULID][]core.Attachment{s.i.ID: {s.a}}, s.err
+	return map[kernel.ULID][]integration.Attachment{s.i.ID: {s.a}}, s.err
 }
 
 func (s *azureStore) AttachedStacks(context.Context, kernel.AccountID) ([]kernel.ULID, error) {
@@ -118,31 +118,31 @@ func (s *azureStore) DeleteStack(context.Context, kernel.AccountID, kernel.ULID)
 // graph is a fake Graph failing with err.
 type graph struct{ err error }
 
-func (g graph) Create(context.Context, string) (core.Application, error) {
-	return core.Application{AppID: "app", ObjectID: "obj"}, g.err
+func (g graph) Create(context.Context, string) (integration.Application, error) {
+	return integration.Application{AppID: "app", ObjectID: "obj"}, g.err
 }
 
 func (g graph) Delete(context.Context, string) error { return g.err }
 
-func (g graph) AddPassword(context.Context, string, time.Time) (core.ClientSecret, error) {
-	return core.ClientSecret{KeyID: "key", Value: "s3cret"}, g.err
+func (g graph) AddPassword(context.Context, string, time.Time) (integration.ClientSecret, error) {
+	return integration.ClientSecret{KeyID: "key", Value: "s3cret"}, g.err
 }
 
 func (g graph) RemovePassword(context.Context, string, string) error { return g.err }
 
 func (g graph) Passwords(context.Context, string) ([]string, error) { return nil, g.err }
 
-func (g graph) FederatedCredentials(context.Context, string) ([]core.FederatedCredential, error) {
+func (g graph) FederatedCredentials(context.Context, string) ([]integration.FederatedCredential, error) {
 	return nil, g.err
 }
 
-func (g graph) AddFederatedCredential(context.Context, string, core.FederatedCredential) error {
+func (g graph) AddFederatedCredential(context.Context, string, integration.FederatedCredential) error {
 	return g.err
 }
 
 func (g graph) DeleteFederatedCredential(context.Context, string, string) error { return g.err }
 
-func (g graph) ServicePrincipal(context.Context, string, string, core.Secret) (string, error) {
+func (g graph) ServicePrincipal(context.Context, string, string, integration.Secret) (string, error) {
 	return "sp", g.err
 }
 
@@ -156,7 +156,7 @@ type azureFixture struct {
 	id    string
 }
 
-func newAzureFixture(az *azureStore, apps core.Applications, mutate func(*store, *spaces, *stacks)) azureFixture {
+func newAzureFixture(az *azureStore, apps integration.Applications, mutate func(*store, *spaces, *stacks)) azureFixture {
 	st, sp, sk := world()
 	if mutate != nil {
 		mutate(st, &sp, &sk)
@@ -165,17 +165,17 @@ func newAzureFixture(az *azureStore, apps core.Applications, mutate func(*store,
 	if az == nil {
 		az = &azureStore{}
 	}
-	az.i = core.AzureIntegration{
+	az.i = integration.AzureIntegration{
 		Account: acct, ID: kernel.NewULID(), Space: acct.ULID, Name: "prod",
 		TenantID: "99999999-8888-7777-6666-555555555555", ApplicationID: "app", ObjectID: "obj",
 		DisplayName: "infraweave-acme-x", Labels: nil, Version: 1,
 		CreatedAt: time.Unix(1_800_000_000, 0), UpdatedAt: time.Unix(1_800_000_060, 0),
 	}
-	az.a = core.Attachment{
+	az.a = integration.Attachment{
 		Account: acct, ID: kernel.NewULID(), Integration: az.i.ID, Stack: sk.st.ID, Read: true,
 		Subscription: new("11111111-1111-1111-1111-111111111111"),
 	}
-	sv := core.New(core.Deps{
+	sv := integration.New(integration.Deps{
 		Store: st, Azure: az, Applications: apps, DB: db{}, Spaces: sp, Accounts: accounts{},
 		Stacks: sk, Authz: authz{}, Roles: roles{},
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
@@ -339,7 +339,7 @@ func TestUnitAzureAnswers(t *testing.T) {
 		}
 	}
 	// Graph failing is a 503.
-	f = newAzureFixture(nil, graph{err: &core.GraphFailure{Status: 503, Code: "serviceNotAvailable", Err: errBroken}}, nil)
+	f = newAzureFixture(nil, graph{err: &integration.GraphFailure{Status: 503, Code: "serviceNotAvailable", Err: errBroken}}, nil)
 	for _, name := range []string{"AzureIntegrationCreate", "AzureIntegrationDelete"} {
 		if err := azureHandlers(f)[name](); !is(err, problem.ServiceUnavailable) {
 			t.Errorf("%s with Graph down = %v", name, err)
@@ -375,7 +375,7 @@ func TestUnitAzureFailures(t *testing.T) {
 	}
 	// A disabled account's switch failing fails the answer.
 	st, sp, sk := world()
-	sv := core.New(core.Deps{
+	sv := integration.New(integration.Deps{
 		Store: st, Azure: &azureStore{}, Applications: graph{}, DB: db{}, Spaces: sp, Accounts: accounts{},
 		Stacks: sk, Authz: authz{}, Roles: roles{},
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return false, errBroken },
@@ -397,7 +397,7 @@ func TestUnitAzureFailures(t *testing.T) {
 }
 
 func TestUnitGraphDetail(t *testing.T) {
-	for g, want := range map[*core.GraphFailure]string{
+	for g, want := range map[*integration.GraphFailure]string{
 		{Err: errBroken}: "Microsoft Graph could not be reached; retry later.",
 		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}:                                                                        "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
 		{Status: 403, Code: "Authorization_RequestDenied", Message: "Insufficient privileges to complete the operation.", Err: errBroken}: "Microsoft Graph failed: 403 Authorization_RequestDenied: Insufficient privileges to complete the operation; retry later.",
@@ -411,10 +411,10 @@ func TestUnitGraphDetail(t *testing.T) {
 			t.Errorf("%v: %q", g, got)
 		}
 	}
-	if err := cloudError(fmt.Errorf("x: %w", core.ErrAzureUnsupported)); !is(err, problem.InstallationUnsupported) {
+	if err := cloudError(fmt.Errorf("x: %w", integration.ErrAzureUnsupported)); !is(err, problem.InstallationUnsupported) {
 		t.Errorf("unsupported answers %v", err)
 	}
-	if err := cloudError(&core.NameTaken{Kind: "Azure integration", Name: "x"}); err == nil ||
+	if err := cloudError(&integration.NameTaken{Kind: "Azure integration", Name: "x"}); err == nil ||
 		!is(err, problem.AlreadyExists) {
 		t.Errorf("a taken name answers %v", err)
 	}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccPolicyIdentitiesRespectAccountAndDeletion(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAccPolicyIdentitiesRespectAccountAndDeletion(t *testing.T) {
 	if err := f.store.Create(t.Context(), foreign); err != nil {
 		t.Fatal(err)
 	}
-	for _, owner := range []core.Policy{p, foreign} {
+	for _, owner := range []policy.Policy{p, foreign} {
 		got, err := f.svc.Identities(t.Context(), owner.Account, []kernel.ULID{p.ID, kernel.NewULID()})
 		if err != nil || len(got) != 1 || got[p.ID].Name != owner.Name || got[p.ID].Version != owner.Version || got[p.ID].Type != policyapi.Plan || got[p.ID].Space != owner.Space {
 			t.Fatalf("identity crossed account or lost metadata: %+v %v", got, err)
@@ -37,4 +37,4 @@ func TestAccPolicyIdentitiesRespectAccountAndDeletion(t *testing.T) {
 	}
 }
 
-var _ policyapi.PolicyIdentities = (*core.Service)(nil)
+var _ policyapi.PolicyIdentities = (*policy.Service)(nil)

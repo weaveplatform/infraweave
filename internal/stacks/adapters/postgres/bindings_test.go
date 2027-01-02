@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // ledger keeps role bindings as the access domain does, refusing a role
@@ -253,7 +253,7 @@ func bindingFixture(t *testing.T) fixture {
 	f.authzGrant(f.reader, f.team, accessapi.ActionSpaceAdmin)
 	top := input("Top")
 	top.Space = "acme"
-	for _, in := range []core.Input{input("Infra"), top} {
+	for _, in := range []stack.Input{input("Infra"), top} {
 		if _, err := f.svc.Create(t.Context(), f.admin, "", false, "", in); err != nil {
 			t.Fatal(err)
 		}
@@ -268,59 +268,59 @@ func bindingFixture(t *testing.T) fixture {
 func TestAccServiceBind(t *testing.T) {
 	ctx := t.Context()
 	f := bindingFixture(t)
-	b, err := f.svc.Bind(ctx, f.admin, core.BindRequest{
+	b, err := f.svc.Bind(ctx, f.admin, stack.BindRequest{
 		Stack: "infra", Role: "space-writer", Space: "team",
 	})
 	if err != nil || b.Stack.Slug != "infra" || b.Space != "team" || b.Version != 1 ||
 		b.ActorID != b.Stack.ID {
 		t.Fatalf("Bind = %+v, %v", b, err)
 	}
-	if _, err := f.svc.Bind(ctx, f.admin, core.BindRequest{
+	if _, err := f.svc.Bind(ctx, f.admin, stack.BindRequest{
 		Stack: "top", Role: "space-admin", Space: "acme",
 	}); err != nil {
 		t.Errorf("a top-space binding of a top-space stack = %v", err)
 	}
 	for name, c := range map[string]struct {
 		p    kernel.Principal
-		r    core.BindRequest
+		r    stack.BindRequest
 		want func(error) bool
 	}{
 		"the top space for a stack below it": {
 			f.admin,
-			core.BindRequest{Stack: "infra", Role: "space-reader", Space: "acme"},
+			stack.BindRequest{Stack: "infra", Role: "space-reader", Space: "acme"},
 			func(err error) bool { return slices.Equal(pointers(t, err), []string{"/spaceID"}) },
 		},
 		"a hidden space": {
 			f.admin,
-			core.BindRequest{Stack: "infra", Role: "space-reader", Space: "hidden"},
+			stack.BindRequest{Stack: "infra", Role: "space-reader", Space: "hidden"},
 			func(err error) bool { return isNoSpace(err, "hidden") },
 		},
 		"no space": {
 			f.admin,
-			core.BindRequest{Stack: "infra", Role: "space-reader", Space: "nowhere"},
+			stack.BindRequest{Stack: "infra", Role: "space-reader", Space: "nowhere"},
 			func(err error) bool { return isNoSpace(err, "nowhere") },
 		},
 		"a space the caller does not administer": {
 			f.writer,
-			core.BindRequest{Stack: "infra", Role: "space-reader", Space: "team"},
+			stack.BindRequest{Stack: "infra", Role: "space-reader", Space: "team"},
 			func(err error) bool {
-				d, ok := errors.AsType[*core.Denied](err)
+				d, ok := errors.AsType[*stack.Denied](err)
 				return ok && d.Action == accessapi.ActionSpaceAdmin
 			},
 		},
 		"no stack": {
 			f.admin,
-			core.BindRequest{Stack: "nope", Role: "space-reader", Space: "team"},
+			stack.BindRequest{Stack: "nope", Role: "space-reader", Space: "team"},
 			func(err error) bool { return errors.Is(err, stacksapi.ErrNotFound) },
 		},
 		"a held binding": {
 			f.admin,
-			core.BindRequest{Stack: "infra", Role: "space-writer", Space: "team"},
+			stack.BindRequest{Stack: "infra", Role: "space-writer", Space: "team"},
 			func(err error) bool { return errors.Is(err, accessapi.ErrBindingHeld) },
 		},
 		"no role": {
 			f.admin,
-			core.BindRequest{Stack: "infra", Role: "nope", Space: "team"},
+			stack.BindRequest{Stack: "infra", Role: "nope", Space: "team"},
 			func(err error) bool { return slices.Equal(pointers(t, err), []string{"/roleID"}) },
 		},
 	} {
@@ -332,23 +332,23 @@ func TestAccServiceBind(t *testing.T) {
 	f.authz[f.reader.Caller()][f.team] = []accessapi.Action{accessapi.ActionSpaceRead}
 	for name, c := range map[string]struct {
 		p    kernel.Principal
-		rs   []core.BindRequest
+		rs   []stack.BindRequest
 		want []string
 	}{
-		"stacks the caller cannot read": {f.writer, []core.BindRequest{
+		"stacks the caller cannot read": {f.writer, []stack.BindRequest{
 			{Stack: "nope", Role: "space-reader", Space: "team"},
 			{Stack: "top", Role: "space-reader", Space: "team"},
 		}, []string{"/bindings/0/stackID", "/bindings/1/stackID"}},
-		"a stack the caller may not manage": {f.reader, []core.BindRequest{
+		"a stack the caller may not manage": {f.reader, []stack.BindRequest{
 			{Stack: "infra", Role: "space-reader", Space: "team"},
 			{Stack: "infra", Role: "space-reader", Space: "acme"},
 		}, []string{"/bindings/0/stackID", "/bindings/1/stackID"}},
-		"the top space for a stack below it": {f.admin, []core.BindRequest{
+		"the top space for a stack below it": {f.admin, []stack.BindRequest{
 			{Stack: "top", Role: "space-reader", Space: "team"},
 			{Stack: "infra", Role: "space-reader", Space: "acme"},
 			{Stack: "infra", Role: "space-reader", Space: "nowhere"},
 		}, []string{"/bindings/1/spaceID"}},
-		"no role, as the access domain refuses it": {f.admin, []core.BindRequest{
+		"no role, as the access domain refuses it": {f.admin, []stack.BindRequest{
 			{Stack: "infra", Role: "nope", Space: "team"},
 		}, []string{"/bindings/0/roleID"}},
 	} {
@@ -357,7 +357,7 @@ func TestAccServiceBind(t *testing.T) {
 			t.Errorf("%s: BindAll refuses %v, want %v", name, got, c.want)
 		}
 	}
-	all, err := f.svc.BindAll(ctx, f.admin, []core.BindRequest{
+	all, err := f.svc.BindAll(ctx, f.admin, []stack.BindRequest{
 		{Stack: "infra", Role: "space-reader", Space: "team"},
 		{Stack: "top", Role: "space-writer", Space: "team"},
 	})
@@ -401,12 +401,12 @@ func TestAccServiceBind(t *testing.T) {
 	if _, err := f.svc.Bindings(ctx, f.acct, "infra"); !errors.Is(err, errDown) {
 		t.Errorf("Bindings with access down = %v", err)
 	}
-	if _, err := f.svc.Bind(ctx, f.admin, core.BindRequest{
+	if _, err := f.svc.Bind(ctx, f.admin, stack.BindRequest{
 		Stack: "infra", Role: "space-admin", Space: "team",
 	}); !errors.Is(err, errDown) {
 		t.Errorf("Bind with access down = %v", err)
 	}
-	if _, err := f.svc.BindAll(ctx, f.admin, []core.BindRequest{
+	if _, err := f.svc.BindAll(ctx, f.admin, []stack.BindRequest{
 		{Stack: "infra", Role: "space-admin", Space: "team"},
 	}); !errors.Is(err, errDown) {
 		t.Errorf("BindAll with access down = %v", err)
@@ -423,7 +423,7 @@ var errDown = errors.New("down")
 func TestAccServiceRebind(t *testing.T) {
 	ctx := t.Context()
 	f := bindingFixture(t)
-	bs, err := f.svc.BindAll(ctx, f.admin, []core.BindRequest{
+	bs, err := f.svc.BindAll(ctx, f.admin, []stack.BindRequest{
 		{Stack: "infra", Role: "space-reader", Space: "team"},
 		{Stack: "top", Role: "space-reader", Space: "acme"},
 	})
@@ -431,7 +431,7 @@ func TestAccServiceRebind(t *testing.T) {
 		t.Fatal(err)
 	}
 	infra, top := bs[0].ID.String(), bs[1].ID.String()
-	moved, err := f.svc.Rebind(ctx, f.admin, infra, kernel.ExpectVersions(1), core.BindRequest{
+	moved, err := f.svc.Rebind(ctx, f.admin, infra, kernel.ExpectVersions(1), stack.BindRequest{
 		Role: "space-admin", Space: "team",
 	})
 	if err != nil || moved.Role != "space-admin" || moved.Version != 2 ||
@@ -439,43 +439,43 @@ func TestAccServiceRebind(t *testing.T) {
 		t.Errorf("Rebind = %+v, %v", moved, err)
 	}
 	denied := func(err error) bool {
-		d, ok := errors.AsType[*core.Denied](err)
+		d, ok := errors.AsType[*stack.Denied](err)
 		return ok && d.Action == accessapi.ActionSpaceAdmin
 	}
 	for name, c := range map[string]struct {
 		p    kernel.Principal
 		id   string
 		e    kernel.Expect
-		r    core.BindRequest
+		r    stack.BindRequest
 		want func(error) bool
 	}{
 		"a stale version": {
 			f.admin, infra, kernel.ExpectVersions(1),
-			core.BindRequest{Role: "space-reader", Space: "team"},
+			stack.BindRequest{Role: "space-reader", Space: "team"},
 			func(err error) bool { return errors.Is(err, kernel.ErrStale) },
 		},
 		"a binding in a space the caller does not administer": {
 			f.reader, top,
 			kernel.Expect{},
-			core.BindRequest{Role: "space-reader", Space: "team"},
+			stack.BindRequest{Role: "space-reader", Space: "team"},
 			denied,
 		},
 		"a space the caller does not administer": {
 			f.writer, infra,
 			kernel.Expect{},
-			core.BindRequest{Role: "space-reader", Space: "team"},
+			stack.BindRequest{Role: "space-reader", Space: "team"},
 			denied,
 		},
 		"the top space for a stack below it": {
 			f.admin, infra,
 			kernel.Expect{},
-			core.BindRequest{Role: "space-reader", Space: "acme"},
+			stack.BindRequest{Role: "space-reader", Space: "acme"},
 			func(err error) bool { return slices.Equal(pointers(t, err), []string{"/spaceID"}) },
 		},
 		"no binding": {
 			f.admin, kernel.NewULID().String(),
 			kernel.Expect{},
-			core.BindRequest{Role: "space-reader", Space: "team"},
+			stack.BindRequest{Role: "space-reader", Space: "team"},
 			func(err error) bool { return errors.Is(err, accessapi.ErrNoBinding) },
 		},
 	} {
@@ -530,31 +530,31 @@ func TestAccServiceRebind(t *testing.T) {
 func TestAccServiceHolding(t *testing.T) {
 	ctx := t.Context()
 	f := bindingFixture(t)
-	if _, err := f.svc.Bind(ctx, f.admin, core.BindRequest{
+	if _, err := f.svc.Bind(ctx, f.admin, stack.BindRequest{
 		Stack: "top", Role: "space-writer", Space: "team",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	slugs := func(res search.Result[core.Holding]) []string {
+	slugs := func(res search.Result[stack.Holding]) []string {
 		out := make([]string, len(res.Edges))
 		for i, e := range res.Edges {
 			out[i] = e.Node.Slug
 		}
 		return out
 	}
-	res, err := f.svc.Holding(ctx, f.writer, "team", core.Residing, search.Input{})
+	res, err := f.svc.Holding(ctx, f.writer, "team", stack.Residing, search.Input{})
 	if err != nil || !slices.Equal(slugs(res), []string{"infra"}) ||
 		!reflect.DeepEqual(res.Edges[0].Node.Grants, []accessapi.StackGrant{
 			{Source: "RESIDENT", Role: "space-reader", Space: f.team},
 		}) {
 		t.Errorf("residents = %+v, %v", res, err)
 	}
-	res, err = f.svc.Holding(ctx, f.admin, "team", core.AllWithAccess, search.Input{})
+	res, err = f.svc.Holding(ctx, f.admin, "team", stack.AllWithAccess, search.Input{})
 	if err != nil || !slices.Equal(slugs(res), []string{"infra", "top"}) ||
 		res.Edges[1].Node.Grants[0].Role != "space-writer" {
 		t.Errorf("all with access = %+v, %v", res, err)
 	}
-	res, err = f.svc.Holding(ctx, f.admin, "team", core.AllWithAccess, search.Input{
+	res, err = f.svc.Holding(ctx, f.admin, "team", stack.AllWithAccess, search.Input{
 		Predicates: []search.Predicate{{
 			Field: "name", Constraint: search.Constraint{StringMatches: []string{"T*"}},
 		}},
@@ -562,36 +562,36 @@ func TestAccServiceHolding(t *testing.T) {
 	if err != nil || !slices.Equal(slugs(res), []string{"top"}) {
 		t.Errorf("searched = %+v, %v", res, err)
 	}
-	got, err := f.svc.SuggestHolding(ctx, f.admin, "team", core.AllWithAccess,
+	got, err := f.svc.SuggestHolding(ctx, f.admin, "team", stack.AllWithAccess,
 		search.SuggestionsInput{})
 	if err != nil || got.Count != 2 {
 		t.Errorf("suggestions = %+v, %v", got, err)
 	}
-	got, err = f.svc.SuggestHolding(ctx, f.admin, "team", core.Residing, search.SuggestionsInput{})
+	got, err = f.svc.SuggestHolding(ctx, f.admin, "team", stack.Residing, search.SuggestionsInput{})
 	if err != nil || got.Count != 1 {
 		t.Errorf("residents' suggestions = %+v, %v", got, err)
 	}
-	if _, err := f.svc.Holding(ctx, f.writer, "team", core.AllWithAccess,
-		search.Input{}); !errors.As(err, new(*core.Denied)) {
+	if _, err := f.svc.Holding(ctx, f.writer, "team", stack.AllWithAccess,
+		search.Input{}); !errors.As(err, new(*stack.Denied)) {
 		t.Errorf("all with access for a writer = %v", err)
 	}
-	if _, err := f.svc.SuggestHolding(ctx, f.admin, "nowhere", core.Residing,
+	if _, err := f.svc.SuggestHolding(ctx, f.admin, "nowhere", stack.Residing,
 		search.SuggestionsInput{}); !isNoSpace(err, "nowhere") {
 		t.Errorf("no space = %v", err)
 	}
-	if _, err := f.svc.Holding(ctx, f.admin, "team", core.Residing, search.Input{
+	if _, err := f.svc.Holding(ctx, f.admin, "team", stack.Residing, search.Input{
 		Predicates: []search.Predicate{{Field: "owner"}},
 	}); !errors.As(err, new(*search.Invalid)) {
 		t.Errorf("an unknown field = %v", err)
 	}
 	f.ledger.fail = errDown
-	if _, err := f.svc.Holding(ctx, f.admin, "team", core.Residing, search.Input{}); !errors.Is(
+	if _, err := f.svc.Holding(ctx, f.admin, "team", stack.Residing, search.Input{}); !errors.Is(
 		err, errDown) {
 		t.Errorf("Holding with access down = %v", err)
 	}
 	f.ledger.fail = nil
 	f.spaces.treeErr = errDown
-	if _, err := f.svc.Holding(ctx, f.admin, "team", core.Residing, search.Input{}); !errors.Is(
+	if _, err := f.svc.Holding(ctx, f.admin, "team", stack.Residing, search.Input{}); !errors.Is(
 		err, errDown) {
 		t.Errorf("Holding without the tree = %v", err)
 	}

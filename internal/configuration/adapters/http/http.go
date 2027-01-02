@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -21,14 +21,14 @@ import (
 // create or a space search names, before its handler runs, and answered
 // 404 for one the caller cannot read.
 type Server struct {
-	svc    *core.Service
+	svc    *contexts.Service
 	authz  accessapi.Authorizer
 	spaces accessapi.Spaces
 }
 
 // New returns the partial over the service, deciding allowedActions with
 // authz and naming spaces through spaces.
-func New(svc *core.Service, authz accessapi.Authorizer, spaces accessapi.Spaces) Server {
+func New(svc *contexts.Service, authz accessapi.Authorizer, spaces accessapi.Spaces) Server {
 	return Server{svc: svc, authz: authz, spaces: spaces}
 }
 
@@ -202,7 +202,7 @@ func (s Server) ContextUpdateV2(ctx context.Context, req api.ContextUpdateV2Requ
 	}, nil
 }
 
-func (s Server) update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, body api.ContextUpdateV2Request) (core.Context, error) {
+func (s Server) update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, body api.ContextUpdateV2Request) (contexts.Context, error) {
 	replace := body.ReplaceConfigElements != nil && *body.ReplaceConfigElements
 	c, err := s.svc.Update(ctx, p, slug, expect, inputOf(body.Input), replace)
 	return c, err //nolint:wrapcheck // answered by contextError
@@ -232,7 +232,7 @@ func (s Server) ContextPatch(ctx context.Context, req api.ContextPatchRequestObj
 		}
 		return api.ContextUpdateV2Request{Input: inputView(c, slugs[c.Space])}, c.Version, nil
 	}
-	write := func(body api.ContextUpdateV2Request, expect kernel.Expect) (core.Context, error) {
+	write := func(body api.ContextUpdateV2Request, expect kernel.Expect) (contexts.Context, error) {
 		return s.update(ctx, p, req.ContextId, expect, body)
 	}
 	c, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
@@ -315,7 +315,7 @@ func (s Server) ContextConfigAdd(ctx context.Context, req api.ContextConfigAddRe
 		return nil, err
 	}
 	b := req.Body
-	e, created, err := s.svc.SetElement(ctx, p, req.ContextId, core.ElementInput{
+	e, created, err := s.svc.SetElement(ctx, p, req.ContextId, contexts.ElementInput{
 		Add: true, Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
 		Description: b.Description, FileMode: b.FileMode,
 	}, "", "/id")
@@ -335,7 +335,7 @@ func (s Server) ContextConfigSet(ctx context.Context, req api.ContextConfigSetRe
 		return nil, err
 	}
 	b := req.Body
-	e, created, err := s.svc.SetElement(ctx, p, req.ContextId, core.ElementInput{
+	e, created, err := s.svc.SetElement(ctx, p, req.ContextId, contexts.ElementInput{
 		Name: req.ConfigId, FileMount: b.Type == api.FILEMOUNT, Value: b.Value,
 		WriteOnly: b.WriteOnly, Description: b.Description, FileMode: b.FileMode,
 	}, "", "/configId")
@@ -408,8 +408,8 @@ func page(cursor *api.Cursor, limit *api.Limit) search.Input {
 }
 
 // page is res as a page of views.
-func (s Server) page(ctx context.Context, p kernel.Principal, res search.Result[core.Context]) (api.ContextPage, error) {
-	all := make([]core.Context, 0, len(res.Edges))
+func (s Server) page(ctx context.Context, p kernel.Principal, res search.Result[contexts.Context]) (api.ContextPage, error) {
+	all := make([]contexts.Context, 0, len(res.Edges))
 	for _, e := range res.Edges {
 		all = append(all, e.Node)
 	}
@@ -437,21 +437,21 @@ func principal(ctx context.Context) (kernel.Principal, error) {
 // contextError answers the service's refusals. A *kernel.Invalid and a
 // stale If-Match are answered as they are.
 func contextError(err error) error {
-	if d, ok := errors.AsType[*core.Denied](err); ok {
+	if d, ok := errors.AsType[*contexts.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
 		p.Action = string(d.Action)
 		return &problem.Error{Problem: p}
 	}
-	if m, ok := errors.AsType[*core.Missing](err); ok {
+	if m, ok := errors.AsType[*contexts.Missing](err); ok {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.NotFound.Error(fmt.Sprintf("No %s %q in this account.", m.Kind, m.ID))
 	}
-	if t, ok := errors.AsType[*core.SlugTaken](err); ok {
+	if t, ok := errors.AsType[*contexts.SlugTaken](err); ok {
 		//nolint:wrapcheck // as above
 		return problem.AlreadyExists.Error(
 			fmt.Sprintf("Another context of this account has the slug %q.", t.Slug))
 	}
-	if errors.Is(err, core.ErrNotFound) {
+	if errors.Is(err, contexts.ErrNotFound) {
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error("No such context in this account.")
 	}
@@ -461,7 +461,7 @@ func contextError(err error) error {
 // elementError answers a missing element by its name and the kind of its
 // owner: the route has found the owner already.
 func elementError(err error, name, owner string) error {
-	if errors.Is(err, core.ErrNotFound) {
+	if errors.Is(err, contexts.ErrNotFound) {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.NotFound.Error(fmt.Sprintf("No config element %q in this %s.", name, owner))
 	}

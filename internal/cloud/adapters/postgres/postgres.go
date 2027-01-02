@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
@@ -85,15 +85,15 @@ type Store struct{ db DB }
 // New returns the store on db.
 func New(db DB) *Store { return &Store{db: db} }
 
-var _ core.Store = (*Store)(nil)
+var _ integration.Store = (*Store)(nil)
 
 // columns are an integration's columns as scan reads them.
 const columns = `account_id, id, space_id, name, role_arn, region, duration_seconds,
 	generate_credentials_in_worker, worker_assume_with, external_id, labels, autoattach_enabled,
 	tag_assume_role, legacy, created_at, updated_at, version`
 
-func scan(row pgx.Row) (core.Integration, error) {
-	var i core.Integration
+func scan(row pgx.Row) (integration.Integration, error) {
+	var i integration.Integration
 	var with string
 	err := row.Scan(&i.Account, &i.ID, &i.Space, &i.Name, &i.RoleARN, &i.Region, &i.Duration,
 		&i.Worker, &with, &i.ExternalID, &i.Labels, &i.Autoattach, &i.TagSession, &i.Legacy,
@@ -119,7 +119,7 @@ func violated(err error) string {
 }
 
 // Create writes a new integration.
-func (s *Store) Create(ctx context.Context, i core.Integration) error {
+func (s *Store) Create(ctx context.Context, i integration.Integration) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO aws_integrations (`+columns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
 		i.Account, i.ID, i.Space, i.Name, i.RoleARN, i.Region, i.Duration, i.Worker, string(i.AssumeWith),
@@ -127,11 +127,11 @@ func (s *Store) Create(ctx context.Context, i core.Integration) error {
 	return written(err, i)
 }
 
-// written answers a write of i's error: a *core.NameTaken for its name.
-func written(err error, i core.Integration) error {
+// written answers a write of i's error: a *integration.NameTaken for its name.
+func written(err error, i integration.Integration) error {
 	switch {
 	case violated(err) == uniqueName:
-		return &core.NameTaken{Name: i.Name}
+		return &integration.NameTaken{Name: i.Name}
 	case err != nil:
 		return fmt.Errorf("cloud: write AWS integration %s: %w", i.ID, sql.Unavailable(err))
 	}
@@ -139,7 +139,7 @@ func written(err error, i core.Integration) error {
 }
 
 // Write replaces the integration's fields and sets its version.
-func (s *Store) Write(ctx context.Context, i core.Integration) error {
+func (s *Store) Write(ctx context.Context, i integration.Integration) error {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE aws_integrations SET space_id = $3, name = $4,
 			role_arn = $5, region = $6, duration_seconds = $7, generate_credentials_in_worker = $8,
 			external_id = $9, labels = $10, autoattach_enabled = $11, tag_assume_role = $12,
@@ -151,52 +151,52 @@ func (s *Store) Write(ctx context.Context, i core.Integration) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("%w: AWS integration %s", core.ErrNotFound, i.ID)
+		return fmt.Errorf("%w: AWS integration %s", integration.ErrNotFound, i.ID)
 	}
 	return nil
 }
 
-// locks are the clauses each core.Lock reads a row with.
-var locks = map[core.Lock]string{core.NoLock: "", core.Share: " FOR SHARE", core.Update: " FOR UPDATE"}
+// locks are the clauses each integration.Lock reads a row with.
+var locks = map[integration.Lock]string{integration.NoLock: "", integration.Share: " FOR SHARE", integration.Update: " FOR UPDATE"}
 
 // Get reads acct's integration id.
-func (s *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock core.Lock) (core.Integration, error) {
+func (s *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock integration.Lock) (integration.Integration, error) {
 	return s.one(ctx, `SELECT `+columns+` FROM aws_integrations
 		WHERE account_id = $1 AND id = $2`+locks[lock], id.String(), acct, id)
 }
 
 // ByName reads acct's integration name.
-func (s *Store) ByName(ctx context.Context, acct kernel.AccountID, name string) (core.Integration, error) {
+func (s *Store) ByName(ctx context.Context, acct kernel.AccountID, name string) (integration.Integration, error) {
 	return s.one(ctx, `SELECT `+columns+` FROM aws_integrations
 		WHERE account_id = $1 AND name = $2`, name, acct, name)
 }
 
 // Legacy reads the legacy integration attached to acct's stack.
-func (s *Store) Legacy(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) (core.Integration, error) {
+func (s *Store) Legacy(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) (integration.Integration, error) {
 	return s.one(ctx, `SELECT `+columns+` FROM aws_integrations i
 		WHERE account_id = $1 AND legacy AND EXISTS (SELECT 1 FROM aws_integration_attachments a
 			WHERE a.account_id = i.account_id AND a.integration_id = i.id AND a.stack_id = $2)`,
 		"legacy of stack "+stack.String(), acct, stack)
 }
 
-func (s *Store) one(ctx context.Context, q, what string, args ...any) (core.Integration, error) {
+func (s *Store) one(ctx context.Context, q, what string, args ...any) (integration.Integration, error) {
 	i, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, args...))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Integration{}, fmt.Errorf("%w: AWS integration %s", core.ErrNotFound, what)
+		return integration.Integration{}, fmt.Errorf("%w: AWS integration %s", integration.ErrNotFound, what)
 	case err != nil:
-		return core.Integration{}, fmt.Errorf("cloud: read AWS integration %s: %w", what,
+		return integration.Integration{}, fmt.Errorf("cloud: read AWS integration %s: %w", what,
 			sql.Unavailable(err))
 	}
 	return i, nil
 }
 
-func (s *Store) many(ctx context.Context, q string, args ...any) ([]core.Integration, error) {
+func (s *Store) many(ctx context.Context, q string, args ...any) ([]integration.Integration, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read AWS integrations: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Integration, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (integration.Integration, error) {
 		return scan(row)
 	})
 	if err != nil {
@@ -206,13 +206,13 @@ func (s *Store) many(ctx context.Context, q string, args ...any) ([]core.Integra
 }
 
 // ByIDs reads those of acct's integrations ids that it has, keyed by ID.
-func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.Integration, error) {
+func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]integration.Integration, error) {
 	all, err := s.many(ctx, `SELECT `+columns+` FROM aws_integrations
 		WHERE account_id = $1 AND id = ANY($2)`, acct, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[kernel.ULID]core.Integration, len(all))
+	out := make(map[kernel.ULID]integration.Integration, len(all))
 	for _, i := range all {
 		out[i.ID] = i
 	}
@@ -221,7 +221,7 @@ func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.U
 
 // List reads a page of acct's integrations in spaces, by name in byte
 // order, which the names' unique key keeps total.
-func (s *Store) List(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, legacy bool, page core.Page) ([]core.Integration, bool, error) {
+func (s *Store) List(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, legacy bool, page integration.Page) ([]integration.Integration, bool, error) {
 	all, err := s.many(ctx, `SELECT `+columns+` FROM aws_integrations
 		WHERE account_id = $1 AND space_id = ANY($2) AND ($3 OR NOT legacy)
 			AND name COLLATE "C" > $4
@@ -237,7 +237,7 @@ func (s *Store) List(ctx context.Context, acct kernel.AccountID, spaces []kernel
 
 // Labelled reads acct's integrations in spaces with auto-attachment
 // enabled that carry any of labels, through the labels' GIN index.
-func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]core.Integration, error) {
+func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]integration.Integration, error) {
 	return s.many(ctx, `SELECT `+columns+` FROM aws_integrations
 		WHERE account_id = $1 AND space_id = ANY($2) AND autoattach_enabled AND NOT legacy
 			AND labels && $3::text[]
@@ -275,25 +275,25 @@ func (s *Store) Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 // them.
 const attachmentColumns = `account_id, id, integration_id, stack_id, read, write, created_at`
 
-func scanAttachment(row pgx.Row) (core.Attachment, error) {
-	var a core.Attachment
+func scanAttachment(row pgx.Row) (integration.Attachment, error) {
+	var a integration.Attachment
 	err := row.Scan(&a.Account, &a.ID, &a.Integration, &a.Stack, &a.Read, &a.Write, &a.CreatedAt)
 	return a, err //nolint:wrapcheck // callers name the read
 }
 
 // conflict answers a write of an attachment of stack's error: a
-// *core.Conflict for each unique key it breaks.
+// *integration.Conflict for each unique key it breaks.
 func conflict(err error, stack kernel.ULID) error {
 	switch violated(err) {
 	case "":
 	case uniqueReadOfStack:
-		return &core.Conflict{Detail: "the stack has a read attachment already; " +
+		return &integration.Conflict{Detail: "the stack has a read attachment already; " +
 			"a stack has one read and one write attachment"}
 	case uniqueWrite:
-		return &core.Conflict{Detail: "the stack has a write attachment already; " +
+		return &integration.Conflict{Detail: "the stack has a write attachment already; " +
 			"a stack has one read and one write attachment"}
 	case uniqueAttachment:
-		return &core.Conflict{Detail: "the AWS integration is attached to the stack already"}
+		return &integration.Conflict{Detail: "the AWS integration is attached to the stack already"}
 	}
 	if err != nil {
 		return fmt.Errorf("cloud: attach to stack %s: %w", stack, sql.Unavailable(err))
@@ -302,7 +302,7 @@ func conflict(err error, stack kernel.ULID) error {
 }
 
 // Attach writes a.
-func (s *Store) Attach(ctx context.Context, a core.Attachment) error {
+func (s *Store) Attach(ctx context.Context, a integration.Attachment) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO aws_integration_attachments (`+
 		attachmentColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		a.Account, a.ID, a.Integration, a.Stack, a.Read, a.Write, a.CreatedAt)
@@ -316,20 +316,20 @@ func (s *Store) SetSides(ctx context.Context, acct kernel.AccountID, id kernel.U
 		SET read = $3, write = $4 WHERE account_id = $1 AND id = $2 RETURNING stack_id`,
 		acct, id, read, write).Scan(&stack)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("%w: attachment %s", core.ErrNotFound, id)
+		return fmt.Errorf("%w: attachment %s", integration.ErrNotFound, id)
 	}
 	return conflict(err, stack)
 }
 
 // Attachment reads acct's attachment id.
-func (s *Store) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Attachment, error) {
+func (s *Store) Attachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (integration.Attachment, error) {
 	a, err := scanAttachment(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+attachmentColumns+`
 		FROM aws_integration_attachments WHERE account_id = $1 AND id = $2`, acct, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Attachment{}, fmt.Errorf("%w: attachment %s", core.ErrNotFound, id)
+		return integration.Attachment{}, fmt.Errorf("%w: attachment %s", integration.ErrNotFound, id)
 	case err != nil:
-		return core.Attachment{}, fmt.Errorf("cloud: read attachment %s: %w", id,
+		return integration.Attachment{}, fmt.Errorf("cloud: read attachment %s: %w", id,
 			sql.Unavailable(err))
 	}
 	return a, nil
@@ -347,7 +347,7 @@ func (s *Store) Detach(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 
 // Attachments reads the attachments of integrations, or of stacks when
 // byStack is set, keyed by that ID, oldest first.
-func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]integration.Attachment, error) {
 	key := "integration_id"
 	if byStack {
 		key = "stack_id"
@@ -358,13 +358,13 @@ func (s *Store) Attachments(ctx context.Context, acct kernel.AccountID, ids []ke
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read attachments: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Attachment, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (integration.Attachment, error) {
 		return scanAttachment(row)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read attachments: %w", sql.Unavailable(err))
 	}
-	out := map[kernel.ULID][]core.Attachment{}
+	out := map[kernel.ULID][]integration.Attachment{}
 	for _, a := range all {
 		k := a.Integration
 		if byStack {

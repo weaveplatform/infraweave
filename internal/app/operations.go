@@ -939,7 +939,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Basic check in front would answer 401 to every one. Each draws on
 	// the standard budget of the client's address and names no feature,
 	// since stateUploadUrl or stateDownloadUrl signed it under its gate. A
-	// PUT's body is bounded at core.MaxUpload by its handler, not by the
+	// PUT's body is bounded at imports.MaxUpload by its handler, not by the
 	// API's bound, since a state file exceeds any API body, and once its
 	// token verifies each transfer's deadlines move as the backend's do.
 	// ref: decision 0003 § "API surfaces"; decision 0010

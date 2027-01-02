@@ -380,7 +380,7 @@ func idOf(id *string) string {
 }
 
 // dependencyError answers the graph's refusals; id is the dependency a
-// not found error names. A *kernel.Invalid, a *core.Denied and a stale
+// not found error names. A *kernel.Invalid, a *stack.Denied and a stale
 // If-Match answer as the stacks' do.
 func dependencyError(err error, id string) error {
 	if errors.Is(err, dependency.ErrNoDependency) {

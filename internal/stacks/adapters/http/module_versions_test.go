@@ -8,7 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // versionReader answers view as the one module version every stack uses,
@@ -31,9 +31,9 @@ func (r versionReader) ModuleVersionsUsed(_ context.Context, _ kernel.Principal,
 // failed read or a version that does not decode fails the view.
 func TestUnitModuleVersionsUsedView(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
-	stacks := []core.Stack{{Settings: stacksapi.Settings{
+	stacks := []stack.Stack{{Settings: stacksapi.Settings{
 		Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
 	}}}
 	p := kernel.Principal{AccountID: account}

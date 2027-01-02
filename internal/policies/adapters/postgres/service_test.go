@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
 	"github.com/weaveplatform/infraweave/internal/policies/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccPolicyMetadataSurvivesReplacement(t *testing.T) {
@@ -146,7 +146,7 @@ func TestAccPolicyWritesRollbackWhenEventFails(t *testing.T) {
 	for _, action := range []string{"create", "update", "delete"} {
 		t.Run(action, func(t *testing.T) {
 			var err error
-			input := core.Input{Name: "Must roll back", Body: p.Body, Type: p.Type}
+			input := policy.Input{Name: "Must roll back", Body: p.Body, Type: p.Type}
 			switch action {
 			case "create":
 				_, err = svc.Create(t.Context(), f.principal, input)
@@ -170,7 +170,7 @@ func TestAccPolicyTimestampsAndPurgeResume(t *testing.T) {
 	f := newFixture(t)
 	p := f.create(t, "Original")
 	f.now = f.now.Add(3 * time.Second)
-	updated, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.ExpectVersions(1), core.Input{Name: "Updated", Body: p.Body})
+	updated, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.ExpectVersions(1), policy.Input{Name: "Updated", Body: p.Body})
 	if err != nil || !updated.CreatedAt.Equal(p.CreatedAt) || !updated.UpdatedAt.Equal(f.now) || updated.Version != 2 {
 		t.Fatalf("update timestamps: %+v %v", updated, err)
 	}

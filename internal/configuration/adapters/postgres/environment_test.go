@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/mask"
@@ -20,7 +20,7 @@ func TestAccResolve(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
 	f.stacks.hooks["web"] = map[string][]string{"before_plan": {"stack"}, "after_plan": {"stack"}}
-	for _, e := range []core.ElementInput{
+	for _, e := range []contexts.ElementInput{
 		{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true}, variable("REGION", "eu"),
 	} {
 		if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", e, "", "/configId"); err != nil {
@@ -30,23 +30,23 @@ func TestAccResolve(t *testing.T) {
 	hooks := func(name string) map[string][]string {
 		return map[string][]string{"before_plan": {name}, "after_plan": {name}}
 	}
-	for _, c := range []core.Input{
+	for _, c := range []contexts.Input{
 		{
 			Space: "team", Name: "Team", Hooks: hooks("team"),
-			Config: []core.ElementInput{variable("REGION", "us"), variable("ZONE", "a")},
-			Stacks: []core.StackInput{{Stack: "web", Priority: 1}},
+			Config: []contexts.ElementInput{variable("REGION", "us"), variable("ZONE", "a")},
+			Stacks: []contexts.StackInput{{Stack: "web", Priority: 1}},
 		},
 		{
 			Name: "Top", Hooks: hooks("top"),
-			Config: []core.ElementInput{
+			Config: []contexts.ElementInput{
 				variable("ZONE", "b"),
 				{Name: "app.toml", FileMount: true, Value: new("a2V5"), WriteOnly: true},
 			},
-			Stacks: []core.StackInput{{Stack: "web"}},
+			Stacks: []contexts.StackInput{{Stack: "web"}},
 		},
 		{
 			Space: "team", Name: "Auto", Labels: []string{"autoattach:*"}, Hooks: hooks("auto"),
-			Config: []core.ElementInput{variable("LEVEL", "x"), variable("ZONE", "c")},
+			Config: []contexts.ElementInput{variable("LEVEL", "x"), variable("ZONE", "c")},
 		},
 	} {
 		if _, err := f.svc.Create(ctx, f.admin, c); err != nil {
@@ -97,7 +97,7 @@ func TestAccResolve(t *testing.T) {
 func TestAccTemplates(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	set := func(name, v string) (core.Element, error) {
+	set := func(name, v string) (contexts.Element, error) {
 		e, _, err := f.svc.SetStackElement(ctx, f.admin, "web", variable(name, v), "", "/configId")
 		return e, err
 	}
@@ -109,7 +109,7 @@ func TestAccTemplates(t *testing.T) {
 		ctx,
 		f.admin,
 		"web",
-		core.ElementInput{
+		contexts.ElementInput{
 			Name:      "TOKEN",
 			Value:     new("s3cret"),
 			WriteOnly: true,
@@ -151,17 +151,17 @@ func TestAccTemplates(t *testing.T) {
 			t.Errorf("%s = %v", c.value, err)
 		}
 	}
-	if _, err := f.svc.StackElement(ctx, f.acct, "web", "BAD"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.StackElement(ctx, f.acct, "web", "BAD"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("a refused element was stored: %v", err)
 	}
-	if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", core.ElementInput{
+	if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", contexts.ElementInput{
 		Name: "f.txt", FileMount: true, Value: new("JHt7IGVudi5UWVBPIH19"),
 	}, "", "/configId"); err != nil {
 		t.Errorf("a mounted file's content is no template: %v", err)
 	}
 
 	f.create(t, "Own", "team",
-		core.ElementInput{Name: "SECRET", Value: new("x"), WriteOnly: true}, variable("PLAIN", "y"))
+		contexts.ElementInput{Name: "SECRET", Value: new("x"), WriteOnly: true}, variable("PLAIN", "y"))
 	for _, c := range []struct {
 		value     string
 		writeOnly bool
@@ -188,7 +188,7 @@ func TestAccSurface(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
 	f.stacks.labels["web"] = []string{"prod"}
-	for _, e := range []core.ElementInput{
+	for _, e := range []contexts.ElementInput{
 		{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true},
 		variable("REGION", "eu"),
 		{Name: "app.toml", FileMount: true, Value: new("a2V5")},

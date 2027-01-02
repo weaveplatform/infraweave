@@ -21,7 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/schedules/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 )
 
 // TestMain migrates the platform stream and the schedules stream alone:
@@ -68,22 +68,22 @@ func TestAccStore(t *testing.T) {
 	s := postgres.New(db, keys)
 	acct, stack, other := kernel.NewAccountID(), kernel.NewULID(), kernel.NewULID()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	run := core.Schedule{
-		Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: core.Run, Name: "Nightly",
+	run := schedule.Schedule{
+		Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: schedule.Run, Name: "Nightly",
 		Cron: []string{"0 2 * * *", "30 4 * * 1"}, Timezone: "Europe/London", NextFire: at(2_000_000_000),
 		RuntimeConfig: json.RawMessage(`{"environment": [{"key": "A"}]}`),
 		Environment:   []runsapi.Variable{{Name: "A", Value: "secret"}},
 		CreatedAt:     now, UpdatedAt: now, Version: 1,
 	}
-	task := core.Schedule{
-		Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: core.Task, Command: "make",
+	task := schedule.Schedule{
+		Account: acct, ID: kernel.NewULID(), Stack: stack, Kind: schedule.Task, Command: "make",
 		Timestamp: at(1), NextFire: at(1), CreatedAt: now.Add(time.Second), UpdatedAt: now, Version: 1,
 	}
-	del := core.Schedule{
-		Account: acct, ID: kernel.NewULID(), Stack: other, Kind: core.Delete, DeleteResources: true,
+	del := schedule.Schedule{
+		Account: acct, ID: kernel.NewULID(), Stack: other, Kind: schedule.Delete, DeleteResources: true,
 		Timestamp: at(5), NextFire: at(5), CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
-	for _, sc := range []core.Schedule{run, task, del} {
+	for _, sc := range []schedule.Schedule{run, task, del} {
 		if err := s.Create(ctx, sc); err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +118,7 @@ func TestAccStore(t *testing.T) {
 		got.Timestamp.Unix() != 1 || got.RuntimeConfig != nil {
 		t.Errorf("task = %+v, %v", got, err)
 	}
-	if _, err := s.Get(ctx, kernel.NewAccountID(), run.ID, false); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.Get(ctx, kernel.NewAccountID(), run.ID, false); !errors.Is(err, schedule.ErrNotFound) {
 		t.Errorf("another account's read = %v", err)
 	}
 
@@ -152,7 +152,7 @@ func TestAccStore(t *testing.T) {
 	if err := s.Delete(ctx, acct, del.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Get(ctx, acct, del.ID, false); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.Get(ctx, acct, del.ID, false); !errors.Is(err, schedule.ErrNotFound) {
 		t.Errorf("a deleted schedule = %v", err)
 	}
 }
@@ -205,8 +205,8 @@ func TestAccPurgeAndAudit(t *testing.T) {
 	s := postgres.New(db, keyring(t, db))
 	gone, kept := kernel.NewAccountID(), kernel.NewAccountID()
 	for i, acct := range []kernel.AccountID{gone, gone, gone, kept} {
-		if err := s.Create(ctx, core.Schedule{
-			Account: acct, ID: kernel.NewULID(), Stack: kernel.NewULID(), Kind: core.Delete,
+		if err := s.Create(ctx, schedule.Schedule{
+			Account: acct, ID: kernel.NewULID(), Stack: kernel.NewULID(), Kind: schedule.Delete,
 			Timestamp: at(int64(i)), NextFire: at(int64(i)), Version: 1,
 			CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}); err != nil {
@@ -253,7 +253,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 	db.Close()
 	ctx := context.Background()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
-	sc := core.Schedule{Account: acct, ID: id, Kind: core.Delete, Timestamp: at(1)}
+	sc := schedule.Schedule{Account: acct, ID: id, Kind: schedule.Delete, Timestamp: at(1)}
 	for name, err := range map[string]error{
 		"Create":      s.Create(ctx, sc),
 		"Write":       s.Write(ctx, sc, true),
@@ -263,7 +263,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 		"DeleteStack": s.DeleteStack(ctx, acct, id),
 		"Purge":       func() error { _, err := s.Purge(ctx, acct, 1); return err }(),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) {
+		if err == nil || errors.Is(err, schedule.ErrNotFound) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}
@@ -287,8 +287,8 @@ func (failing) OpenColumn(context.Context, crypt.Column, []string, []byte) (cryp
 // domain.
 func TestAccSealFails(t *testing.T) {
 	s := postgres.New(pool(t), failing{})
-	sc := core.Schedule{
-		Account: kernel.NewAccountID(), ID: kernel.NewULID(), Kind: core.Run,
+	sc := schedule.Schedule{
+		Account: kernel.NewAccountID(), ID: kernel.NewULID(), Kind: schedule.Run,
 		Environment: []runsapi.Variable{{Name: "A", Value: "b"}},
 	}
 	if err := s.Create(t.Context(), sc); !errors.Is(err, errSeal) {

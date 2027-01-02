@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/index"
 	"github.com/weaveplatform/infraweave/internal/vendors/adapters/postgres"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
-	"github.com/weaveplatform/infraweave/internal/vendors/core"
+	"github.com/weaveplatform/infraweave/internal/vendors/core/catalogue"
 	"github.com/weaveplatform/infraweave/internal/vendors/core/surface"
 )
 
@@ -78,7 +78,7 @@ type Deps struct {
 // Domain is the vendors domain, the tool version catalogue, constructed
 // once per process after access and ahead of stacks.
 type Domain struct {
-	catalog *core.Service
+	catalog *catalogue.Service
 	api     vendorshttp.Server
 }
 
@@ -90,7 +90,7 @@ const indexTimeout = time.Minute
 func New(d Deps) *Domain {
 	web := outbound.Client(outbound.New(outbound.VendorIndex, nil))
 	web.Timeout = indexTimeout
-	svc := core.New(postgres.New(d.DB), map[vendorsapi.Vendor]index.Reader{
+	svc := catalogue.New(postgres.New(d.DB), map[vendorsapi.Vendor]index.Reader{
 		vendorsapi.Terraform:  index.HashiCorp{URL: d.Settings.TerraformIndex, Client: web},
 		vendorsapi.OpenTofu:   index.OpenTofu{URL: d.Settings.OpenTofuIndex, Client: web},
 		vendorsapi.Terragrunt: index.GitHub{URL: d.Settings.TerragruntIndex, Client: web},

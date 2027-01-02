@@ -8,7 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 type tagReader struct {
@@ -27,10 +27,10 @@ func (r *tagReader) RepositoryTags(_ context.Context, _ kernel.AccountID, _ []st
 // failed read is no empty list.
 func TestUnitStackViewsReadTheirTagsOnce(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
-	stack := func(slug string) core.Stack {
-		return core.Stack{Settings: stacksapi.Settings{
+	stack := func(slug string) stack.Stack {
+		return stack.Stack{Settings: stacksapi.Settings{
 			Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: slug, Space: account.ULID}, Provider: "GITLAB", VendorConfig: []byte(`{}`),
 		}}
 	}

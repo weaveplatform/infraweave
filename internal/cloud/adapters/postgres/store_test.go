@@ -8,7 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 )
@@ -19,18 +19,18 @@ import (
 func TestAccStoreUniqueKeys(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	a := f.create(t, "a", "", core.Input{})
-	b := f.create(t, "b", "", core.Input{})
+	a := f.create(t, "a", "", integration.Input{})
+	b := f.create(t, "b", "", integration.Input{})
 	b.Name = "a"
 	if err := f.store.Write(ctx, b); !isTaken(err) {
 		t.Fatalf("err = %v, want the name taken", err)
 	}
 	b.ID = kernel.NewULID()
-	if err := f.store.Write(ctx, b); !errors.Is(err, core.ErrNotFound) {
+	if err := f.store.Write(ctx, b); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v, want not found", err)
 	}
-	attachment := func(i core.Integration, read, write bool) core.Attachment {
-		return core.Attachment{
+	attachment := func(i integration.Integration, read, write bool) integration.Attachment {
+		return integration.Attachment{
 			Account: f.acct, ID: kernel.NewULID(), Integration: i.ID, Stack: f.web.ID,
 			Read: read, Write: write, CreatedAt: f.now,
 		}
@@ -39,24 +39,24 @@ func TestAccStoreUniqueKeys(t *testing.T) {
 	if err := f.store.Attach(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	for _, at := range []core.Attachment{
-		attachment(a, false, true), attachment(f.create(t, "c", "", core.Input{}), true, false),
+	for _, at := range []integration.Attachment{
+		attachment(a, false, true), attachment(f.create(t, "c", "", integration.Input{}), true, false),
 	} {
 		if err := f.store.Attach(ctx, at); !isConflict(err) {
 			t.Fatalf("err = %v, want a conflict", err)
 		}
 	}
-	second := attachment(f.create(t, "d", "", core.Input{}), false, true)
+	second := attachment(f.create(t, "d", "", integration.Input{}), false, true)
 	if err := f.store.Attach(ctx, second); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.store.SetSides(ctx, f.acct, first.ID, true, true); !isConflict(err) {
 		t.Fatalf("err = %v, want a conflict", err)
 	}
-	if err := f.store.SetSides(ctx, f.acct, kernel.NewULID(), true, true); !errors.Is(err, core.ErrNotFound) {
+	if err := f.store.SetSides(ctx, f.acct, kernel.NewULID(), true, true); !errors.Is(err, integration.ErrNotFound) {
 		t.Fatalf("err = %v, want not found", err)
 	}
-	orphan := attachment(core.Integration{ID: kernel.NewULID()}, true, true)
+	orphan := attachment(integration.Integration{ID: kernel.NewULID()}, true, true)
 	orphan.Stack = kernel.NewULID()
 	if err := f.store.Attach(ctx, orphan); err == nil || isConflict(err) {
 		t.Fatalf("err = %v, want a failed write naming no integration", err)
@@ -89,14 +89,14 @@ func TestAccHeld(t *testing.T) {
 func TestAccPurge(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	a := f.create(t, "a", "team", core.Input{})
-	b := f.create(t, "b", "team", core.Input{})
+	a := f.create(t, "a", "team", integration.Input{})
+	b := f.create(t, "b", "team", integration.Input{})
 	f.attach(t, a, "web", true, false)
 	f.attach(t, b, "web", false, true)
 	kept := kernel.NewAccountID()
-	if err := f.store.Create(ctx, core.Integration{
+	if err := f.store.Create(ctx, integration.Integration{
 		Account: kept, ID: kernel.NewULID(), Space: kept.ULID, Name: "kept", RoleARN: role("k"),
-		Duration: core.DefaultDuration, AssumeWith: cloudapi.AssumeWithWorkerCredentials, Labels: []string{},
+		Duration: integration.DefaultDuration, AssumeWith: cloudapi.AssumeWithWorkerCredentials, Labels: []string{},
 		CreatedAt: f.now, UpdatedAt: f.now, Version: 1,
 	}); err != nil {
 		t.Fatal(err)
@@ -133,16 +133,16 @@ func TestAccStoreUnavailable(t *testing.T) {
 	ctx := context.Background()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
 	ids := []kernel.ULID{id}
-	i := core.Integration{Account: acct, ID: id, Name: "x"}
-	at := core.Attachment{Account: acct, ID: id, Integration: id, Stack: id, Read: true}
+	i := integration.Integration{Account: acct, ID: id, Name: "x"}
+	at := integration.Attachment{Account: acct, ID: id, Integration: id, Stack: id, Read: true}
 	for name, err := range map[string]error{
 		"Create":     s.Create(ctx, i),
 		"Write":      s.Write(ctx, i),
-		"Get":        func() error { _, err := s.Get(ctx, acct, id, core.Update); return err }(),
+		"Get":        func() error { _, err := s.Get(ctx, acct, id, integration.Update); return err }(),
 		"ByName":     func() error { _, err := s.ByName(ctx, acct, "x"); return err }(),
 		"Legacy":     func() error { _, err := s.Legacy(ctx, acct, id); return err }(),
 		"ByIDs":      func() error { _, err := s.ByIDs(ctx, acct, ids); return err }(),
-		"List":       func() error { _, _, err := s.List(ctx, acct, ids, true, core.Page{Limit: 1}); return err }(),
+		"List":       func() error { _, _, err := s.List(ctx, acct, ids, true, integration.Page{Limit: 1}); return err }(),
 		"Labelled":   func() error { _, err := s.Labelled(ctx, acct, ids, []string{"autoattach:*"}); return err }(),
 		"InSpace":    func() error { _, err := s.InSpace(ctx, acct, id); return err }(),
 		"Delete":     s.Delete(ctx, acct, id),
@@ -159,7 +159,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 		"Purge":          func() error { _, err := s.Purge(ctx, acct, 1); return err }(),
 		"Audit":          s.Audit(ctx, kernel.AuditEntry{}),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) || isConflict(err) || isTaken(err) {
+		if err == nil || errors.Is(err, integration.ErrNotFound) || isConflict(err) || isTaken(err) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}
@@ -170,16 +170,16 @@ func TestAccStoreUnavailable(t *testing.T) {
 // spaces or the stacks fail when those are.
 func TestAccServiceUnavailable(t *testing.T) {
 	f := newFixture(t)
-	i := f.create(t, "prod", "team", core.Input{})
+	i := f.create(t, "prod", "team", integration.Input{})
 	a := f.attach(t, i, "web", true, false)
 	ctx := t.Context()
 	p := f.admin
-	in := core.Input{Name: "prod", Space: "team", RoleARN: role("prod")}
+	in := integration.Input{Name: "prod", Space: "team", RoleARN: role("prod")}
 	ops := map[string]func() error{
 		"ByName": func() error { _, err := f.svc.ByName(ctx, p, "prod"); return err },
-		"List":   func() error { _, _, err := f.svc.List(ctx, p, false, core.Page{Limit: 1}); return err },
+		"List":   func() error { _, _, err := f.svc.List(ctx, p, false, integration.Page{Limit: 1}); return err },
 		"Attachable": func() error {
-			_, _, err := f.svc.Attachable(ctx, p, "team", core.Page{Limit: 1})
+			_, _, err := f.svc.Attachable(ctx, p, "team", integration.Page{Limit: 1})
 			return err
 		},
 		"Update": func() error {
@@ -206,7 +206,7 @@ func TestAccServiceUnavailable(t *testing.T) {
 		},
 		"Detach": func() error { _, _, err := f.svc.Detach(ctx, p, a.ID.String()); return err },
 		"SetLegacy": func() error {
-			_, _, err := f.svc.SetLegacy(ctx, p, "web", core.LegacyInput{RoleARN: role("l")})
+			_, _, err := f.svc.SetLegacy(ctx, p, "web", integration.LegacyInput{RoleARN: role("l")})
 			return err
 		},
 		"DeleteLegacy": func() error { _, _, err := f.svc.DeleteLegacy(ctx, p, "web"); return err },
@@ -243,7 +243,7 @@ func TestAccServiceUnavailable(t *testing.T) {
 	f.spaces.err, f.stacks.err = nil, nil
 	f.db.Close()
 	for name, op := range ops {
-		if err := op(); err == nil || errors.Is(err, core.ErrNotFound) || isMissing(err) {
+		if err := op(); err == nil || errors.Is(err, integration.ErrNotFound) || isMissing(err) {
 			t.Errorf("%s with the database down = %v", name, err)
 		}
 	}

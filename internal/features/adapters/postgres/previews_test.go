@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/features/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
@@ -48,7 +48,7 @@ func TestAccPreviewStore(t *testing.T) {
 		}
 	}
 	if got := heard(); !slices.Equal(got, []string{
-		core.AccountKey(acct), core.AccountKey(acct), core.AccountKey(acct),
+		entitlement.AccountKey(acct), entitlement.AccountKey(acct), entitlement.AccountKey(acct),
 	}) {
 		t.Errorf("notified %q", got)
 	}
@@ -69,7 +69,7 @@ func TestAccPreviewStore(t *testing.T) {
 	if on, err := s.FeaturePreviews(ctx, acct); err != nil || on {
 		t.Errorf("after a rolled-back write: %t, %v", on, err)
 	}
-	if got := heard(); !slices.Equal(got, []string{core.AccountKey(other)}) {
+	if got := heard(); !slices.Equal(got, []string{entitlement.AccountKey(other)}) {
 		t.Errorf("notified %q", got)
 	}
 
@@ -119,7 +119,7 @@ func TestAccPreviewStore(t *testing.T) {
 		count("member_feature_preview_opt_outs", other); a != 1 || m != 1 {
 		t.Errorf("another account keeps %d opt-ins and %d opt-outs, want 1 and 1", a, m)
 	}
-	if got := heard(); !slices.Equal(got, []string{core.AccountKey(acct)}) {
+	if got := heard(); !slices.Equal(got, []string{entitlement.AccountKey(acct)}) {
 		t.Errorf("the deletion notified %q", got)
 	}
 }

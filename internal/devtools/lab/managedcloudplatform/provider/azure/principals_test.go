@@ -510,7 +510,7 @@ func TestUnitTheSweepCallsGraphByDefault(t *testing.T) {
 	}
 }
 
-// The prefix is the product's own: core.DisplayName names every
+// The prefix is the product's own: integration.DisplayName names every
 // integration's application with it.
 func TestUnitTheIntegrationPrefixIsTheProducts(t *testing.T) {
 	raw, err := repofiles.Read(t, "internal/cloud/core/azure.go")

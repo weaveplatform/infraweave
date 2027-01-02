@@ -6,7 +6,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 // Policies lists full policy views in the caller's readable spaces.
@@ -23,7 +23,7 @@ func (s Server) Policies(ctx context.Context, req api.PoliciesRequestObject) (ap
 	if err != nil {
 		return nil, policyError(err)
 	}
-	rows := make([]core.Policy, 0, len(res.Edges))
+	rows := make([]policy.Policy, 0, len(res.Edges))
 	for _, edge := range res.Edges {
 		rows = append(rows, edge.Node)
 	}

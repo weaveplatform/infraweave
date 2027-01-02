@@ -9,12 +9,12 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/features/adapters/postgres"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
-func held(t *testing.T, s *postgres.Store, name string) core.Held {
+func held(t *testing.T, s *postgres.Store, name string) entitlement.Held {
 	t.Helper()
 	ts, err := s.HeldTiers(t.Context())
 	if err != nil {
@@ -26,7 +26,7 @@ func held(t *testing.T, s *postgres.Store, name string) core.Held {
 		}
 	}
 	t.Fatalf("no tier %q in %+v", name, ts)
-	return core.Held{}
+	return entitlement.Held{}
 }
 
 func version(t *testing.T, s *postgres.Store, org kernel.OrganizationID) int64 {
@@ -51,14 +51,14 @@ func TestAccOperatorTiers(t *testing.T) {
 	if err := s.CreateTier(ctx, gold); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateTier(ctx, gold); !errors.Is(err, core.ErrExists) {
+	if err := s.CreateTier(ctx, gold); !errors.Is(err, entitlement.ErrExists) {
 		t.Errorf("a name in use = %v", err)
 	}
 	if h := held(t, s, "Gold"); !slices.Equal(h.Features, gold.Features) ||
 		!maps.Equal(h.Limits, gold.Limits) || h.Organizations != 0 {
 		t.Errorf("created %+v", h)
 	}
-	if got := notified(); !slices.Equal(got, []string{core.TiersKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.TiersKey}) {
 		t.Errorf("a new tier notified %v", got)
 	}
 
@@ -77,7 +77,7 @@ func TestAccOperatorTiers(t *testing.T) {
 		t.Errorf("versions %d and %d, want the holder's bumped alone",
 			version(t, s, org), version(t, s, other))
 	}
-	if got := notified(); !slices.Equal(got, []string{core.TiersKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.TiersKey}) {
 		t.Errorf("a replaced tier notified %v", got)
 	}
 	if err := s.ReplaceTier(
@@ -90,7 +90,7 @@ func TestAccOperatorTiers(t *testing.T) {
 		t.Errorf("replacing a tier that does not exist = %v", err)
 	}
 
-	if err := s.DeleteTier(ctx, "Gold"); !errors.Is(err, core.ErrInvalidState) {
+	if err := s.DeleteTier(ctx, "Gold"); !errors.Is(err, entitlement.ErrInvalidState) {
 		t.Errorf("deleting a held tier = %v", err)
 	}
 	if h := held(t, s, "Gold"); len(h.Features) != 1 {
@@ -100,7 +100,7 @@ func TestAccOperatorTiers(t *testing.T) {
 	if err := s.SetBilling(ctx, false, &spare); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteTier(ctx, spare); !errors.Is(err, core.ErrInvalidState) {
+	if err := s.DeleteTier(ctx, spare); !errors.Is(err, entitlement.ErrInvalidState) {
 		t.Errorf("deleting the default tier = %v", err)
 	}
 	unused := tier(t, db, []string{"stacks"}, map[string]int64{"seats": 1})
@@ -114,7 +114,7 @@ func TestAccOperatorTiers(t *testing.T) {
 		Scan(&seeds); err != nil || seeds != 1 {
 		t.Errorf("the deleted tier's seed row: %d, %v; want it kept", seeds, err)
 	}
-	if got := notified(); !slices.Equal(got, []string{core.TiersKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.TiersKey}) {
 		t.Errorf("a deleted tier notified %v", got)
 	}
 	if err := s.DeleteTier(ctx, unused); !errors.Is(err, featuresapi.ErrNotFound) {
@@ -140,7 +140,7 @@ func TestAccOperatorBilling(t *testing.T) {
 	if b, err := s.BillingState(ctx); err != nil || !b.Enabled || b.DefaultTier != gold {
 		t.Errorf("BillingState = %+v, %v", b, err)
 	}
-	if got := notified(); !slices.Equal(got, []string{core.BillingKey, core.BillingKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.BillingKey, entitlement.BillingKey}) {
 		t.Errorf("SetBilling notified %v", got)
 	}
 	missing := "Missing"
@@ -174,7 +174,7 @@ func TestAccOperatorGrants(t *testing.T) {
 	starter := tier(t, db, []string{"stacks"}, map[string]int64{"seats": 2})
 	entitle(t, db, org, tier(t, db, nil, nil))
 	notified := listen(t, db)
-	if err := s.SetTier(ctx, org, "No such tier"); !errors.Is(err, core.ErrUnknownTier) {
+	if err := s.SetTier(ctx, org, "No such tier"); !errors.Is(err, entitlement.ErrUnknownTier) {
 		t.Errorf("an unknown tier = %v", err)
 	}
 	for _, step := range []error{
@@ -199,7 +199,7 @@ func TestAccOperatorGrants(t *testing.T) {
 		!maps.Equal(e.Limits, map[string]int64{"seats": 5}) {
 		t.Errorf("Entitlement = %+v, %v", e, err)
 	}
-	key := core.InvalidateKey(org)
+	key := entitlement.InvalidateKey(org)
 	if got := notified(); !slices.Equal(got, []string{key, key, key, key, key}) {
 		t.Errorf("five writes notified %v", got)
 	}

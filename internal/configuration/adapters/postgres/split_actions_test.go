@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -13,7 +13,7 @@ import (
 // empty.
 func decides(t *testing.T, what string, err error, action accessapi.Action) {
 	t.Helper()
-	d, ok := errors.AsType[*core.Denied](err)
+	d, ok := errors.AsType[*contexts.Denied](err)
 	if action == "" && err != nil || action != "" && (!ok || d.Action != action) {
 		t.Errorf("%s = %v, want a refusal of %q", what, err, action)
 	}
@@ -38,7 +38,7 @@ func TestAccSplitConfigActions(t *testing.T) {
 		name                                           string
 		addPlain, addSecret, deletePlain, deleteSecret accessapi.Action
 		add, del                                       accessapi.Action
-		set                                            func(*fixture, kernel.Principal, core.ElementInput) error
+		set                                            func(*fixture, kernel.Principal, contexts.ElementInput) error
 		remove                                         func(*fixture, kernel.Principal, string) error
 	}{
 		{
@@ -46,7 +46,7 @@ func TestAccSplitConfigActions(t *testing.T) {
 			addPlain: accessapi.ActionStackAddPlaintextConfig, addSecret: accessapi.ActionStackAddSecretConfig,
 			deletePlain: accessapi.ActionStackDeletePlaintextConfig, deleteSecret: accessapi.ActionStackDeleteSecretConfig,
 			add: accessapi.ActionStackAddConfig, del: accessapi.ActionStackDeleteConfig,
-			set: func(f *fixture, p kernel.Principal, in core.ElementInput) error {
+			set: func(f *fixture, p kernel.Principal, in contexts.ElementInput) error {
 				_, _, err := f.svc.SetStackElement(ctx, p, "web", in, "", "/id")
 				return err
 			},
@@ -60,7 +60,7 @@ func TestAccSplitConfigActions(t *testing.T) {
 			addPlain: accessapi.ActionContextAddPlaintextConfig, addSecret: accessapi.ActionContextAddSecretConfig,
 			deletePlain: accessapi.ActionContextDeletePlaintextConfig, deleteSecret: accessapi.ActionContextDeleteSecretConfig,
 			add: accessapi.ActionContextUpdate, del: accessapi.ActionContextUpdate,
-			set: func(f *fixture, p kernel.Principal, in core.ElementInput) error {
+			set: func(f *fixture, p kernel.Principal, in contexts.ElementInput) error {
 				_, _, err := f.svc.SetElement(ctx, p, "shared", in, "", "/id")
 				return err
 			},
@@ -73,7 +73,7 @@ func TestAccSplitConfigActions(t *testing.T) {
 		t.Run(owner.name, func(t *testing.T) {
 			f := newFixture(t)
 			f.create(t, "Shared", "team")
-			plain, secret := variable("LEVEL", "info"), core.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true}
+			plain, secret := variable("LEVEL", "info"), contexts.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true}
 			adder, sealer := f.holding(owner.addPlain), f.holding(owner.addSecret)
 			dropper, shredder := f.holding(owner.deletePlain), f.holding(owner.deleteSecret)
 			broad := f.holding(owner.add, owner.del)
@@ -87,10 +87,10 @@ func TestAccSplitConfigActions(t *testing.T) {
 			decides(t, "a template of a secret", owner.set(f, adder, variable("COPY", "${{ env.TOKEN }}")), owner.addSecret)
 			decides(t, "a secret made plaintext", owner.set(f, adder, variable("TOKEN", "x")), owner.addSecret)
 			decides(t, "a plaintext made secret", owner.set(f, sealer,
-				core.ElementInput{Name: "LEVEL", Value: new("x"), WriteOnly: true}), owner.addPlain)
+				contexts.ElementInput{Name: "LEVEL", Value: new("x"), WriteOnly: true}), owner.addPlain)
 			both := f.holding(owner.addPlain, owner.addSecret)
 			decides(t, "both kinds' change to secret", owner.set(f, both,
-				core.ElementInput{Name: "LEVEL", Value: new("x"), WriteOnly: true}), "")
+				contexts.ElementInput{Name: "LEVEL", Value: new("x"), WriteOnly: true}), "")
 			decides(t, "both kinds' change to plaintext", owner.set(f, both, plain), "")
 
 			decides(t, "the plaintext deleter's secret", owner.remove(f, dropper, "TOKEN"), owner.deleteSecret)
@@ -113,16 +113,16 @@ func TestAccSplitConfigActions(t *testing.T) {
 func TestAccContextCreatePlaintext(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	create := func(p kernel.Principal, name string, config ...core.ElementInput) error {
-		_, err := f.svc.Create(ctx, p, core.Input{Name: name, Space: "team", Config: config})
+	create := func(p kernel.Principal, name string, config ...contexts.ElementInput) error {
+		_, err := f.svc.Create(ctx, p, contexts.Input{Name: name, Space: "team", Config: config})
 		return err
 	}
-	secret := core.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true}
+	secret := contexts.ElementInput{Name: "TOKEN", Value: new("s3cret"), WriteOnly: true}
 	split, broad := f.holding(accessapi.ActionContextCreatePlaintext), f.holding(accessapi.ActionContextCreate)
 	decides(t, "an empty context", create(split, "Empty"), "")
 	decides(t, "a plaintext context", create(split, "Plain", variable("A", "1")), "")
 	decides(t, "a secret context", create(split, "Secret", variable("A", "1"), secret), accessapi.ActionContextCreate)
-	if _, err := f.svc.Context(ctx, f.acct, "secret"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := f.svc.Context(ctx, f.acct, "secret"); !errors.Is(err, contexts.ErrNotFound) {
 		t.Errorf("the refused context reads %v", err)
 	}
 	decides(t, "the broad action's secret context", create(broad, "Secret", secret), "")

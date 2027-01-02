@@ -21,7 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/gcp"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -44,18 +44,18 @@ func TestUnitMapped(t *testing.T) {
 	if err := mapped(nil); err != nil {
 		t.Fatalf("mapped(nil) = %v", err)
 	}
-	if err := mapped(aws.ErrNoCredentials); !errors.Is(err, core.ErrUnsupported) {
+	if err := mapped(aws.ErrNoCredentials); !errors.Is(err, integration.ErrUnsupported) {
 		t.Fatalf("no credentials = %v", err)
 	}
-	if r, ok := errors.AsType[*core.Refused](mapped(&aws.Refused{Code: "AccessDenied", Message: "no"})); !ok ||
+	if r, ok := errors.AsType[*integration.Refused](mapped(&aws.Refused{Code: "AccessDenied", Message: "no"})); !ok ||
 		r.Message != "no" {
 		t.Fatalf("refused = %v", r)
 	}
-	if u, ok := errors.AsType[*core.Upstream](mapped(broken)); !ok || !errors.Is(u, broken) || u.Identity {
+	if u, ok := errors.AsType[*integration.Upstream](mapped(broken)); !ok || !errors.Is(u, broken) || u.Identity {
 		t.Fatalf("upstream = %v", u)
 	}
 	identity := &aws.IdentityRefused{Role: "arn:aws:iam::111111111111:role/platform", Code: "AccessDenied", Err: broken}
-	if u, ok := errors.AsType[*core.Upstream](mapped(identity)); !ok || !u.Identity || u.Code != "AccessDenied" {
+	if u, ok := errors.AsType[*integration.Upstream](mapped(identity)); !ok || !u.Identity || u.Code != "AccessDenied" {
 		t.Fatalf("the installation's identity refused = %v", u)
 	}
 }
@@ -149,7 +149,7 @@ const (
 
 // TestUnitRolesOverSTS assumes a role through the domain's Roles over the
 // fake STS: the session tags, region and duration reach STS, and the
-// credentials STS issued come back; a refusal maps to *core.Refused.
+// credentials STS issued come back; a refusal maps to *integration.Refused.
 func TestUnitRolesOverSTS(t *testing.T) {
 	dir := t.TempDir()
 	for _, k := range []string{
@@ -172,8 +172,8 @@ func TestUnitRolesOverSTS(t *testing.T) {
 	t.Cleanup(srv.Close)
 	r := roles{aws.New(aws.Settings{STSEndpoint: srv.URL}, func(o *sts.Options) { o.RetryMaxAttempts = 1 })}
 
-	tags := map[string]string{core.TagRun: "01JC", core.TagStack: "web", core.TagSpace: "app"}
-	s, err := r.Assume(t.Context(), core.Assumption{
+	tags := map[string]string{integration.TagRun: "01JC", integration.TagStack: "web", integration.TagSpace: "app"}
+	s, err := r.Assume(t.Context(), integration.Assumption{
 		RoleARN: role, ExternalID: "acme@01J@web@read", SessionName: "01JC@web@acme",
 		Region: "eu-west-1", Duration: 20 * time.Minute, Tags: tags,
 	})
@@ -190,12 +190,12 @@ func TestUnitRolesOverSTS(t *testing.T) {
 		t.Fatal("the session is not the credentials STS issued")
 	}
 	if c.Region != "eu-west-1" || c.Duration != 20*time.Minute || c.SessionName != "01JC@web@acme" ||
-		len(c.Tags) != 3 || c.Tags[core.TagSpace] != "app" {
+		len(c.Tags) != 3 || c.Tags[integration.TagSpace] != "app" {
 		t.Fatalf("call = %+v", c)
 	}
 
-	_, err = r.Assume(t.Context(), core.Assumption{RoleARN: role, ExternalID: "acme@01J@web@write", SessionName: "s"})
-	if _, ok := errors.AsType[*core.Refused](err); !ok {
+	_, err = r.Assume(t.Context(), integration.Assumption{RoleARN: role, ExternalID: "acme@01J@web@write", SessionName: "s"})
+	if _, ok := errors.AsType[*integration.Refused](err); !ok {
 		t.Fatalf("err = %v, want a refusal", err)
 	}
 }
@@ -258,8 +258,8 @@ func TestUnitRotate(t *testing.T) {
 	if err := tasks[0].Handler(t.Context(), queue.Job{}); err != nil || logged.Len() != 0 {
 		t.Fatalf("a pass without Azure: %v, %q", err, logged.String())
 	}
-	d.report(t.Context(), log, []core.Failing{{
-		Integration: core.AzureIntegration{Account: kernel.NewAccountID(), ID: kernel.NewULID(), Name: "prod"},
+	d.report(t.Context(), log, []integration.Failing{{
+		Integration: integration.AzureIntegration{Account: kernel.NewAccountID(), ID: kernel.NewULID(), Name: "prod"},
 		Since:       time.Unix(1_800_000_000, 0), Err: errors.New("graph down"),
 	}})
 	if !strings.Contains(logged.String(), "name=prod") || !strings.Contains(logged.String(), "graph down") {

@@ -7,21 +7,21 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
-var _ core.GCPStore = (*Store)(nil)
+var _ integration.GCPStore = (*Store)(nil)
 
 // gcpColumns are a Google Cloud integration's columns as scanGCP reads
 // them.
 const gcpColumns = `account_id, stack_id, worker, service_account_email, service_account_unique_id,
 	token_scopes, workload_identity_provider, audience, created_at, updated_at, version`
 
-func scanGCP(row pgx.Row) (core.GCPIntegration, error) {
-	var i core.GCPIntegration
+func scanGCP(row pgx.Row) (integration.GCPIntegration, error) {
+	var i integration.GCPIntegration
 	var unique, provider, audience *string
 	err := row.Scan(&i.Account, &i.Stack, &i.Worker, &i.ServiceAccountEmail, &unique, &i.TokenScopes,
 		&provider, &audience, &i.Created, &i.Updated, &i.Version)
@@ -46,21 +46,21 @@ func orNull(s string) *string {
 }
 
 // GetGCP reads the Google Cloud integration of acct's stack.
-func (s *Store) GetGCP(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) (core.GCPIntegration, error) {
+func (s *Store) GetGCP(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) (integration.GCPIntegration, error) {
 	i, err := scanGCP(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+gcpColumns+` FROM gcp_integrations
 		WHERE account_id = $1 AND stack_id = $2`, acct, stack))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.GCPIntegration{}, fmt.Errorf("%w: Google Cloud integration of stack %s", core.ErrNotFound, stack)
+		return integration.GCPIntegration{}, fmt.Errorf("%w: Google Cloud integration of stack %s", integration.ErrNotFound, stack)
 	case err != nil:
-		return core.GCPIntegration{}, fmt.Errorf("cloud: read the Google Cloud integration of stack %s: %w", stack,
+		return integration.GCPIntegration{}, fmt.Errorf("cloud: read the Google Cloud integration of stack %s: %w", stack,
 			sql.Unavailable(err))
 	}
 	return i, nil
 }
 
 // PutGCP writes i, replacing the stack's integration when it has one.
-func (s *Store) PutGCP(ctx context.Context, i core.GCPIntegration) error {
+func (s *Store) PutGCP(ctx context.Context, i integration.GCPIntegration) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO gcp_integrations (`+gcpColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (account_id, stack_id) DO UPDATE SET worker = EXCLUDED.worker,
@@ -89,13 +89,13 @@ func (s *Store) DeleteGCP(ctx context.Context, acct kernel.AccountID, stack kern
 
 // GCPOf reads the Google Cloud integrations of those of acct's stacks
 // that have one, keyed by stack ID.
-func (s *Store) GCPOf(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]core.GCPIntegration, error) {
+func (s *Store) GCPOf(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]integration.GCPIntegration, error) {
 	all, err := s.manyGCP(ctx, `SELECT `+gcpColumns+` FROM gcp_integrations
 		WHERE account_id = $1 AND stack_id = ANY($2)`, acct, stacks)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[kernel.ULID]core.GCPIntegration, len(all))
+	out := make(map[kernel.ULID]integration.GCPIntegration, len(all))
 	for _, i := range all {
 		out[i.Stack] = i
 	}
@@ -104,17 +104,17 @@ func (s *Store) GCPOf(ctx context.Context, acct kernel.AccountID, stacks []kerne
 
 // OldestGCP reads up to n of acct's Google Cloud integrations, oldest
 // first.
-func (s *Store) OldestGCP(ctx context.Context, acct kernel.AccountID, n int) ([]core.GCPIntegration, error) {
+func (s *Store) OldestGCP(ctx context.Context, acct kernel.AccountID, n int) ([]integration.GCPIntegration, error) {
 	return s.manyGCP(ctx, `SELECT `+gcpColumns+` FROM gcp_integrations
 		WHERE account_id = $1 ORDER BY created_at, stack_id LIMIT $2`, acct, n)
 }
 
-func (s *Store) manyGCP(ctx context.Context, q string, args ...any) ([]core.GCPIntegration, error) {
+func (s *Store) manyGCP(ctx context.Context, q string, args ...any) ([]integration.GCPIntegration, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("cloud: read Google Cloud integrations: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.GCPIntegration, error) {
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (integration.GCPIntegration, error) {
 		return scanGCP(row)
 	})
 	if err != nil {

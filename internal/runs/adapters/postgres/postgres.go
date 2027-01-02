@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
-	"github.com/weaveplatform/infraweave/internal/runs/core"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runfacts"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -128,18 +128,18 @@ func (s *Store) StackOf(ctx context.Context, acct kernel.AccountID, run kernel.U
 // RunOf reads run's account, stack, state and trigger, whichever account
 // has it, without locking its row, so a state request never waits on a
 // move; false when no account does.
-func (s *Store) RunOf(ctx context.Context, run kernel.ULID) (core.Run, bool, error) {
+func (s *Store) RunOf(ctx context.Context, run kernel.ULID) (runfacts.Run, bool, error) {
 	var (
-		r     core.Run
+		r     runfacts.Run
 		state string
 	)
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, stack_id, state, triggered_by,
 		module_id IS NOT NULL FROM runs WHERE id = $1`, run).Scan(&r.Account, &r.Stack, &state, &r.TriggeredBy, &r.Module)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Run{}, false, nil
+		return runfacts.Run{}, false, nil
 	case err != nil:
-		return core.Run{}, false, fmt.Errorf("runs: read run %s: %w", run, sql.Unavailable(err))
+		return runfacts.Run{}, false, fmt.Errorf("runs: read run %s: %w", run, sql.Unavailable(err))
 	}
 	r.State = kernel.RunState(state)
 	return r, true, nil

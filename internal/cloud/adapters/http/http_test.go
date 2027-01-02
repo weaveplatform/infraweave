@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -21,30 +21,30 @@ var errBroken = errors.New("broken")
 // store answers one worker integration and one attachment of it for every
 // read, or err for every call when it is set.
 type store struct {
-	i   core.Integration
-	a   core.Attachment
+	i   integration.Integration
+	a   integration.Attachment
 	err error
 }
 
-func (s *store) Create(context.Context, core.Integration) error { return s.err }
-func (s *store) Write(context.Context, core.Integration) error  { return s.err }
-func (s *store) Get(context.Context, kernel.AccountID, kernel.ULID, core.Lock) (core.Integration, error) {
+func (s *store) Create(context.Context, integration.Integration) error { return s.err }
+func (s *store) Write(context.Context, integration.Integration) error  { return s.err }
+func (s *store) Get(context.Context, kernel.AccountID, kernel.ULID, integration.Lock) (integration.Integration, error) {
 	return s.i, s.err
 }
 
-func (s *store) ByName(context.Context, kernel.AccountID, string) (core.Integration, error) {
+func (s *store) ByName(context.Context, kernel.AccountID, string) (integration.Integration, error) {
 	return s.i, s.err
 }
 
-func (s *store) ByIDs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]core.Integration, error) {
-	return map[kernel.ULID]core.Integration{s.i.ID: s.i}, s.err
+func (s *store) ByIDs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]integration.Integration, error) {
+	return map[kernel.ULID]integration.Integration{s.i.ID: s.i}, s.err
 }
 
-func (s *store) List(context.Context, kernel.AccountID, []kernel.ULID, bool, core.Page) ([]core.Integration, bool, error) {
-	return []core.Integration{s.i}, true, s.err
+func (s *store) List(context.Context, kernel.AccountID, []kernel.ULID, bool, integration.Page) ([]integration.Integration, bool, error) {
+	return []integration.Integration{s.i}, true, s.err
 }
 
-func (s *store) Labelled(context.Context, kernel.AccountID, []kernel.ULID, []string) ([]core.Integration, error) {
+func (s *store) Labelled(context.Context, kernel.AccountID, []kernel.ULID, []string) ([]integration.Integration, error) {
 	return nil, s.err
 }
 
@@ -53,12 +53,12 @@ func (s *store) InSpace(context.Context, kernel.AccountID, kernel.ULID) (bool, e
 }
 
 func (s *store) Delete(context.Context, kernel.AccountID, kernel.ULID) error { return s.err }
-func (s *store) Attach(context.Context, core.Attachment) error               { return s.err }
+func (s *store) Attach(context.Context, integration.Attachment) error        { return s.err }
 func (s *store) SetSides(context.Context, kernel.AccountID, kernel.ULID, bool, bool) error {
 	return s.err
 }
 
-func (s *store) Attachment(context.Context, kernel.AccountID, kernel.ULID) (core.Attachment, error) {
+func (s *store) Attachment(context.Context, kernel.AccountID, kernel.ULID) (integration.Attachment, error) {
 	return s.a, s.err
 }
 
@@ -66,18 +66,18 @@ func (s *store) Detach(context.Context, kernel.AccountID, kernel.ULID) error { r
 
 // Attachments answers the attachment as the integration's alone, so the
 // stack takes another.
-func (s *store) Attachments(_ context.Context, _ kernel.AccountID, _ []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *store) Attachments(_ context.Context, _ kernel.AccountID, _ []kernel.ULID, byStack bool) (map[kernel.ULID][]integration.Attachment, error) {
 	if byStack {
-		return map[kernel.ULID][]core.Attachment{}, s.err
+		return map[kernel.ULID][]integration.Attachment{}, s.err
 	}
-	return map[kernel.ULID][]core.Attachment{s.a.Integration: {s.a}}, s.err
+	return map[kernel.ULID][]integration.Attachment{s.a.Integration: {s.a}}, s.err
 }
 
 func (s *store) AttachedStacks(context.Context, kernel.AccountID) ([]kernel.ULID, error) {
 	return nil, s.err
 }
 
-func (s *store) Legacy(context.Context, kernel.AccountID, kernel.ULID) (core.Integration, error) {
+func (s *store) Legacy(context.Context, kernel.AccountID, kernel.ULID) (integration.Integration, error) {
 	return s.i, s.err
 }
 
@@ -161,8 +161,8 @@ func (accounts) Slug(context.Context, kernel.AccountID) (string, error) { return
 type roles struct{ err error }
 
 func (r roles) CallerAccount(context.Context) (string, error) { return "111111111111", r.err }
-func (r roles) Assume(context.Context, core.Assumption) (core.Session, error) {
-	return core.Session{}, r.err
+func (r roles) Assume(context.Context, integration.Assumption) (integration.Session, error) {
+	return integration.Session{}, r.err
 }
 
 // fixture is a server over the fakes, as acct's principal p.
@@ -174,7 +174,7 @@ type fixture struct {
 }
 
 func newFixture(st *store, sp spaces, sk stacks, r roles) fixture {
-	sv := core.New(core.Deps{
+	sv := integration.New(integration.Deps{
 		Store: st, DB: db{}, Spaces: sp, Accounts: accounts{}, Stacks: sk, Authz: authz{},
 		Roles: r, Enabled: func(context.Context, kernel.AccountID) (bool, error) {
 			return false, errBroken
@@ -194,13 +194,13 @@ func newFixture(st *store, sp spaces, sk stacks, r roles) fixture {
 // to stack infra, over spaces and stacks that answer.
 func world() (*store, spaces, stacks) {
 	acct := kernel.NewAccountID()
-	i := core.Integration{
+	i := integration.Integration{
 		Account: acct, ID: kernel.NewULID(), Space: acct.ULID, Name: "prod",
 		RoleARN: "arn:aws:iam::222222222222:role/prod", Duration: 3600, Worker: true,
 		ExternalID: "ours", Version: 1,
 	}
 	st := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "infra", Space: acct.ULID}
-	a := core.Attachment{
+	a := integration.Attachment{
 		Account: acct, ID: kernel.NewULID(), Integration: i.ID, Stack: st.ID,
 		Read: true, Write: true,
 	}
@@ -444,21 +444,21 @@ func TestUnitPage(t *testing.T) {
 
 func TestUnitCloudError(t *testing.T) {
 	for err, want := range map[error]problem.Type{
-		fmt.Errorf("x: %w", core.ErrUnsupported):           problem.InstallationUnsupported,
-		&core.Upstream{Code: "Throttling", Err: errBroken}: problem.UpstreamError,
-		&core.Upstream{Identity: true, Err: errBroken}:     problem.UpstreamError,
-		&core.Denied{Action: "SPACE_ADMIN"}:                problem.Forbidden,
-		&core.Missing{Kind: "stack", ID: "x"}:              problem.NotFound,
-		&core.NameTaken{Name: "x"}:                         problem.AlreadyExists,
-		&core.Conflict{Detail: "taken"}:                    problem.InvalidState,
-		fmt.Errorf("x: %w", core.ErrNotFound):              problem.NotFound,
+		fmt.Errorf("x: %w", integration.ErrUnsupported):           problem.InstallationUnsupported,
+		&integration.Upstream{Code: "Throttling", Err: errBroken}: problem.UpstreamError,
+		&integration.Upstream{Identity: true, Err: errBroken}:     problem.UpstreamError,
+		&integration.Denied{Action: "SPACE_ADMIN"}:                problem.Forbidden,
+		&integration.Missing{Kind: "stack", ID: "x"}:              problem.NotFound,
+		&integration.NameTaken{Name: "x"}:                         problem.AlreadyExists,
+		&integration.Conflict{Detail: "taken"}:                    problem.InvalidState,
+		fmt.Errorf("x: %w", integration.ErrNotFound):              problem.NotFound,
 	} {
 		if got := cloudError(err); !is(got, want) {
 			t.Errorf("%v answers %v, want %s", err, got, want.Slug)
 		}
 	}
 	var p *problem.Error
-	if err := cloudError(&core.Upstream{Code: "AccessDenied", Message: "Not authorized", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
+	if err := cloudError(&integration.Upstream{Code: "AccessDenied", Message: "Not authorized", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
 		p.Problem.Detail != "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: Not authorized." {
 		t.Fatalf("a named identity refusal answers %v", err)
 	}

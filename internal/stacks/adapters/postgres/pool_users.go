@@ -13,13 +13,13 @@ import (
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
-var _ core.UserStore = (*Store)(nil)
+var _ stack.UserStore = (*Store)(nil)
 
-// userColumn is the SQL of each of core.UserFields over userSearch's
+// userColumn is the SQL of each of stack.UserFields over userSearch's
 // rows. A space orders by the space's ID, since the tree's slugs belong
 // to the access domain.
 var userColumn = map[string]sqlsearch.Column{
@@ -31,7 +31,7 @@ var userColumn = map[string]sqlsearch.Column{
 }
 
 // userSearch is the stacks that select a pool and the modules the scope
-// hands in, as core.UserFields search them in one order, so one cursor
+// hands in, as stack.UserFields search them in one order, so one cursor
 // pages through both. $2 is a private pool, NULL for the public pool,
 // which a stack that names no private pool selects. The modules arrive as
 // $3, a JSON array, because their rows belong to the registry, which this
@@ -54,7 +54,7 @@ var userSearch = func() sqlsearch.Entity {
 		ID:    "(u.slug || CASE WHEN u.is_module THEN ' module' ELSE '' END)",
 		Order: []search.Order{{Field: "slug"}},
 	}
-	for _, f := range core.UserFields {
+	for _, f := range stack.UserFields {
 		c := userColumn[f.Name]
 		c.Field = f
 		e.Columns = append(e.Columns, c)
@@ -64,7 +64,7 @@ var userSearch = func() sqlsearch.Entity {
 
 // usersScope is scope as the search of acct's stacks that select u's pool
 // reads it.
-func usersScope(acct kernel.AccountID, u core.Users, scope core.Scope) (sqlsearch.Scope, error) {
+func usersScope(acct kernel.AccountID, u stack.Users, scope stack.Scope) (sqlsearch.Scope, error) {
 	spaces := make([]sqlsearch.SpaceNode, len(scope.Spaces))
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
@@ -95,7 +95,7 @@ func usersScope(acct kernel.AccountID, u core.Users, scope core.Scope) (sqlsearc
 
 // SearchUsers reads a page of acct's stacks in the scope that select u's
 // pool, and of u's modules, that in keeps.
-func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u core.Users, in search.Input, scope core.Scope) (search.Result[stacksapi.User], error) {
+func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u stack.Users, in search.Input, scope stack.Scope) (search.Result[stacksapi.User], error) {
 	sc, err := usersScope(acct, u, scope)
 	if err != nil {
 		return search.Result[stacksapi.User]{}, err
@@ -114,7 +114,7 @@ func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u core.U
 
 // SuggestUsers lists the values acct's stacks in the scope that select
 // u's pool, and u's modules, that in keeps hold.
-func (s *Store) SuggestUsers(ctx context.Context, acct kernel.AccountID, u core.Users, in search.SuggestionsInput, scope core.Scope) (search.Suggestions, error) {
+func (s *Store) SuggestUsers(ctx context.Context, acct kernel.AccountID, u stack.Users, in search.SuggestionsInput, scope stack.Scope) (search.Suggestions, error) {
 	sc, err := usersScope(acct, u, scope)
 	if err != nil {
 		return search.Suggestions{}, err

@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // credentialReader names the computed variables of each stack in names
@@ -65,11 +65,11 @@ func (storedConfig) RuntimeConfig(_ context.Context, _ kernel.AccountID, stacks 
 // replaces it, and that a failed read fails the view.
 func TestUnitRuntimeConfigCredentials(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	server.BindConfiguration(storedConfig{})
 	account := kernel.NewAccountID()
 	attached, bare := kernel.NewULID(), kernel.NewULID()
-	stacks := []core.Stack{
+	stacks := []stack.Stack{
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: attached, Slug: "a", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: bare, Slug: "b", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 	}
@@ -108,11 +108,11 @@ func TestUnitRuntimeConfigCredentials(t *testing.T) {
 // token, and that a stack without one answers it inactive.
 func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	server.BindConfiguration(storedConfig{})
 	account := kernel.NewAccountID()
 	integrated, bare, worker := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
-	stacks := []core.Stack{
+	stacks := []stack.Stack{
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: integrated, Slug: "a", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: bare, Slug: "b", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: worker, Slug: "c", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
@@ -149,9 +149,9 @@ func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
 // one the trust policy statement and link its role would need, inactive.
 func TestUnitStackIntegrationsAnswerTheLegacyAwsRole(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
-	stacks := []core.Stack{
+	stacks := []stack.Stack{
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "a"}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "b"}, VendorConfig: []byte(`{}`)}},
 	}

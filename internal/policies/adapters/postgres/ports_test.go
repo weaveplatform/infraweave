@@ -9,13 +9,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccPolicyDomainFailuresDoNotCommit(t *testing.T) {
 	f := newFixture(t)
 	p := f.create(t, "Stable")
-	in := core.Input{Name: "Changed", Body: p.Body, Type: p.Type, Space: "team"}
+	in := policy.Input{Name: "Changed", Body: p.Body, Type: p.Type, Space: "team"}
 	write := map[string]func() error{
 		"create": func() error { _, err := f.svc.Create(t.Context(), f.principal, in); return err },
 		"update": func() error {
@@ -45,7 +45,7 @@ func TestAccPolicyDomainFailuresDoNotCommit(t *testing.T) {
 	f.authz.err = nil
 	f.authz.denied = true
 	for name, call := range write {
-		var denied *core.Denied
+		var denied *policy.Denied
 		if err := call(); !errors.As(err, &denied) || denied.Error() == "" {
 			t.Errorf("%s did not refuse denied write: %v", name, err)
 		}
@@ -57,7 +57,7 @@ func TestAccPolicyDomainFailuresDoNotCommit(t *testing.T) {
 			t.Errorf("%s lost space lookup failure: %v", name, err)
 		}
 	}
-	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "No root hold", Body: p.Body, Type: p.Type}); !errors.Is(err, down) {
+	if _, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "No root hold", Body: p.Body, Type: p.Type}); !errors.Is(err, down) {
 		t.Errorf("root hold lost failure: %v", err)
 	}
 	for _, space := range []*string{nil, new("team")} {
@@ -70,8 +70,8 @@ func TestAccPolicyDomainFailuresDoNotCommit(t *testing.T) {
 	}
 	f.spaces.err = accessapi.ErrNoSpace
 	for _, space := range []string{"", "gone"} {
-		_, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Gone", Space: space, Body: p.Body, Type: p.Type})
-		var missing *core.Missing
+		_, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Gone", Space: space, Body: p.Body, Type: p.Type})
+		var missing *policy.Missing
 		if !errors.As(err, &missing) || missing.Kind != "space" {
 			t.Errorf("missing space not concealed: %v", err)
 		}
@@ -86,7 +86,7 @@ func TestAccPolicyDomainFailuresDoNotCommit(t *testing.T) {
 func TestAccPolicyInputValidationPrecedesStorage(t *testing.T) {
 	f := newFixture(t)
 	p := f.create(t, "Stable")
-	for _, in := range []core.Input{
+	for _, in := range []policy.Input{
 		{Name: "  ", Body: p.Body, Type: p.Type},
 		{Name: "Bad labels", Body: p.Body, Type: p.Type, Labels: []string{"same", "same"}},
 		{Name: "Oversized", Body: strings.Repeat("#", int(rego.Defaults().MaxBodyBytes)+1), Type: p.Type},

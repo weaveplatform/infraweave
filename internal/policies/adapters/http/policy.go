@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func principal(ctx context.Context) (kernel.Principal, error) {
@@ -31,7 +31,7 @@ func (s Server) PolicyCreatev2(ctx context.Context, req api.PolicyCreatev2Reques
 	}
 	in := req.Body
 	markDeprecated(ctx, rego.Type(in.Type))
-	input := core.Input{Name: in.Name, Body: in.Body, Description: in.Description, Type: rego.Type(in.Type), Template: in.PolicyTemplateULID}
+	input := policy.Input{Name: in.Name, Body: in.Body, Description: in.Description, Type: rego.Type(in.Type), Template: in.PolicyTemplateULID}
 	if in.Space != nil {
 		input.Space = *in.Space
 	}
@@ -134,7 +134,7 @@ func (s Server) PolicyUpdatev2Patch(ctx context.Context, req api.PolicyUpdatev2P
 		space, engine := names[row.Space], api.PolicyEngineType(row.Engine)
 		return api.PolicyUpdateInput{Name: row.Name, Body: row.Body, Description: row.Description, Labels: &row.Labels, EngineType: &engine, Space: &space}, row.Version, nil
 	}
-	write := func(in api.PolicyUpdateInput, expect kernel.Expect) (core.Policy, error) {
+	write := func(in api.PolicyUpdateInput, expect kernel.Expect) (policy.Policy, error) {
 		return s.svc.Update(ctx, p, req.PolicyId, expect, updateInput(in)) //nolint:wrapcheck // policyError maps the write
 	}
 	row, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
@@ -158,8 +158,8 @@ func markDeprecated(ctx context.Context, kind rego.Type) {
 	}
 }
 
-func updateInput(in api.PolicyUpdateInput) core.Input {
-	out := core.Input{Name: in.Name, Body: in.Body, Description: in.Description}
+func updateInput(in api.PolicyUpdateInput) policy.Input {
+	out := policy.Input{Name: in.Name, Body: in.Body, Description: in.Description}
 	if in.Space != nil {
 		out.Space = *in.Space
 	}
@@ -172,7 +172,7 @@ func updateInput(in api.PolicyUpdateInput) core.Input {
 	return out
 }
 
-func (s Server) view(ctx context.Context, p kernel.Principal, row core.Policy) (api.Policy, error) {
+func (s Server) view(ctx context.Context, p kernel.Principal, row policy.Policy) (api.Policy, error) {
 	all, err := s.views(ctx, p, row)
 	if err != nil {
 		return api.Policy{}, err
@@ -187,7 +187,7 @@ func templateRef(origin *string) *api.PolicyTemplateRef {
 	return &api.PolicyTemplateRef{Id: *origin}
 }
 
-func policyView(row core.Policy, names map[kernel.ULID]string) api.Policy {
+func policyView(row policy.Policy, names map[kernel.ULID]string) api.Policy {
 	return api.Policy{
 		Id:                     row.ID.String(),
 		Ulid:                   row.ID.String(),
@@ -221,13 +221,13 @@ func policyError(err error) error {
 	if errors.Is(err, policyapi.ErrSampleMissing) {
 		return problem.NotFound.Error("No retained policy evidence is available.") //nolint:wrapcheck // public HTTP problem
 	}
-	var denied *core.Denied
+	var denied *policy.Denied
 	if errors.As(err, &denied) {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", denied.Action))
 		p.Action = string(denied.Action)
 		return &problem.Error{Problem: p}
 	}
-	var missing *core.Missing
+	var missing *policy.Missing
 	if errors.As(err, &missing) {
 		return problem.NotFound.Error(fmt.Sprintf("No %s %q in this account.", missing.Kind, missing.ID)) //nolint:wrapcheck // already a public HTTP problem
 	}

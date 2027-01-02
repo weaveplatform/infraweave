@@ -327,7 +327,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/cloud/adapters/hostidentity` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/cloud/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/configuration` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/configuration/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/configuration/core/contexts` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/configuration/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/devtools/dataview` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/devtools/docscheck` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
@@ -446,7 +446,7 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/policies` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/policies/core/catalogue` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/policies/core/combine` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
-| `internal/policies/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/policies/core/policy` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/policies/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/policies/core/inputs` | ubuntu, macos, windows | `go.mod`, which `repofiles` stats to find the root, changed |
 | `internal/policies/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
@@ -471,17 +471,17 @@ gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
 | `internal/runs/core/timers` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/runs/core/trigger` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/schedules` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/schedules/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/schedules/core/schedule` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/schedules/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/schedules/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/stacks` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/stacks/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/stacks/core/stack` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/stacks/core/dependency` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/stacks/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/stacks/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/state` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/state/adapters/backend` | ubuntu, macos, windows | Test binary: a module it links changed version |
-| `internal/state/core` | ubuntu, macos, windows | Test binary: a module it links changed version |
+| `internal/state/core/version` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/state/adapters/http` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/state/adapters/postgres` | ubuntu, macos, windows | Test binary: a module it links changed version |
 | `internal/state/adapters/urls` | ubuntu, macos, windows | Test binary: a module it links changed version |

@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/azure/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity/identityfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 )
 
 // The object IDs of the server's managed identity, which the operator's
@@ -98,7 +98,7 @@ func TestUnitAnAzureHostSignsInAsTheOperatorApplicationWithItsManagedIdentity(t 
 func TestUnitAnAzureHostWhoseIdentityIsNotTrustedIsRefusedWithTheEntraCode(t *testing.T) {
 	f, host := azureHosted(t, otherMI)
 	_, err := Applications{C: New(f.set, Options{Backoff: time.Millisecond})}.Create(t.Context(), "infraweave-acme-01")
-	var g *core.GraphFailure
+	var g *integration.GraphFailure
 	if !errors.As(err, &g) || !g.SignIn || g.Code != "AADSTS700213" {
 		t.Fatalf("Create = %#v", err)
 	}

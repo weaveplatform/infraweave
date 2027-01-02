@@ -17,7 +17,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -32,12 +32,12 @@ func TestAccStackAttachments(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	f.stacks.labels["web"] = []string{"prod"}
-	deploy := f.create(t, "deploy", "team", core.Input{})
+	deploy := f.create(t, "deploy", "team", integration.Input{})
 	direct := f.attach(t, deploy, "web", true, false)
-	worker := f.create(t, "worker", "", core.Input{
+	worker := f.create(t, "worker", "", integration.Input{
 		Worker: true, ExternalID: "ours", Autoattach: true, Labels: []string{"autoattach_write:prod"},
 	})
-	legacy, _, err := f.svc.SetLegacy(ctx, f.admin, "db", core.LegacyInput{RoleARN: role("legacy")})
+	legacy, _, err := f.svc.SetLegacy(ctx, f.admin, "db", integration.LegacyInput{RoleARN: role("legacy")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,18 +54,18 @@ func TestAccStackAttachments(t *testing.T) {
 		f.web.ID: {
 			{
 				ID: direct.ID.String(), Integration: deploy.ID, Name: "deploy", RoleARN: role("deploy"),
-				ExternalID: "acme@" + deploy.ID.String() + "@web@read", Duration: core.DefaultDuration,
+				ExternalID: "acme@" + deploy.ID.String() + "@web@read", Duration: integration.DefaultDuration,
 				Labels: []string{}, Read: true,
 			},
 			{
-				ID: core.AutoID(worker.ID, f.web.ID), Integration: worker.ID, Name: "worker",
-				RoleARN: role("worker"), ExternalID: "ours", Duration: core.DefaultDuration,
+				ID: integration.AutoID(worker.ID, f.web.ID), Integration: worker.ID, Name: "worker",
+				RoleARN: role("worker"), ExternalID: "ours", Duration: integration.DefaultDuration,
 				Labels: []string{"autoattach_write:prod"}, Worker: true, Write: true, Autoattached: true,
 			},
 		},
 		f.data.ID: {{
 			ID: bound[f.data.ID][0].ID.String(), Integration: legacy.ID, Name: legacy.Name, RoleARN: role("legacy"),
-			ExternalID: "acme@db", Duration: core.DefaultDuration, Labels: []string{}, Legacy: true,
+			ExternalID: "acme@db", Duration: integration.DefaultDuration, Labels: []string{}, Legacy: true,
 			Read: true, Write: true,
 		}},
 	}
@@ -94,7 +94,7 @@ func TestAccStackAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree := core.Tree{}
+	tree := integration.Tree{}
 	for _, n := range nodes {
 		tree[n.ID] = n
 	}
@@ -107,7 +107,7 @@ func TestAccStackAttachments(t *testing.T) {
 	if _, err := f.svc.AwsAttachments(ctx, f.admin, []kernel.ULID{f.web.ID}); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v, want the account slug's failure", err)
 	}
-	f.svc = core.New(core.Deps{
+	f.svc = integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: brokenReach{f.authzOf()}, Roles: f.roles,
 	})
@@ -150,11 +150,11 @@ func TestAccStackAttachmentsQueries(t *testing.T) {
 		f.stacks.all[slug], f.stacks.labels[slug] = st, []string{"prod"}
 		ids[n] = st.ID
 	}
-	deploy := f.create(t, "deploy", "team", core.Input{})
+	deploy := f.create(t, "deploy", "team", integration.Input{})
 	for n := range ids {
 		f.attach(t, deploy, fmt.Sprintf("s%02d", n), true, false)
 	}
-	f.create(t, "worker", "", core.Input{
+	f.create(t, "worker", "", integration.Input{
 		Worker: true, Autoattach: true, Labels: []string{"autoattach_write:prod"},
 	})
 
@@ -166,7 +166,7 @@ func TestAccStackAttachmentsQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(traced.Close)
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: postgres.New(traced), Azure: postgres.NewAzure(traced, f.keys), DB: traced, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: f.roles,
 	})
@@ -194,9 +194,9 @@ func TestAccStackAzureAttachments(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	f.stacks.labels["web"] = []string{"prod"}
-	deploy := f.createAzure(t, "deploy", "team", core.AzureInput{})
+	deploy := f.createAzure(t, "deploy", "team", integration.AzureInput{})
 	direct := f.attachAzure(t, deploy, "web", true, false, new(sub1))
-	auto := f.createAzure(t, "auto", "", core.AzureInput{
+	auto := f.createAzure(t, "auto", "", integration.AzureInput{
 		DefaultSubscription: new(sub1), Autoattach: true, Labels: []string{"autoattach_write:prod"},
 	})
 	ids := []kernel.ULID{f.web.ID, f.data.ID, kernel.NewULID()}
@@ -210,7 +210,7 @@ func TestAccStackAzureAttachments(t *testing.T) {
 			Labels: []string{}, SubscriptionID: new(sub1), Read: true,
 		},
 		{
-			ID: core.AutoID(auto.ID, f.web.ID), Integration: auto.ID, Name: "auto", DisplayName: auto.DisplayName,
+			ID: integration.AutoID(auto.ID, f.web.ID), Integration: auto.ID, Name: "auto", DisplayName: auto.DisplayName,
 			Labels: []string{"autoattach_write:prod"}, DefaultSubscriptionID: new(sub1),
 			Write: true, Autoattached: true,
 		},
@@ -225,7 +225,7 @@ func TestAccStackAzureAttachments(t *testing.T) {
 	if none, err := f.svc.AzureAttachments(ctx, f.admin, []kernel.ULID{f.data.ID}); err != nil || len(none) != 0 {
 		t.Errorf("an unattached stack's attachments = %+v, %v", none, err)
 	}
-	f.svc = core.New(core.Deps{
+	f.svc = integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: brokenReach{f.authzOf()}, Roles: f.roles,
 	})
@@ -247,18 +247,18 @@ func TestAccStackAzureAttachments(t *testing.T) {
 func TestAccLegacyAws(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	if _, _, err := f.svc.SetLegacy(ctx, f.admin, "db", core.LegacyInput{
+	if _, _, err := f.svc.SetLegacy(ctx, f.admin, "db", integration.LegacyInput{
 		RoleARN: role("legacy"), Region: new("eu-west-1"), Duration: new(int32(1800)), Worker: true, ExternalID: "ours",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f.attach(t, f.create(t, "deploy", "team", core.Input{}), "web", true, false)
+	f.attach(t, f.create(t, "deploy", "team", integration.Input{}), "web", true, false)
 	stacks := []stacksapi.Stack{f.web, f.data}
 
 	var log bytes.Buffer
 	now := f.now
 	r := &roles{err: errBroken}
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: postgres.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
 		Authz: f.authzOf(), Roles: r, Now: func() time.Time { return now },
 		Log: slog.New(slog.NewTextHandler(&log, nil)),
@@ -283,11 +283,11 @@ func TestAccLegacyAws(t *testing.T) {
 	link := "https://console.aws.amazon.com/iam/home#/roles$new?step=type&roleType=crossAccount&accountID=111111111111&externalID=acme%40"
 	want := map[kernel.ULID]stacksapi.LegacyAws{
 		f.web.ID: {
-			Statement: core.PolicyStatement("111111111111", "acme@web"), Link: link + "web",
+			Statement: integration.PolicyStatement("111111111111", "acme@web"), Link: link + "web",
 		},
 		f.data.ID: {
 			RoleARN: role("legacy"), Region: new("eu-west-1"), Duration: 1800, Worker: true, ExternalID: "ours",
-			Statement: core.PolicyStatement("111111111111", "acme@db"), Link: link + "db",
+			Statement: integration.PolicyStatement("111111111111", "acme@db"), Link: link + "db",
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -298,14 +298,14 @@ func TestAccLegacyAws(t *testing.T) {
 	}
 
 	r.none = true
-	bare := core.New(core.Deps{
+	bare := integration.New(integration.Deps{
 		Store: f.store, DB: f.db, Accounts: accounts{err: errBroken}, Roles: r,
 	})
 	if got, err := bare.LegacyAws(ctx, f.acct, stacks); err != nil || got[f.data.ID].Link != "" || got[f.data.ID].RoleARN == "" {
 		t.Errorf("roles without AWS credentials = %+v, %v", got, err)
 	}
 	r.none = false
-	broken := core.New(core.Deps{Store: f.store, DB: f.db, Accounts: accounts{err: errBroken}, Roles: r})
+	broken := integration.New(integration.Deps{Store: f.store, DB: f.db, Accounts: accounts{err: errBroken}, Roles: r})
 	if _, err := broken.LegacyAws(ctx, f.acct, stacks); !errors.Is(err, errBroken) {
 		t.Errorf("err = %v, want the account slug's failure", err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -55,7 +55,7 @@ func TestAccServicePoolUsers(t *testing.T) {
 		}
 	}
 
-	slugs := func(p kernel.Principal, u core.Users, in search.Input) []string {
+	slugs := func(p kernel.Principal, u stack.Users, in search.Input) []string {
 		t.Helper()
 		res, err := f.svc.SearchPoolUsers(ctx, p, u, in)
 		if err != nil {
@@ -67,7 +67,7 @@ func TestAccServicePoolUsers(t *testing.T) {
 		}
 		return out
 	}
-	public, private := core.Users{}, core.Users{Pool: &wp}
+	public, private := stack.Users{}, stack.Users{Pool: &wp}
 	byName := search.Input{OrderBy: []search.Order{{Field: "name", Desc: true}}}
 	for _, c := range []struct {
 		what string
@@ -86,7 +86,7 @@ func TestAccServicePoolUsers(t *testing.T) {
 		}
 	}
 	sug, err := f.svc.SuggestPoolUsers(ctx, f.admin, public, search.SuggestionsInput{Fields: []string{"name", "space"}})
-	if err != nil || sug.Count != 2 || len(sug.Fields) != len(core.UserFields) {
+	if err != nil || sug.Count != 2 || len(sug.Fields) != len(stack.UserFields) {
 		t.Errorf("SuggestPoolUsers = %+v, %v", sug, err)
 	}
 	var invalid *search.Invalid

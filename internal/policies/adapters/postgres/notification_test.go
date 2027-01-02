@@ -11,12 +11,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func (f *fixture) notificationPolicy(t *testing.T, name, rules string) kernel.ULID {
 	t.Helper()
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: name, Type: rego.Notification, Body: "package infraweave\n" + rules})
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: name, Type: rego.Notification, Body: "package infraweave\n" + rules})
 	if err != nil {
 		t.Fatal(err)
 	}

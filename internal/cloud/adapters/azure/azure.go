@@ -26,7 +26,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/hostidentity"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
@@ -127,7 +127,7 @@ func (s Settings) Validate(getenv func(string) string) error {
 		return errors.Join(errs...)
 	}
 	for name, v := range map[string]string{"tenant_id": s.TenantID, "client_id": s.ClientID} {
-		if !core.IsGUID(v) {
+		if !integration.IsGUID(v) {
 			errs = append(errs, fmt.Errorf("%w: cloud.azure.%s %q is not a GUID", ErrSettings, name, v))
 		}
 	}
@@ -715,19 +715,19 @@ func fits(ctx context.Context, wait time.Duration) bool {
 	return !ok || time.Until(deadline) > wait
 }
 
-// Applications is the client as the service's core.Applications, its
-// failures as *core.GraphFailure.
+// Applications is the client as the service's integration.Applications, its
+// failures as *integration.GraphFailure.
 type Applications struct{ C *Client }
 
-var _ core.Applications = Applications{}
+var _ integration.Applications = Applications{}
 
 // Create creates a multi-tenant application named displayName.
-func (a Applications) Create(ctx context.Context, displayName string) (core.Application, error) {
+func (a Applications) Create(ctx context.Context, displayName string) (integration.Application, error) {
 	app, err := a.C.CreateApplication(ctx, displayName)
 	if err != nil {
-		return core.Application{}, failure(err)
+		return integration.Application{}, failure(err)
 	}
-	return core.Application{AppID: app.AppID, ObjectID: app.ObjectID}, nil
+	return integration.Application{AppID: app.AppID, ObjectID: app.ObjectID}, nil
 }
 
 // Delete deletes the application whose object ID is id.
@@ -735,12 +735,12 @@ func (a Applications) Delete(ctx context.Context, id string) error {
 	return failure(a.C.DeleteApplication(ctx, id))
 }
 
-// failure is err as a *core.GraphFailure.
+// failure is err as a *integration.GraphFailure.
 func failure(err error) error {
 	if err == nil {
 		return nil
 	}
-	f := &core.GraphFailure{Err: err}
+	f := &integration.GraphFailure{Err: err}
 	if g, ok := errors.AsType[*GraphError](err); ok {
 		f.Status, f.Code, f.Message, f.SignIn = g.Status, g.Code, g.Message, errors.Is(g.Err, ErrSignIn)
 	}

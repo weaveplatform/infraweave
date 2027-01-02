@@ -1,6 +1,6 @@
 // Package gcp is the cloud domain's Google Cloud adapter: Settings are
 // cloud.gcp, the installation's project and the identity the server acts
-// in it as, and Client is that identity as core.ServiceAccounts, which
+// in it as, and Client is that identity as integration.ServiceAccounts, which
 // creates and deletes each stack's Google Cloud integration's service
 // account in the project and mints the account's access tokens. The
 // installation's own token comes from its host: with identity default the
@@ -24,7 +24,7 @@
 // deleted; and POST
 // {iamcredentials}/v1/projects/-/serviceAccounts/{email}:generateAccessToken
 // with the scopes and the lifetime. Google Cloud refusing or failing a call, or
-// the installation's own token, is a *core.GCPRefused with the HTTP status
+// the installation's own token, is a *integration.GCPRefused with the HTTP status
 // and Google's error.status or OAuth error; no error holds a token.
 //
 // # Dependencies

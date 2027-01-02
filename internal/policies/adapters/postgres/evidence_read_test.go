@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 type evidenceAuthz struct {
@@ -40,10 +40,10 @@ func (a evidenceAuthz) Actions(_ context.Context, p kernel.Principal, space kern
 	return []accessapi.Action{accessapi.ActionSpaceRead, accessapi.ActionSpaceAdmin}, nil
 }
 
-func evidenceService(w *sampleWorld, auth accessapi.Authorizer) *core.Service {
+func evidenceService(w *sampleWorld, auth accessapi.Authorizer) *policy.Service {
 	f := w.f
-	return core.New(
-		core.Deps{
+	return policy.New(
+		policy.Deps{
 			DB:       f.db,
 			Store:    f.store,
 			Evidence: f.store,
@@ -238,7 +238,7 @@ func TestAccEvidenceTypedPushAndNotificationFiltersUseActualOPAInputSnapshots(t 
 			if _, err := w.f.svc.Create(
 				t.Context(),
 				w.f.principal,
-				core.Input{Name: "Typed metadata", Type: rego.Type(test.kind), Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
+				policy.Input{Name: "Typed metadata", Type: rego.Type(test.kind), Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
 			); err != nil {
 				t.Fatal(err)
 			}

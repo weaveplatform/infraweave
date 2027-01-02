@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccProjectionsCountEveryRetainedSampleIndependentlyOfPreview(t *testing.T) {
@@ -21,7 +21,7 @@ func TestAccProjectionsCountEveryRetainedSampleIndependentlyOfPreview(t *testing
 	p, err := w.f.svc.Create(
 		t.Context(),
 		w.f.principal,
-		core.Input{Name: "Full retained count", Type: rego.Plan, Body: "package infraweave\nsample := true\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Full retained count", Type: rego.Plan, Body: "package infraweave\nsample := true\n", Labels: []string{"autoattach:*"}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestAccProjectionAttachmentHistoryBindsActualStackAndIncludesUnsampledEvalu
 	p, err := w.f.svc.Create(
 		t.Context(),
 		w.f.principal,
-		core.Input{Name: "Unsampled history", Type: rego.Plan, Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Unsampled history", Type: rego.Plan, Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
 	)
 	if err != nil {
 		t.Fatal(err)

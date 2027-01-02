@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // vcsUsers keeps reads and provider-driven writes on the same effective
@@ -56,7 +56,7 @@ func (s *Store) ByVCSRepository(ctx context.Context, acct kernel.AccountID, u st
 
 // RepointVCSRepository locks source users in ID order before the bulk update.
 // Its minimal return values let the core append events without loading settings.
-func (s *Store) RepointVCSRepository(ctx context.Context, acct kernel.AccountID, u stacksapi.Use, from, to stacksapi.VCSRepository) ([]core.Stack, error) {
+func (s *Store) RepointVCSRepository(ctx context.Context, acct kernel.AccountID, u stacksapi.Use, from, to stacksapi.VCSRepository) ([]stack.Stack, error) {
 	if !tx.In(ctx) {
 		return nil, stacksapi.ErrNoTransaction
 	}
@@ -72,8 +72,8 @@ func (s *Store) RepointVCSRepository(ctx context.Context, acct kernel.AccountID,
 	if err != nil {
 		return nil, fmt.Errorf("stacks: repoint VCS repository: %w", sql.Unavailable(err))
 	}
-	stacks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Stack, error) {
-		var stack core.Stack
+	stacks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stack.Stack, error) {
+		var stack stack.Stack
 		err := row.Scan(&stack.Account, &stack.ID, &stack.Slug, &stack.Space, &stack.Version)
 		return stack, err //nolint:wrapcheck // the collecting caller names the write
 	})

@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -100,8 +100,8 @@ func attachmentPage(cursor *api.Cursor, limit *api.Limit) search.Input {
 	return in
 }
 
-func (s Server) candidatePage(ctx context.Context, p kernel.Principal, res search.Result[core.Policy]) (api.PolicyPage, error) {
-	rows := make([]core.Policy, len(res.Edges))
+func (s Server) candidatePage(ctx context.Context, p kernel.Principal, res search.Result[policy.Policy]) (api.PolicyPage, error) {
+	rows := make([]policy.Policy, len(res.Edges))
 	for i, edge := range res.Edges {
 		rows[i] = edge.Node
 	}
@@ -205,7 +205,7 @@ func (s Server) ModulePolicyAttachment(ctx context.Context, req api.ModulePolicy
 // targetAttachmentView is a, row's attachment to the stack or the module
 // target, as the target's view answers it, with row's evaluations of the
 // target.
-func (s Server) targetAttachmentView(ctx context.Context, p kernel.Principal, a core.Attachment, row core.Policy, target kernel.ULID) (api.StackPolicyAttachment, error) {
+func (s Server) targetAttachmentView(ctx context.Context, p kernel.Principal, a policy.Attachment, row policy.Policy, target kernel.ULID) (api.StackPolicyAttachment, error) {
 	projection, err := s.svc.ProjectionEvidence(ctx, p, []kernel.ULID{row.ID}, &target, false)
 	if err != nil {
 		return api.StackPolicyAttachment{}, policyError(err)
@@ -223,7 +223,7 @@ func (s Server) targetAttachmentView(ctx context.Context, p kernel.Principal, a 
 	}, nil
 }
 
-func (s Server) attachmentView(ctx context.Context, p kernel.Principal, a core.Attachment, st stacksapi.Stack) (api.PolicyStackAttachment, error) {
+func (s Server) attachmentView(ctx context.Context, p kernel.Principal, a policy.Attachment, st stacksapi.Stack) (api.PolicyStackAttachment, error) {
 	names, err := s.spaces.Slugs(ctx, p.AccountID)
 	if err != nil {
 		return api.PolicyStackAttachment{}, fmt.Errorf("policies: name attachment space: %w", err)
@@ -231,7 +231,7 @@ func (s Server) attachmentView(ctx context.Context, p kernel.Principal, a core.A
 	return attachmentView(a, st, names), nil
 }
 
-func attachmentView(a core.Attachment, st stacksapi.Stack, names map[kernel.ULID]string) api.PolicyStackAttachment {
+func attachmentView(a policy.Attachment, st stacksapi.Stack, names map[kernel.ULID]string) api.PolicyStackAttachment {
 	return api.PolicyStackAttachment{
 		Id:                a.ID.String(),
 		StackId:           st.Slug,
@@ -242,7 +242,7 @@ func attachmentView(a core.Attachment, st stacksapi.Stack, names map[kernel.ULID
 	}
 }
 
-func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Policy) ([]api.Policy, error) {
+func (s Server) views(ctx context.Context, p kernel.Principal, rows ...policy.Policy) ([]api.Policy, error) {
 	out := make([]api.Policy, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -289,7 +289,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Poli
 	return out, nil
 }
 
-func evaluationRecordViews(rows []core.EvaluationRecord) []api.PolicyEvaluationRecord {
+func evaluationRecordViews(rows []policy.EvaluationRecord) []api.PolicyEvaluationRecord {
 	out := make([]api.PolicyEvaluationRecord, 0, len(rows))
 	for _, record := range rows {
 		out = append(out, api.PolicyEvaluationRecord{Key: record.ID.String(), Outcome: record.Outcome, Timestamp: unix(record.At.Unix())})

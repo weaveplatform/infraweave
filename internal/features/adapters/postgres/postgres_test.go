@@ -14,8 +14,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/features/adapters/postgres"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
@@ -264,7 +264,7 @@ func TestAccLimitCheckSerializes(t *testing.T) {
 	inTx := func(ctx context.Context, fn func(context.Context) error) error {
 		return tx.Do(ctx, db, tx.Options{}, fn)
 	}
-	svc := core.New(store, inTx, nil)
+	svc := entitlement.New(store, inTx, nil)
 	exec(t, db, `UPDATE billing SET enabled = true`)
 
 	const racers = 4
@@ -454,7 +454,7 @@ func TestAccSeed(t *testing.T) {
 	) {
 		t.Errorf("first seed installed %+v", got)
 	}
-	if got := notified(); !slices.Equal(got, []string{core.TiersKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.TiersKey}) {
 		t.Errorf("first seed notified %v", got)
 	}
 
@@ -502,7 +502,7 @@ func TestAccSeed(t *testing.T) {
 	if got := seedTiers(t, s, "Paid")["Paid"]; !reflect.DeepEqual(got, next[1]) {
 		t.Errorf("an unedited tier after a release = %+v, want %+v", got, next[1])
 	}
-	if got := notified(); !slices.Equal(got, []string{core.TiersKey}) {
+	if got := notified(); !slices.Equal(got, []string{entitlement.TiersKey}) {
 		t.Errorf("a release notified %v", got)
 	}
 }
@@ -614,26 +614,26 @@ func TestAccWritesDropOnCommit(t *testing.T) {
 		want  []string
 	}{
 		{"CreateOrganization", func() error { return s.CreateOrganization(ctx, org) }, nil},
-		{"CreateTier", func() error { return s.CreateTier(ctx, gold) }, []string{core.TiersKey}},
-		{"ReplaceTier", func() error { return s.ReplaceTier(ctx, gold) }, []string{core.TiersKey}},
-		{"SetBilling", func() error { return s.SetBilling(ctx, true, nil) }, []string{core.BillingKey}},
-		{"SetTier", func() error { return s.SetTier(ctx, org, gold.Name) }, []string{core.InvalidateKey(org)}},
-		{"GrantFeature", func() error { return s.GrantFeature(ctx, org, "scans") }, []string{core.InvalidateKey(org)}},
-		{"RevokeFeature", func() error { return s.RevokeFeature(ctx, org, "scans") }, []string{core.InvalidateKey(org)}},
-		{"GrantLimit", func() error { return s.GrantLimit(ctx, org, "seats", &seats) }, []string{core.InvalidateKey(org)}},
-		{"RevokeLimit", func() error { return s.RevokeLimit(ctx, org, "seats") }, []string{core.InvalidateKey(org)}},
+		{"CreateTier", func() error { return s.CreateTier(ctx, gold) }, []string{entitlement.TiersKey}},
+		{"ReplaceTier", func() error { return s.ReplaceTier(ctx, gold) }, []string{entitlement.TiersKey}},
+		{"SetBilling", func() error { return s.SetBilling(ctx, true, nil) }, []string{entitlement.BillingKey}},
+		{"SetTier", func() error { return s.SetTier(ctx, org, gold.Name) }, []string{entitlement.InvalidateKey(org)}},
+		{"GrantFeature", func() error { return s.GrantFeature(ctx, org, "scans") }, []string{entitlement.InvalidateKey(org)}},
+		{"RevokeFeature", func() error { return s.RevokeFeature(ctx, org, "scans") }, []string{entitlement.InvalidateKey(org)}},
+		{"GrantLimit", func() error { return s.GrantLimit(ctx, org, "seats", &seats) }, []string{entitlement.InvalidateKey(org)}},
+		{"RevokeLimit", func() error { return s.RevokeLimit(ctx, org, "seats") }, []string{entitlement.InvalidateKey(org)}},
 		{"SetAccountLimit", func() error { return s.SetAccountLimit(ctx, org, acct, "seats", 1) }, nil},
 		{"ClearAccountLimit", func() error { return s.ClearAccountLimit(ctx, acct, "seats") }, nil},
-		{"SetFeaturePreviews", func() error { return s.SetFeaturePreviews(ctx, acct, true) }, []string{core.AccountKey(acct)}},
+		{"SetFeaturePreviews", func() error { return s.SetFeaturePreviews(ctx, acct, true) }, []string{entitlement.AccountKey(acct)}},
 		{"SetPersonalFeaturePreviews", func() error {
 			return s.SetPersonalFeaturePreviews(ctx, acct, member, false)
 		}, nil},
 		{"RemoveMember", func() error { return s.RemoveMember(ctx, acct, member) }, nil},
-		{"Seed", func() error { return s.Seed(ctx, []catalogue.Tier{seed}) }, []string{core.TiersKey}},
+		{"Seed", func() error { return s.Seed(ctx, []catalogue.Tier{seed}) }, []string{entitlement.TiersKey}},
 		{"an unchanged Seed", func() error { return s.Seed(ctx, []catalogue.Tier{seed}) }, nil},
-		{"DeleteAccount", func() error { return s.DeleteAccount(ctx, acct) }, []string{core.AccountKey(acct)}},
-		{"DeleteOrganization", func() error { return s.DeleteOrganization(ctx, org) }, []string{core.InvalidateKey(org)}},
-		{"DeleteTier", func() error { return s.DeleteTier(ctx, gold.Name) }, []string{core.TiersKey}},
+		{"DeleteAccount", func() error { return s.DeleteAccount(ctx, acct) }, []string{entitlement.AccountKey(acct)}},
+		{"DeleteOrganization", func() error { return s.DeleteOrganization(ctx, org) }, []string{entitlement.InvalidateKey(org)}},
+		{"DeleteTier", func() error { return s.DeleteTier(ctx, gold.Name) }, []string{entitlement.TiersKey}},
 	} {
 		dropped = nil
 		if err := step.write(); err != nil {
@@ -665,7 +665,7 @@ func TestAccWritesDropOnCommit(t *testing.T) {
 	}
 	if err := tx.Do(ctx, db, tx.Options{}, func(ctx context.Context) error {
 		return s.SetBilling(ctx, false, nil)
-	}); err != nil || !slices.Equal(dropped, []string{core.BillingKey}) {
+	}); err != nil || !slices.Equal(dropped, []string{entitlement.BillingKey}) {
 		t.Errorf("a committed write: %v, dropped %q", err, dropped)
 	}
 }

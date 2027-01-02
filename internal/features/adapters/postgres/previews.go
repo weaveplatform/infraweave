@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -39,7 +39,7 @@ func (s *Store) SetFeaturePreviews(ctx context.Context, acct kernel.AccountID, e
 			DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`, acct, enabled); err != nil {
 			return fmt.Errorf("features: %w", sql.Unavailable(err))
 		}
-		return s.tell(ctx, q, core.AccountKey(acct))
+		return s.tell(ctx, q, entitlement.AccountKey(acct))
 	})
 	if err != nil {
 		return fmt.Errorf("set the feature previews of account %s: %w", acct, err)

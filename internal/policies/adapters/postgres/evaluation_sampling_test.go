@@ -10,7 +10,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccEvaluationSamplingHandoffIsPrivateAndIndependent(t *testing.T) {
@@ -20,7 +20,7 @@ private_source := "private-source-marker"
 deny contains "blocked" if { print("private-print-marker") }
 flag contains "kept" if true
 sample := true`
-	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Sampling handoff", Type: rego.Plan, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
+	if _, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Sampling handoff", Type: rego.Plan, Body: body, Labels: []string{"autoattach:*"}}); err != nil {
 		t.Fatal(err)
 	}
 	raw := evaluationInput(t, "plan-tracked-warn.json")
@@ -85,7 +85,7 @@ func TestAccEvaluationConfiguredInputLimitPrecedesDecode(t *testing.T) {
 	if _, err := f.svc.Create(
 		t.Context(),
 		f.principal,
-		core.Input{Name: "Bounded input", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Bounded input", Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"autoattach:*"}},
 	); err != nil {
 		t.Fatal(err)
 	}

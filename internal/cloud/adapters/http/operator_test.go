@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
 	cursor "github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
@@ -22,9 +22,9 @@ import (
 // integrations, and the principals the clouds still hold.
 type tenancy struct {
 	stacks map[kernel.AccountID][]stacksapi.Stack
-	aws    map[kernel.AccountID][]core.Integration
-	azure  map[kernel.AccountID][]core.AzureIntegration
-	gcp    map[kernel.AccountID]map[kernel.ULID]core.GCPIntegration
+	aws    map[kernel.AccountID][]integration.Integration
+	azure  map[kernel.AccountID][]integration.AzureIntegration
+	gcp    map[kernel.AccountID]map[kernel.ULID]integration.GCPIntegration
 	// applications and serviceAccounts are the principals Entra and
 	// Google Cloud hold, by object ID and email.
 	applications, serviceAccounts []string
@@ -36,18 +36,18 @@ type tenancy struct {
 	deleted []string
 }
 
-// opStore is core.Store over a tenancy; what the operator never calls
+// opStore is integration.Store over a tenancy; what the operator never calls
 // stays nil.
 type opStore struct {
-	core.Store
+	integration.Store
 	t *tenancy
 }
 
-func (s opStore) List(_ context.Context, acct kernel.AccountID, _ []kernel.ULID, legacy bool, p core.Page) ([]core.Integration, bool, error) {
+func (s opStore) List(_ context.Context, acct kernel.AccountID, _ []kernel.ULID, legacy bool, p integration.Page) ([]integration.Integration, bool, error) {
 	if !legacy {
 		return nil, false, errBroken
 	}
-	var out []core.Integration
+	var out []integration.Integration
 	for _, i := range s.t.aws[acct] {
 		if i.Name > p.After {
 			out = append(out, i)
@@ -59,66 +59,66 @@ func (s opStore) List(_ context.Context, acct kernel.AccountID, _ []kernel.ULID,
 	return out, false, nil
 }
 
-func (s opStore) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID, _ core.Lock) (core.Integration, error) {
+func (s opStore) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID, _ integration.Lock) (integration.Integration, error) {
 	for _, i := range s.t.aws[acct] {
 		if i.ID == id {
 			return i, nil
 		}
 	}
-	return core.Integration{}, fmt.Errorf("%w: integration %s", core.ErrNotFound, id)
+	return integration.Integration{}, fmt.Errorf("%w: integration %s", integration.ErrNotFound, id)
 }
 
 func (s opStore) Delete(_ context.Context, acct kernel.AccountID, id kernel.ULID) error {
-	s.t.aws[acct] = slices.DeleteFunc(s.t.aws[acct], func(i core.Integration) bool { return i.ID == id })
+	s.t.aws[acct] = slices.DeleteFunc(s.t.aws[acct], func(i integration.Integration) bool { return i.ID == id })
 	return nil
 }
 
 func (s opStore) Audit(context.Context, kernel.AuditEntry) error { return nil }
 
-// opAzure is core.AzureStore over a tenancy.
+// opAzure is integration.AzureStore over a tenancy.
 type opAzure struct {
-	core.AzureStore
+	integration.AzureStore
 	t *tenancy
 }
 
-func (s opAzure) List(_ context.Context, acct kernel.AccountID, _ []kernel.ULID, _ core.Page) ([]core.AzureIntegration, bool, error) {
+func (s opAzure) List(_ context.Context, acct kernel.AccountID, _ []kernel.ULID, _ integration.Page) ([]integration.AzureIntegration, bool, error) {
 	return s.t.azure[acct], false, nil
 }
 
-func (s opAzure) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID, _ core.Lock) (core.AzureIntegration, error) {
+func (s opAzure) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID, _ integration.Lock) (integration.AzureIntegration, error) {
 	for _, i := range s.t.azure[acct] {
 		if i.ID == id {
 			return i, nil
 		}
 	}
-	return core.AzureIntegration{}, fmt.Errorf("%w: Azure integration %s", core.ErrNotFound, id)
+	return integration.AzureIntegration{}, fmt.Errorf("%w: Azure integration %s", integration.ErrNotFound, id)
 }
 
 func (s opAzure) Delete(_ context.Context, acct kernel.AccountID, id kernel.ULID) error {
-	s.t.azure[acct] = slices.DeleteFunc(s.t.azure[acct], func(i core.AzureIntegration) bool { return i.ID == id })
+	s.t.azure[acct] = slices.DeleteFunc(s.t.azure[acct], func(i integration.AzureIntegration) bool { return i.ID == id })
 	return nil
 }
 
-// opGCP is core.GCPStore over a tenancy.
+// opGCP is integration.GCPStore over a tenancy.
 type opGCP struct{ t *tenancy }
 
-func (s opGCP) GetGCP(_ context.Context, acct kernel.AccountID, stack kernel.ULID) (core.GCPIntegration, error) {
+func (s opGCP) GetGCP(_ context.Context, acct kernel.AccountID, stack kernel.ULID) (integration.GCPIntegration, error) {
 	i, ok := s.t.gcp[acct][stack]
 	if !ok {
-		return core.GCPIntegration{}, core.ErrNotFound
+		return integration.GCPIntegration{}, integration.ErrNotFound
 	}
 	return i, nil
 }
 
-func (s opGCP) PutGCP(context.Context, core.GCPIntegration) error { return errBroken }
+func (s opGCP) PutGCP(context.Context, integration.GCPIntegration) error { return errBroken }
 
 func (s opGCP) DeleteGCP(_ context.Context, acct kernel.AccountID, stack kernel.ULID) error {
 	delete(s.t.gcp[acct], stack)
 	return nil
 }
 
-func (s opGCP) GCPOf(_ context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]core.GCPIntegration, error) {
-	out := map[kernel.ULID]core.GCPIntegration{}
+func (s opGCP) GCPOf(_ context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]integration.GCPIntegration, error) {
+	out := map[kernel.ULID]integration.GCPIntegration{}
 	for _, id := range stacks {
 		if i, ok := s.t.gcp[acct][id]; ok {
 			out[id] = i
@@ -127,13 +127,13 @@ func (s opGCP) GCPOf(_ context.Context, acct kernel.AccountID, stacks []kernel.U
 	return out, nil
 }
 
-func (s opGCP) OldestGCP(context.Context, kernel.AccountID, int) ([]core.GCPIntegration, error) {
+func (s opGCP) OldestGCP(context.Context, kernel.AccountID, int) ([]integration.GCPIntegration, error) {
 	return nil, errBroken
 }
 
 // opApps is Entra's applications of a tenancy.
 type opApps struct {
-	core.Applications
+	integration.Applications
 	t *tenancy
 }
 
@@ -147,7 +147,7 @@ func (a opApps) Delete(_ context.Context, objectID string) error {
 
 // opAccounts is Google Cloud's service accounts of a tenancy.
 type opAccounts struct {
-	core.ServiceAccounts
+	integration.ServiceAccounts
 	t *tenancy
 }
 
@@ -213,8 +213,8 @@ type opWorld struct {
 	// web is dev's stack, which has a Google Cloud integration, and infra
 	// main's.
 	web, infra             stacksapi.Stack
-	deploy                 core.Integration
-	prod                   core.AzureIntegration
+	deploy                 integration.Integration
+	prod                   integration.AzureIntegration
 	email                  string
 	organizationsLookedFor []string
 }
@@ -223,20 +223,20 @@ func newOpWorld() *opWorld {
 	w := &opWorld{main: kernel.NewAccountID(), dev: kernel.NewAccountID()}
 	w.infra = stacksapi.Stack{ID: kernel.NewULID(), Account: w.main, Slug: "infra", Name: "Infra"}
 	w.web = stacksapi.Stack{ID: kernel.NewULID(), Account: w.dev, Slug: "web", Name: "Web"}
-	w.deploy = core.Integration{Account: w.dev, ID: kernel.NewULID(), Name: "deploy"}
-	w.prod = core.AzureIntegration{Account: w.dev, ID: kernel.NewULID(), Name: "prod", ObjectID: "object-prod"}
+	w.deploy = integration.Integration{Account: w.dev, ID: kernel.NewULID(), Name: "deploy"}
+	w.prod = integration.AzureIntegration{Account: w.dev, ID: kernel.NewULID(), Name: "prod", ObjectID: "object-prod"}
 	w.email = "iw-web@infraweave-test.iam.gserviceaccount.com"
 	w.t = &tenancy{
 		stacks: map[kernel.AccountID][]stacksapi.Stack{w.main: {w.infra}, w.dev: {w.web}},
-		aws:    map[kernel.AccountID][]core.Integration{w.dev: {w.deploy}},
-		azure:  map[kernel.AccountID][]core.AzureIntegration{w.dev: {w.prod}},
-		gcp: map[kernel.AccountID]map[kernel.ULID]core.GCPIntegration{
+		aws:    map[kernel.AccountID][]integration.Integration{w.dev: {w.deploy}},
+		azure:  map[kernel.AccountID][]integration.AzureIntegration{w.dev: {w.prod}},
+		gcp: map[kernel.AccountID]map[kernel.ULID]integration.GCPIntegration{
 			w.main: {}, w.dev: {w.web.ID: {Account: w.dev, Stack: w.web.ID, ServiceAccountEmail: w.email}},
 		},
 		applications: []string{w.prod.ObjectID}, serviceAccounts: []string{w.email},
 	}
 	stacks := opStacks{t: w.t}
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: opStore{t: w.t}, Azure: opAzure{t: w.t}, GCP: opGCP{t: w.t},
 		ServiceAccounts: opAccounts{t: w.t}, Applications: opApps{t: w.t},
 		DB: db{}, Spaces: spaces{top: kernel.NewULID()}, Accounts: accounts{}, Stacks: stacks, Authz: authz{},
@@ -448,11 +448,11 @@ func TestUnitOperatorDeletesEachIntegrationWithTheCloudPrincipalItCreated(t *tes
 
 func TestUnitOperatorKeepsAnIntegrationWhoseCloudRefusesItsPrincipalsDelete(t *testing.T) {
 	w := newOpWorld()
-	w.t.graph = &core.GraphFailure{Status: http.StatusServiceUnavailable, Code: "serviceNotAvailable", Err: errBroken}
+	w.t.graph = &integration.GraphFailure{Status: http.StatusServiceUnavailable, Code: "serviceNotAvailable", Err: errBroken}
 	if err := w.deleteIntegration(opapi.OrganizationIntegrationDeleteParamsKindAzure, w.prod.ID.String()); !is(err, problem.ServiceUnavailable) {
 		t.Errorf("Graph failing = %v", err)
 	}
-	w.t.gcpRefusal = &core.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}
+	w.t.gcpRefusal = &integration.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}
 	if err := w.deleteIntegration(opapi.OrganizationIntegrationDeleteParamsKindGcp, w.web.ID.String()); !is(err, problem.UpstreamError) {
 		t.Errorf("Google Cloud refusing = %v", err)
 	}

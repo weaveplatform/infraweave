@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -32,7 +32,7 @@ func TestAccModuleLabelAttachments(t *testing.T) {
 	outside := m
 	outside.ID, outside.Slug, outside.Space = kernel.NewULID(), "terraform-aws-iam", f.sp["hidden"]
 	reg.all[outside.Slug] = outside
-	modulesOf := func(all []core.Attachment) []string {
+	modulesOf := func(all []integration.Attachment) []string {
 		var out []string
 		for _, a := range all {
 			if a.Module && a.Auto {
@@ -46,16 +46,16 @@ func TestAccModuleLabelAttachments(t *testing.T) {
 		return out
 	}
 
-	aws := f.create(t, "auto", "team", core.Input{
-		Worker: true, Labels: []string{core.AutoattachRead + "net"}, Autoattach: true,
+	aws := f.create(t, "auto", "team", integration.Input{
+		Worker: true, Labels: []string{integration.AutoattachRead + "net"}, Autoattach: true,
 	})
 	all, err := f.svc.AttachedTo(ctx, aws)
 	if got := modulesOf(all); err != nil || !slices.Equal(got, []string{m.ID.String() + ":r"}) {
 		t.Errorf("the AWS integration attaches by label to %v, %v; want the labelled module for read", got, err)
 	}
 
-	federated := f.createAzure(t, "fed", "team", core.AzureInput{
-		Credential: core.CredentialFederated, Labels: []string{core.AutoattachWrite + "net"}, Autoattach: true,
+	federated := f.createAzure(t, "fed", "team", integration.AzureInput{
+		Credential: integration.CredentialFederated, Labels: []string{integration.AutoattachWrite + "net"}, Autoattach: true,
 		DefaultSubscription: ptr(sub1),
 	})
 	all, err = f.svc.AzureAttachedTo(ctx, federated)
@@ -72,8 +72,8 @@ func TestAccModuleLabelAttachments(t *testing.T) {
 		t.Errorf("the federated application trusts the modules' runs %v, want the labelled module's test runs", trusted)
 	}
 
-	worker := f.createAzure(t, "worker", "team", core.AzureInput{
-		Credential: core.CredentialWorkerIdentity, Labels: []string{core.Autoattach + "net"}, Autoattach: true,
+	worker := f.createAzure(t, "worker", "team", integration.AzureInput{
+		Credential: integration.CredentialWorkerIdentity, Labels: []string{integration.Autoattach + "net"}, Autoattach: true,
 		DefaultSubscription: ptr(sub1),
 	})
 	if got := f.subjects(worker.ObjectID); !slices.Equal(got, []string{oid}) {

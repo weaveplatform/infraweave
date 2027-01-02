@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // TestAccServiceSearchUsers searches and suggests over the stacks that use
@@ -133,7 +133,7 @@ func TestAccServiceSearchUsers(t *testing.T) {
 // arguments after the access view's stacks, so the two number apart.
 func TestUnitSearchScopeUse(t *testing.T) {
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
-	s := postgres.SearchScope(acct, core.Scope{
+	s := postgres.SearchScope(acct, stack.Scope{
 		Stacks: []kernel.ULID{kernel.NewULID()},
 		Use:    &stacksapi.Use{Integration: id, Provider: "GITLAB", Default: true},
 	})

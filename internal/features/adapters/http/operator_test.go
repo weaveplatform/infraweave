@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/weaveplatform/infraweave/internal/features/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/features/core"
 	"github.com/weaveplatform/infraweave/internal/features/core/catalogue"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -41,7 +41,7 @@ func operated(t *testing.T) (OperatorServer, *pgxpool.Pool, kernel.OrganizationI
 
 // seeded returns the service over a seeded database, with the
 // organization "acme" on the default tier, and the pool.
-func seeded(t *testing.T) (*core.Service, *pgxpool.Pool, kernel.OrganizationID) {
+func seeded(t *testing.T) (*entitlement.Service, *pgxpool.Pool, kernel.OrganizationID) {
 	t.Helper()
 	ctx := t.Context()
 	db, err := pgxpool.New(ctx, sqltest.DSN(t))
@@ -52,7 +52,7 @@ func seeded(t *testing.T) (*core.Service, *pgxpool.Pool, kernel.OrganizationID) 
 	inTx := func(ctx context.Context, fn func(context.Context) error) error {
 		return tx.Do(ctx, db, tx.Options{}, fn)
 	}
-	svc := core.New(postgres.New(db), inTx, nil)
+	svc := entitlement.New(postgres.New(db), inTx, nil)
 	if err := svc.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}

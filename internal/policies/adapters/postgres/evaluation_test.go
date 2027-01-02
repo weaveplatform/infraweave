@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/testkit/repofiles"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func evaluationInput(t *testing.T, file string) json.RawMessage {
@@ -38,7 +38,7 @@ func evaluationInput(t *testing.T, file string) json.RawMessage {
 
 func TestAccEvaluationStoredProgramsAndCallerRollback(t *testing.T) {
 	f := newFixture(t)
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Deny with evidence", Type: rego.Plan, Body: `package infraweave
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Deny with evidence", Type: rego.Plan, Body: `package infraweave
 deny contains "blocked" if true
 flag contains "seen" if true
 sample := true`, Labels: []string{"autoattach:*"}})

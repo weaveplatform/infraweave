@@ -20,7 +20,7 @@ import (
 	policieshttp "github.com/weaveplatform/infraweave/internal/policies/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -131,7 +131,7 @@ type fixture struct {
 	authz     *authz
 	principal kernel.Principal
 	now       time.Time
-	svc       *core.Service
+	svc       *policy.Service
 	http      policieshttp.Server
 	stacks    *stackPort
 }
@@ -177,9 +177,9 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) service(events core.Events) *core.Service {
-	return core.New(
-		core.Deps{
+func (f *fixture) service(events policy.Events) *policy.Service {
+	return policy.New(
+		policy.Deps{
 			Store:    f.store,
 			Evidence: f.store,
 			DB:       f.db,
@@ -195,9 +195,9 @@ func (f *fixture) service(events core.Events) *core.Service {
 	)
 }
 
-func (f *fixture) create(t *testing.T, name string) core.Policy {
+func (f *fixture) create(t *testing.T, name string) policy.Policy {
 	t.Helper()
-	p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: name, Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"prod"}})
+	p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: name, Type: rego.Plan, Body: "package infraweave\n", Labels: []string{"prod"}})
 	if err != nil {
 		t.Fatal(err)
 	}

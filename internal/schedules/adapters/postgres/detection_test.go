@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/schedules/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 )
 
 // TestAccDetections writes, reads, replaces, fires and deletes drift
@@ -24,17 +24,17 @@ func TestAccDetections(t *testing.T) {
 	acct, other := kernel.NewAccountID(), kernel.NewAccountID()
 	web, api, far := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	d := core.Detection{
+	d := schedule.Detection{
 		Account: acct, Stack: web, Cron: []string{"*/5 * * * *", "0 2 * * *"}, Timezone: "Europe/Riga",
 		Reconcile: true, NextFire: at(100), CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
 	if err := s.CreateDetection(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateDetection(ctx, d); !errors.Is(err, core.ErrDetectionExists) {
+	if err := s.CreateDetection(ctx, d); !errors.Is(err, schedule.ErrDetectionExists) {
 		t.Errorf("a second create = %v", err)
 	}
-	for _, x := range []core.Detection{
+	for _, x := range []schedule.Detection{
 		{
 			Account: acct, Stack: api, Cron: []string{"* * * * *"}, Timezone: "UTC", IgnoreState: true, NextFire: at(50),
 			CreatedAt: now, UpdatedAt: now, Version: 1,
@@ -54,7 +54,7 @@ func TestAccDetections(t *testing.T) {
 		got.Version != 1 {
 		t.Errorf("get = %+v, %v", got, err)
 	}
-	if _, err := s.GetDetection(ctx, other, web, true); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.GetDetection(ctx, other, web, true); !errors.Is(err, schedule.ErrNotFound) {
 		t.Errorf("another account's = %v", err)
 	}
 	of, err := s.DetectionsOf(ctx, acct, []kernel.ULID{web, api, far})
@@ -70,7 +70,7 @@ func TestAccDetections(t *testing.T) {
 		if len(due) != 2 || due[0].Stack != api || due[1].Stack != web {
 			t.Errorf("due = %+v", due)
 		}
-		if err := s.AdvanceDetections(ctx, []core.Next{
+		if err := s.AdvanceDetections(ctx, []schedule.Next{
 			{Account: acct, ID: api, At: at(2_000)}, {Account: acct, ID: web},
 		}); err != nil {
 			return err
@@ -110,7 +110,7 @@ func TestAccDetections(t *testing.T) {
 	if err := s.DeleteDetection(ctx, acct, web); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.GetDetection(ctx, acct, web, false); !errors.Is(err, core.ErrNotFound) {
+	if _, err := s.GetDetection(ctx, acct, web, false); !errors.Is(err, schedule.ErrNotFound) {
 		t.Errorf("deleted = %v", err)
 	}
 	if done, err := s.Purge(ctx, acct, 10); err != nil || done {
@@ -132,7 +132,7 @@ func TestAccDetectionsUnavailable(t *testing.T) {
 	db.Close()
 	ctx := context.Background()
 	acct, id := kernel.NewAccountID(), kernel.NewULID()
-	d := core.Detection{Account: acct, Stack: id, Cron: []string{"* * * * *"}, Timezone: "UTC"}
+	d := schedule.Detection{Account: acct, Stack: id, Cron: []string{"* * * * *"}, Timezone: "UTC"}
 	for name, err := range map[string]error{
 		"CreateDetection": s.CreateDetection(ctx, d),
 		"WriteDetection":  s.WriteDetection(ctx, d),
@@ -140,11 +140,11 @@ func TestAccDetectionsUnavailable(t *testing.T) {
 		"DeleteDetection": s.DeleteDetection(ctx, acct, id),
 		"DetectionsOf":    func() error { _, err := s.DetectionsOf(ctx, acct, []kernel.ULID{id}); return err }(),
 		"DueDetections":   func() error { _, err := s.DueDetections(ctx, time.Now(), 1); return err }(),
-		"Advance":         s.AdvanceDetections(ctx, []core.Next{{Account: acct, ID: id}}),
+		"Advance":         s.AdvanceDetections(ctx, []schedule.Next{{Account: acct, ID: id}}),
 		"Fired":           s.DetectionFired(ctx, acct, id, time.Now(), nil),
 		"Run":             s.DetectionRun(ctx, acct, id, id),
 	} {
-		if err == nil || errors.Is(err, core.ErrNotFound) || errors.Is(err, core.ErrDetectionExists) {
+		if err == nil || errors.Is(err, schedule.ErrNotFound) || errors.Is(err, schedule.ErrDetectionExists) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}

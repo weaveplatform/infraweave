@@ -7,7 +7,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccEvidenceMetadataSnapshotsActualInputWithoutSampleOrObjectRead(t *testing.T) {
@@ -15,7 +15,7 @@ func TestAccEvidenceMetadataSnapshotsActualInputWithoutSampleOrObjectRead(t *tes
 	if _, err := w.f.svc.Create(
 		t.Context(),
 		w.f.principal,
-		core.Input{Name: "Metadata evidence", Type: rego.Plan, Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Metadata evidence", Type: rego.Plan, Body: "package infraweave\nsample := false\n", Labels: []string{"autoattach:*"}},
 	); err != nil {
 		t.Fatal(err)
 	}

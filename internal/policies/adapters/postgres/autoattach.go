@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 // LockAutoattach serializes account policy writes before any policy row lock.
@@ -23,7 +23,7 @@ func (s *Store) LockAutoattach(ctx context.Context, acct kernel.AccountID) error
 }
 
 // AutoAttach never replaces an existing explicit relation or its identity.
-func (s *Store) AutoAttach(ctx context.Context, a core.Attachment) (bool, error) {
+func (s *Store) AutoAttach(ctx context.Context, a policy.Attachment) (bool, error) {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO policy_stack_attachments
  (account_id,id,policy_id,stack_id,is_autoattached,created_at) VALUES ($1,$2,$3,$4,true,$5)
  ON CONFLICT (account_id,policy_id,stack_id) DO NOTHING`, a.Account, a.ID, a.Policy, a.Stack, a.CreatedAt)
@@ -34,14 +34,14 @@ func (s *Store) AutoAttach(ctx context.Context, a core.Attachment) (bool, error)
 }
 
 // Labelled selects stack policy candidates inside the supplied account and reach.
-func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]core.Policy, error) {
+func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]policy.Policy, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, "SELECT "+columns+` FROM policies
  WHERE account_id=$1 AND space_id=ANY($2) AND labels && $3::text[]
  AND type IN ('APPROVAL','GIT_PUSH','INITIALIZATION','PLAN','TASK','TRIGGER') ORDER BY id`, acct, spaces, labels)
 	if err != nil {
 		return nil, fmt.Errorf("policies: find automatic policies: %w", sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Policy, error) { return scan(row) })
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy.Policy, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("policies: collect automatic policies: %w", sql.Unavailable(err))
 	}
@@ -50,7 +50,7 @@ func (s *Store) Labelled(ctx context.Context, acct kernel.AccountID, spaces []ke
 
 // AutomaticPolicies includes obsolete automatic relations as well as new labels,
 // so reconciliation also removes relations whose source no longer matches.
-func (s *Store) AutomaticPolicies(ctx context.Context, acct kernel.AccountID) ([]core.Policy, error) {
+func (s *Store) AutomaticPolicies(ctx context.Context, acct kernel.AccountID) ([]policy.Policy, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, "SELECT "+columns+` FROM policies p WHERE account_id=$1 AND
  (EXISTS(SELECT 1 FROM unnest(p.labels) l WHERE l LIKE 'autoattach:%') OR
  EXISTS(SELECT 1 FROM policy_stack_attachments a WHERE a.account_id=p.account_id AND a.policy_id=p.id AND a.is_autoattached))
@@ -58,7 +58,7 @@ func (s *Store) AutomaticPolicies(ctx context.Context, acct kernel.AccountID) ([
 	if err != nil {
 		return nil, fmt.Errorf("policies: read automatic policies: %w", sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Policy, error) { return scan(row) })
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy.Policy, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("policies: collect automatic policies: %w", sql.Unavailable(err))
 	}
@@ -66,12 +66,12 @@ func (s *Store) AutomaticPolicies(ctx context.Context, acct kernel.AccountID) ([
 }
 
 // AccountAttachments is the owned relation inventory for structural guards.
-func (s *Store) AccountAttachments(ctx context.Context, acct kernel.AccountID) ([]core.Attachment, error) {
+func (s *Store) AccountAttachments(ctx context.Context, acct kernel.AccountID) ([]policy.Attachment, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, "SELECT "+attachmentColumns+" FROM policy_stack_attachments WHERE account_id=$1 ORDER BY policy_id,stack_id,id", acct)
 	if err != nil {
 		return nil, fmt.Errorf("policies: read account attachments: %w", sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Attachment, error) { return scanAttachment(row) })
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy.Attachment, error) { return scanAttachment(row) })
 	if err != nil {
 		return nil, fmt.Errorf("policies: collect account attachments: %w", sql.Unavailable(err))
 	}

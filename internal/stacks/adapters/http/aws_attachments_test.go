@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // awsReader answers rows for every read, recording each read's principal
@@ -39,15 +39,15 @@ func (r *awsReader) AwsAttachments(_ context.Context, p kernel.Principal, stacks
 // list, and that a failed read fails the view.
 func TestUnitAwsAttachmentViews(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	handed := server
 	account := kernel.NewAccountID()
 	p := kernel.Principal{AccountID: account, Login: "reader"}
-	stacks := make([]core.Stack, 50)
+	stacks := make([]stack.Stack, 50)
 	ids := make([]kernel.ULID, len(stacks))
 	for n := range stacks {
 		ids[n] = kernel.NewULID()
-		stacks[n] = core.Stack{Settings: stacksapi.Settings{
+		stacks[n] = stack.Stack{Settings: stacksapi.Settings{
 			Stack:        stacksapi.Stack{ID: ids[n], Slug: fmt.Sprintf("s%02d", n), Space: account.ULID},
 			VendorConfig: []byte(`{}`),
 		}}
@@ -127,10 +127,10 @@ func (r azureReader) AzureAttachments(context.Context, kernel.Principal, []kerne
 // failed read fails the view.
 func TestUnitAzureAttachmentViews(t *testing.T) {
 	t.Parallel()
-	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server := New(stack.New(stack.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	account := kernel.NewAccountID()
 	p := kernel.Principal{AccountID: account}
-	stacks := []core.Stack{
+	stacks := []stack.Stack{
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "a"}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "b"}, VendorConfig: []byte(`{}`)}},
 	}

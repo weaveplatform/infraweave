@@ -13,9 +13,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/runs/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/runs/core"
 	"github.com/weaveplatform/infraweave/internal/runs/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/core/machine"
+	"github.com/weaveplatform/infraweave/internal/runs/core/runfacts"
 	"github.com/weaveplatform/infraweave/internal/runs/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -123,7 +123,7 @@ func TestAccScheduleLock(t *testing.T) {
 			t.Errorf("%s run is %s, want %s", c.run.Type, got, c.want)
 		}
 	}
-	blockers, err := core.New(w.store).Blockers(t.Context(), w.acct, []kernel.ULID{w.stack})
+	blockers, err := runfacts.New(w.store).Blockers(t.Context(), w.acct, []kernel.ULID{w.stack})
 	if err != nil || blockers[w.stack].Run != first.ID {
 		t.Errorf("Blockers = %v, %v; want the first run", blockers, err)
 	}
@@ -137,7 +137,7 @@ func TestAccScheduleLock(t *testing.T) {
 	if got := w.state(t, second); got != kernel.RunStateReady {
 		t.Errorf("the second run is %s after the first's cancel, want READY", got)
 	}
-	blockers, _ = core.New(w.store).Blockers(t.Context(), w.acct, []kernel.ULID{w.stack})
+	blockers, _ = runfacts.New(w.store).Blockers(t.Context(), w.acct, []kernel.ULID{w.stack})
 	if blockers[w.stack].Run != second.ID {
 		t.Errorf("Blockers = %v, want the second run", blockers)
 	}

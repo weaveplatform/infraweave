@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // bindingsList is the stack bindings list's cursor name.
@@ -54,7 +54,7 @@ func (s Server) StackRoleBindingBatchCreate(ctx context.Context, req api.StackRo
 	if err != nil {
 		return nil, err
 	}
-	rs := make([]core.BindRequest, 0, len(req.Body.Bindings))
+	rs := make([]stack.BindRequest, 0, len(req.Body.Bindings))
 	for _, in := range req.Body.Bindings {
 		rs = append(rs, bindRequest(in))
 	}
@@ -77,7 +77,7 @@ func (s Server) StackRoleBindingUpdate(ctx context.Context, req api.StackRoleBin
 		return nil, err
 	}
 	b, err := s.stacks.Rebind(ctx, p, req.StackRoleBindingId, strict.IfMatch(req.Params.IfMatch),
-		core.BindRequest{Role: req.Body.RoleID, Space: req.Body.SpaceID})
+		stack.BindRequest{Role: req.Body.RoleID, Space: req.Body.SpaceID})
 	if err != nil {
 		return nil, bindingError(err, "")
 	}
@@ -105,10 +105,10 @@ func (s Server) StackRoleBindingPatch(ctx context.Context, req api.StackRoleBind
 		}
 		return api.StackRoleBindingUpdateInput{RoleID: b.Role, SpaceID: b.Space}, b.Version, nil
 	}
-	write := func(in api.StackRoleBindingUpdateInput, expect kernel.Expect) (core.Binding, error) {
+	write := func(in api.StackRoleBindingUpdateInput, expect kernel.Expect) (stack.Binding, error) {
 		//nolint:wrapcheck // as above
 		return s.stacks.Rebind(ctx, p, req.StackRoleBindingId, expect,
-			core.BindRequest{Role: in.RoleID, Space: in.SpaceID})
+			stack.BindRequest{Role: in.RoleID, Space: in.SpaceID})
 	}
 	b, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
 	if err != nil {
@@ -155,9 +155,9 @@ func (s Server) StackRoleBindings(ctx context.Context, req api.StackRoleBindings
 	if err != nil {
 		return nil, stackError(err, req.StackId)
 	}
-	slices.SortFunc(bs, func(a, b core.Binding) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	slices.SortFunc(bs, func(a, b stack.Binding) int { return bytes.Compare(a.ID[:], b.ID[:]) })
 	if req.Params.Cursor != nil {
-		bs = slices.DeleteFunc(bs, func(b core.Binding) bool {
+		bs = slices.DeleteFunc(bs, func(b stack.Binding) bool {
 			return bytes.Compare(b.ID[:], after[:]) <= 0
 		})
 	}
@@ -229,18 +229,18 @@ func (s Server) StacksWithAccessToSpaceSuggestions(
 // none.
 func mode(m *api.StackAccessMode) string {
 	if m == nil {
-		return core.Residing
+		return stack.Residing
 	}
 	return string(*m)
 }
 
-func bindRequest(in api.StackRoleBindingInput) core.BindRequest {
-	return core.BindRequest{Stack: in.StackID, Role: in.RoleID, Space: in.SpaceID}
+func bindRequest(in api.StackRoleBindingInput) stack.BindRequest {
+	return stack.BindRequest{Stack: in.StackID, Role: in.RoleID, Space: in.SpaceID}
 }
 
 // bindingView is b as the API answers it: its role, space and stack by
 // slug.
-func bindingView(b core.Binding) api.StackRoleBinding {
+func bindingView(b stack.Binding) api.StackRoleBinding {
 	return api.StackRoleBinding{
 		Id: b.ID.String(), Kind: api.StackRoleBindingKindStackRoleBinding,
 		Role: api.RoleRef{Id: b.Role}, Space: api.SpaceRef{Id: b.Space},
@@ -248,14 +248,14 @@ func bindingView(b core.Binding) api.StackRoleBinding {
 	}
 }
 
-func bindingTag(b core.Binding) *string {
+func bindingTag(b stack.Binding) *string {
 	t := strict.ETag(b.Version)
 	return &t
 }
 
 // holdingView is h as the access view answers it, naming each grant's
 // space by its slug in slugs. A stack's implicit read has no binding.
-func holdingView(h core.Holding, slugs map[kernel.ULID]string) api.StackWithAccessToSpaceNode {
+func holdingView(h stack.Holding, slugs map[kernel.ULID]string) api.StackWithAccessToSpaceNode {
 	out := api.StackWithAccessToSpaceNode{
 		Stack: api.SpaceAccessStack{
 			Id: h.Slug, Name: h.Name, Labels: orEmpty(h.Labels), State: api.StackState(h.State),

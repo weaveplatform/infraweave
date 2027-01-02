@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 )
@@ -292,11 +292,11 @@ func TestAccModuleContextMoves(t *testing.T) {
 	if lost, err := guard.LostOnMove(ctx, f.acct, kernel.NewULID(), f.sp["hidden"]); err != nil || lost != nil {
 		t.Errorf("moving a module attached to nothing loses %v, %v", lost, err)
 	}
-	_, err := f.svc.Update(ctx, f.admin, "hand", kernel.Expect{}, core.Input{Space: "hidden", Name: "Hand"}, false)
+	_, err := f.svc.Update(ctx, f.admin, "hand", kernel.Expect{}, contexts.Input{Space: "hidden", Name: "Hand"}, false)
 	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || !strings.Contains(inv.Detail, "module terraform-aws-vpc would no longer reach context hand") {
 		t.Errorf("moving hand out of vpc's reach = %v", err)
 	}
-	if _, err := f.svc.Update(ctx, f.admin, "auto", kernel.Expect{}, core.Input{
+	if _, err := f.svc.Update(ctx, f.admin, "auto", kernel.Expect{}, contexts.Input{
 		Space: "hidden", Name: "Auto", Labels: []string{"autoattach:infra"},
 	}, false); err != nil {
 		t.Errorf("moving auto, attached automatically alone = %v", err)
@@ -311,7 +311,7 @@ func TestAccModuleContextMoves(t *testing.T) {
 }
 
 func isMissing(err error, kind string) bool {
-	m, ok := errors.AsType[*core.Missing](err)
+	m, ok := errors.AsType[*contexts.Missing](err)
 	return ok && m.Kind == kind
 }
 
@@ -337,13 +337,13 @@ func TestAccModuleContextStepFailures(t *testing.T) {
 	result := func(_ any, err error) error { return err }
 	calls := map[string]func(ctx context.Context, s *state) error{
 		"create labelled": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Create(ctx, s.f.admin, core.Input{Space: "team", Name: "New", Labels: []string{"autoattach:infra"}}))
+			return result(s.f.svc.Create(ctx, s.f.admin, contexts.Input{Space: "team", Name: "New", Labels: []string{"autoattach:infra"}}))
 		},
 		"relabel auto": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Update(ctx, s.f.admin, "auto", kernel.Expect{}, core.Input{Space: "team", Name: "Auto"}, false))
+			return result(s.f.svc.Update(ctx, s.f.admin, "auto", kernel.Expect{}, contexts.Input{Space: "team", Name: "Auto"}, false))
 		},
 		"move hand": func(ctx context.Context, s *state) error {
-			return result(s.f.svc.Update(ctx, s.f.admin, "hand", kernel.Expect{}, core.Input{Space: "acme", Name: "Hand"}, false))
+			return result(s.f.svc.Update(ctx, s.f.admin, "hand", kernel.Expect{}, contexts.Input{Space: "acme", Name: "Hand"}, false))
 		},
 		"attach": func(ctx context.Context, s *state) error {
 			_, _, err := s.f.svc.Attach(ctx, s.f.admin, "spare", "terraform-aws-vpc", 1)

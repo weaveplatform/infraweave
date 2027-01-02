@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -14,30 +14,30 @@ import (
 // runtimeReads counts the metadata batches while using the real store.
 // Opened panics because this view cannot open secrets.
 type runtimeReads struct {
-	core.Store
+	contexts.Store
 	attachments, contexts, elements int
-	owners                          []core.Owner
+	owners                          []contexts.Owner
 	ids                             []kernel.ULID
 }
 
-func (s *runtimeReads) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]core.Attachment, error) {
+func (s *runtimeReads) Attachments(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]contexts.Attachment, error) {
 	s.attachments++
 	return s.Store.Attachments(ctx, acct, ids, byStack)
 }
 
-func (s *runtimeReads) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.Context, error) {
+func (s *runtimeReads) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]contexts.Context, error) {
 	s.contexts++
 	s.ids = slices.Clone(ids)
 	return s.Store.ByIDs(ctx, acct, ids)
 }
 
-func (s *runtimeReads) Elements(ctx context.Context, acct kernel.AccountID, owners []core.Owner) (map[kernel.ULID][]core.Element, error) {
+func (s *runtimeReads) Elements(ctx context.Context, acct kernel.AccountID, owners []contexts.Owner) (map[kernel.ULID][]contexts.Element, error) {
 	s.elements++
 	s.owners = slices.Clone(owners)
 	return s.Store.Elements(ctx, acct, owners)
 }
 
-func (*runtimeReads) Opened(context.Context, kernel.AccountID, []core.Owner) (map[kernel.ULID][]core.Opened, error) {
+func (*runtimeReads) Opened(context.Context, kernel.AccountID, []contexts.Owner) (map[kernel.ULID][]contexts.Opened, error) {
 	panic("runtimeConfig must not open secrets")
 }
 
@@ -46,7 +46,7 @@ func (*runtimeReads) Opened(context.Context, kernel.AccountID, []core.Owner) (ma
 func TestAccRuntimeConfig(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	for _, e := range []core.ElementInput{
+	for _, e := range []contexts.ElementInput{
 		variable("LEVEL", "stack"),
 		variable("TF_VAR_infraweave_run_type", "stored"),
 		variable(kernel.RunStateVariable, "stored-state"),
@@ -56,23 +56,23 @@ func TestAccRuntimeConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	direct, err := f.svc.Create(ctx, f.admin, core.Input{
+	direct, err := f.svc.Create(ctx, f.admin, contexts.Input{
 		Name: "Shared", Space: "team", Description: new("shared config"), Labels: []string{"shared"},
 		Hooks: map[string][]string{stacksapi.BeforePlan: {"echo shared"}},
-		Config: []core.ElementInput{
+		Config: []contexts.ElementInput{
 			variable("LEVEL", "context"), variable("DIRECT", "direct"),
 			{Name: "TOKEN", Value: new("secret"), WriteOnly: true, Description: new("credential")},
 			{Name: "a.txt", FileMount: true, Value: new("aGVsbG8="), FileMode: new("0640"), Description: new("file")},
 		},
-		Stacks: []core.StackInput{{Stack: "web", Priority: 3}},
+		Stacks: []contexts.StackInput{{Stack: "web", Priority: 3}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"Alpha", "Zulu"} {
-		if _, err := f.svc.Create(ctx, f.admin, core.Input{
+		if _, err := f.svc.Create(ctx, f.admin, contexts.Input{
 			Name: name, Space: "team", Labels: []string{"autoattach:*"},
-			Config: []core.ElementInput{variable("DIRECT", name), variable("AUTO", name)},
+			Config: []contexts.ElementInput{variable("DIRECT", name), variable("AUTO", name)},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestAccRuntimeConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	reads := &runtimeReads{Store: f.store}
-	svc := core.New(core.Deps{Store: reads})
+	svc := contexts.New(contexts.Deps{Store: reads})
 	var first []stacksapi.ConfigElementWithSource
 	for _, ids := range [][]kernel.ULID{{f.web.ID}, {f.web.ID, f.data.ID}} {
 		reads.attachments, reads.contexts, reads.elements = 0, 0, 0

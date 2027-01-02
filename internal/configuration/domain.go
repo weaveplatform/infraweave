@@ -10,7 +10,7 @@ import (
 	configurationhttp "github.com/weaveplatform/infraweave/internal/configuration/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/configuration/adapters/postgres"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -66,7 +66,7 @@ type Deps struct {
 
 // Domain is the configuration domain, constructed once per process.
 type Domain struct {
-	svc   *core.Service
+	svc   *contexts.Service
 	store *postgres.Store
 	api   configurationhttp.Server
 }
@@ -74,7 +74,7 @@ type Domain struct {
 // New constructs the domain on d.
 func New(d Deps) *Domain {
 	store := postgres.New(d.DB, d.Keys)
-	svc := core.New(core.Deps{
+	svc := contexts.New(contexts.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Stacks: d.Stacks, Authz: d.Authz,
 		Events: d.Events, Now: d.Now, Features: d.Features, Organization: d.Organization,
 	})

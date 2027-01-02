@@ -9,7 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccAttachmentConcurrentPromotion(t *testing.T) {
@@ -20,7 +20,7 @@ func TestAccAttachmentConcurrentPromotion(t *testing.T) {
 	defer cancel()
 	g, ctx := errgroup.WithContext(ctx)
 	start := make(chan struct{})
-	var explicit core.Attachment
+	var explicit policy.Attachment
 	for i := range 16 {
 		g.Go(func() error {
 			select {
@@ -32,7 +32,7 @@ func TestAccAttachmentConcurrentPromotion(t *testing.T) {
 				if err := f.store.LockAutoattach(ctx, p.Account); err != nil {
 					return err
 				}
-				a := core.Attachment{Account: p.Account, ID: kernel.NewULID(), Policy: p.ID, Stack: stack, CreatedAt: f.now}
+				a := policy.Attachment{Account: p.Account, ID: kernel.NewULID(), Policy: p.ID, Stack: stack, CreatedAt: f.now}
 				if i == 0 {
 					var err error
 					explicit, err = f.store.Attach(ctx, a)

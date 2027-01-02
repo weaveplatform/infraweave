@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/policies/adapters/postgres"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccCaptureMinuteGateIsAtomicAndIndependentOfSampleQuota(t *testing.T) {
@@ -90,7 +90,7 @@ func (w *sampleWorld) capturePolicy(t *testing.T, engine rego.EngineType) {
 	if _, err := w.f.svc.Create(
 		t.Context(),
 		w.f.principal,
-		core.Input{Name: "Capture without sample", Type: rego.Plan, Engine: engine, Body: body, Labels: []string{"autoattach:*"}},
+		policy.Input{Name: "Capture without sample", Type: rego.Plan, Engine: engine, Body: body, Labels: []string{"autoattach:*"}},
 	); err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 	"testing/iotest"
 
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
-	"github.com/weaveplatform/infraweave/internal/features/core"
+	"github.com/weaveplatform/infraweave/internal/features/core/entitlement"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 )
 
@@ -23,7 +23,7 @@ var errDown = errors.New("store down")
 // allower refuses the features in refuse, failing every feature with err,
 // and records each feature it was asked about.
 type allower struct {
-	refuse map[string]*core.Refusal
+	refuse map[string]*entitlement.Refusal
 	err    error
 	asked  []string
 }
@@ -128,7 +128,7 @@ func TestUnitFeatureMiddleware(t *testing.T) {
 }
 
 func TestUnitFeatureMiddlewareRefusals(t *testing.T) {
-	disabled := &allower{refuse: map[string]*core.Refusal{
+	disabled := &allower{refuse: map[string]*entitlement.Refusal{
 		"api-keys": {Disabled: true, Feature: "api-keys"},
 	}}
 	rec, _ := serve(t, disabled, apiKeys, true, strings.NewReader(`{}`))
@@ -140,7 +140,7 @@ func TestUnitFeatureMiddlewareRefusals(t *testing.T) {
 		t.Errorf("disabled: %d %+v", rec.Code, p)
 	}
 
-	lacked := &allower{refuse: map[string]*core.Refusal{
+	lacked := &allower{refuse: map[string]*entitlement.Refusal{
 		"oidc-api-keys": {Feature: "oidc-api-keys", Tiers: []string{"Business", "Enterprise"}},
 	}}
 	rec, read := serve(t, lacked, apiKeys, true, strings.NewReader(`{"oidc":{}}`))
@@ -151,7 +151,7 @@ func TestUnitFeatureMiddlewareRefusals(t *testing.T) {
 		t.Errorf("not in tier: %d %+v, handler read %q", rec.Code, p, read)
 	}
 
-	preview := &allower{refuse: map[string]*core.Refusal{
+	preview := &allower{refuse: map[string]*entitlement.Refusal{
 		"admin-keys": {Preview: true, Feature: "admin-keys"},
 	}}
 	rec, read = serve(t, preview, apiKeys, true, strings.NewReader(`{"kind":"admin"}`))
@@ -168,7 +168,7 @@ func TestUnitFeatureMiddlewareRefusals(t *testing.T) {
 		{Pointer: "/input/vendorConfig/opentofu", Feature: "vendor-opentofu"},
 		{Pointer: "/input/vendorConfig/terraform", Feature: "vendor-terraform"},
 	}}
-	tofuOff := &allower{refuse: map[string]*core.Refusal{
+	tofuOff := &allower{refuse: map[string]*entitlement.Refusal{
 		"vendor-opentofu": {Disabled: true, Feature: "vendor-opentofu"},
 	}}
 	rec, read = serve(t, tofuOff, stackCreate, true,

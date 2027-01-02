@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	api "github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -17,18 +17,18 @@ import (
 
 // gcpStore holds one Google Cloud integration per stack.
 type gcpStore struct {
-	rows map[kernel.ULID]core.GCPIntegration
+	rows map[kernel.ULID]integration.GCPIntegration
 }
 
-func (g *gcpStore) GetGCP(_ context.Context, _ kernel.AccountID, stack kernel.ULID) (core.GCPIntegration, error) {
+func (g *gcpStore) GetGCP(_ context.Context, _ kernel.AccountID, stack kernel.ULID) (integration.GCPIntegration, error) {
 	i, ok := g.rows[stack]
 	if !ok {
-		return core.GCPIntegration{}, core.ErrNotFound
+		return integration.GCPIntegration{}, integration.ErrNotFound
 	}
 	return i, nil
 }
 
-func (g *gcpStore) PutGCP(_ context.Context, i core.GCPIntegration) error {
+func (g *gcpStore) PutGCP(_ context.Context, i integration.GCPIntegration) error {
 	g.rows[i.Stack] = i
 	return nil
 }
@@ -38,11 +38,11 @@ func (g *gcpStore) DeleteGCP(_ context.Context, _ kernel.AccountID, stack kernel
 	return nil
 }
 
-func (g *gcpStore) GCPOf(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]core.GCPIntegration, error) {
+func (g *gcpStore) GCPOf(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]integration.GCPIntegration, error) {
 	return g.rows, nil
 }
 
-func (g *gcpStore) OldestGCP(context.Context, kernel.AccountID, int) ([]core.GCPIntegration, error) {
+func (g *gcpStore) OldestGCP(context.Context, kernel.AccountID, int) ([]integration.GCPIntegration, error) {
 	return nil, nil
 }
 
@@ -54,15 +54,15 @@ type serviceAccounts struct {
 	deleted []string
 }
 
-func (g *serviceAccounts) Create(_ context.Context, accountID, _, _ string) (core.ServiceAccount, error) {
+func (g *serviceAccounts) Create(_ context.Context, accountID, _, _ string) (integration.ServiceAccount, error) {
 	if g.refusal != nil {
-		return core.ServiceAccount{}, g.refusal
+		return integration.ServiceAccount{}, g.refusal
 	}
-	return core.ServiceAccount{Email: accountID + "@installation.iam.gserviceaccount.com", UniqueID: "1"}, nil
+	return integration.ServiceAccount{Email: accountID + "@installation.iam.gserviceaccount.com", UniqueID: "1"}, nil
 }
 
-func (g *serviceAccounts) Get(_ context.Context, email string) (core.ServiceAccount, error) {
-	return core.ServiceAccount{Email: email, UniqueID: "1"}, g.unread
+func (g *serviceAccounts) Get(_ context.Context, email string) (integration.ServiceAccount, error) {
+	return integration.ServiceAccount{Email: email, UniqueID: "1"}, g.unread
 }
 
 func (g *serviceAccounts) Delete(_ context.Context, email string) error {
@@ -70,16 +70,16 @@ func (g *serviceAccounts) Delete(_ context.Context, email string) error {
 	return g.refusal
 }
 
-func (g *serviceAccounts) Token(context.Context, string, []string, time.Duration) (core.AccessToken, error) {
-	return core.AccessToken{}, g.refusal
+func (g *serviceAccounts) Token(context.Context, string, []string, time.Duration) (integration.AccessToken, error) {
+	return integration.AccessToken{}, g.refusal
 }
 
 // newGCPFixture serves the stack infra of world with sas as the
 // installation's Google Cloud identity, none when nil.
 func newGCPFixture(sas *serviceAccounts) (fixture, *gcpStore) {
 	st, sp, sk := world()
-	rows := &gcpStore{rows: map[kernel.ULID]core.GCPIntegration{}}
-	deps := core.Deps{
+	rows := &gcpStore{rows: map[kernel.ULID]integration.GCPIntegration{}}
+	deps := integration.Deps{
 		Store: st, GCP: rows, DB: db{}, Spaces: sp, Accounts: accounts{}, Stacks: sk, Authz: authz{}, Roles: roles{},
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
 	}
@@ -88,7 +88,7 @@ func newGCPFixture(sas *serviceAccounts) (fixture, *gcpStore) {
 	}
 	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: st.i.Account, Login: "admin"}
 	return fixture{
-		srv: New(core.New(deps), sp, sk), store: st, ctx: kernel.WithPrincipal(context.Background(), p),
+		srv: New(integration.New(deps), sp, sk), store: st, ctx: kernel.WithPrincipal(context.Background(), p),
 	}, rows
 }
 
@@ -134,13 +134,13 @@ func TestUnitGCPIntegrationRefusals(t *testing.T) {
 	if _, err := f.srv.StackIntegrationGcpDelete(f.ctx, api.StackIntegrationGcpDeleteRequestObject{StackId: "infra"}); !is(err, problem.InstallationUnsupported) {
 		t.Fatalf("delete without a project = %v", err)
 	}
-	f, _ = newGCPFixture(&serviceAccounts{refusal: &core.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}})
+	f, _ = newGCPFixture(&serviceAccounts{refusal: &integration.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Err: errBroken}})
 	_, err := create(f, "https://www.googleapis.com/auth/compute")
 	if e, ok := errors.AsType[*problem.Error](err); !ok || !is(err, problem.UpstreamError) ||
 		e.Problem.Detail != "The stack's Google Cloud integration failed: Google Cloud answered 403 PERMISSION_DENIED." {
 		t.Fatalf("Google Cloud refusing = %v", err)
 	}
-	f, _ = newGCPFixture(&serviceAccounts{unread: &core.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Message: "Denied.", Err: errBroken}})
+	f, _ = newGCPFixture(&serviceAccounts{unread: &integration.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Message: "Denied.", Err: errBroken}})
 	_, err = create(f, "https://www.googleapis.com/auth/compute")
 	if e, ok := errors.AsType[*problem.Error](err); !ok || !is(err, problem.UpstreamError) ||
 		!strings.Contains(e.Problem.Detail, "@installation.iam.gserviceaccount.com cannot be read: Google Cloud answered 403 PERMISSION_DENIED: Denied.") ||

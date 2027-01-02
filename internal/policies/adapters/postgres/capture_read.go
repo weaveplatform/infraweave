@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 )
 
@@ -38,7 +38,7 @@ func (s *Store) Capture(ctx context.Context, account kernel.AccountID, id kernel
 
 // ListCaptures never selects staging or object keys, and excludes a pending
 // replacement until it is fully published. Current-head CAS fences its reader.
-func (s *Store) ListCaptures(ctx context.Context, account kernel.AccountID, space kernel.ULID, kind string, in search.Input) (search.Result[core.Capture], error) {
+func (s *Store) ListCaptures(ctx context.Context, account kernel.AccountID, space kernel.ULID, kind string, in search.Input) (search.Result[policy.Capture], error) {
 	if kind == "TRIGGER" {
 		kind = "TRIGGER_RUN_FINISH"
 	}
@@ -53,8 +53,8 @@ func (s *Store) ListCaptures(ctx context.Context, account kernel.AccountID, spac
 		Args:      []any{account, kind},
 		Reachable: []kernel.ULID{space},
 	}
-	scan := func(row pgx.Row, extra ...any) (core.Capture, error) {
-		var out core.Capture
+	scan := func(row pgx.Row, extra ...any) (policy.Capture, error) {
+		var out policy.Capture
 		err := row.Scan(append([]any{&out.ID, &out.Kind, &out.At}, extra...)...)
 		return out, err //nolint:wrapcheck // the query names the operation
 	}

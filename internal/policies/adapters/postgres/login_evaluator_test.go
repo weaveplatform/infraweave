@@ -9,7 +9,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 func TestAccLoginEvaluatorKeepsOrderedDecisionsAndEvidenceAtomic(t *testing.T) {
@@ -24,7 +24,7 @@ func TestAccLoginEvaluatorKeepsOrderedDecisionsAndEvidenceAtomic(t *testing.T) {
 	if err != nil || got.HasPolicies || got.Allow || f.count(t, "events") != before {
 		t.Fatalf("policy-free fallback moved out of access: %+v, %v", got, err)
 	}
-	for _, input := range []core.Input{
+	for _, input := range []policy.Input{
 		{Name: "First V0 rewrite", Type: rego.Login, Engine: rego.V0, Body: `package infraweave
 team["rewritten-team"] { true }
 roles["team"]["space-reader"] { true }`},

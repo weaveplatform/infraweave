@@ -17,20 +17,20 @@ import (
 	stackshttp "github.com/weaveplatform/infraweave/internal/stacks/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
 	"github.com/weaveplatform/infraweave/internal/stacks/core/dependency"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // graphFixture is the fixture with SPACE_ADMIN for the admin and
 // STACK_UPDATE for the admin and the writer in the team space, and the
 // stacks slugs created there.
-func graphFixture(t *testing.T, slugs ...string) (fixture, map[string]core.Stack) {
+func graphFixture(t *testing.T, slugs ...string) (fixture, map[string]stack.Stack) {
 	t.Helper()
 	f := newFixture(t)
 	f.authz[f.admin.Caller()][f.team] = append(f.authz[f.admin.Caller()][f.team],
 		accessapi.ActionStackUpdate, accessapi.ActionStackDelete, accessapi.ActionSpaceAdmin)
 	f.authz[f.writer.Caller()][f.team] = append(f.authz[f.writer.Caller()][f.team], accessapi.ActionStackUpdate)
-	out := map[string]core.Stack{}
+	out := map[string]stack.Stack{}
 	for _, slug := range slugs {
 		st, err := f.svc.Create(t.Context(), f.admin, slug, false, "", input(slug))
 		if err != nil {

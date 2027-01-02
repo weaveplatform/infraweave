@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
 	"github.com/weaveplatform/infraweave/internal/policies/core/inputs"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 	"github.com/weaveplatform/infraweave/internal/policies/core/sampling"
 )
 
@@ -32,7 +32,7 @@ func TestAccSampleEvaluationWriteFailuresRollBackEveryEvidenceEffect(t *testing.
 			if _, err := w.f.svc.Create(
 				t.Context(),
 				w.f.principal,
-				core.Input{
+				policy.Input{
 					Name:   "Atomic denied evidence",
 					Type:   rego.Plan,
 					Body:   "package infraweave\nsample := true\ndeny contains \"denied\" if true\n",

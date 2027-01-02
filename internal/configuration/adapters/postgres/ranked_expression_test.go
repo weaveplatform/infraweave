@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
-	"github.com/weaveplatform/infraweave/internal/configuration/core"
+	"github.com/weaveplatform/infraweave/internal/configuration/core/contexts"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/mask"
 )
@@ -18,7 +18,7 @@ import (
 func TestAccRankedExpressionSources(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		contexts   []core.Input
+		contexts   []contexts.Input
 		wantSource string
 		wantOwner  string
 		wantHooks  []string
@@ -27,16 +27,16 @@ func TestAccRankedExpressionSources(t *testing.T) {
 	}{
 		{
 			name: "direct before automatic",
-			contexts: []core.Input{
+			contexts: []contexts.Input{
 				{Name: "Automatic", Labels: []string{"autoattach:*"}},
-				{Name: "Direct", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
+				{Name: "Direct", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
 			},
 			wantSource: configapi.SourceContext, wantOwner: "direct",
 			wantHooks: []string{"Direct", "Automatic", "stack"}, rawLoser: true,
 		},
 		{
 			name: "automatic descending name before creation ID",
-			contexts: []core.Input{
+			contexts: []contexts.Input{
 				{Name: "Alpha", Labels: []string{"autoattach:*"}},
 				{Name: "Zulu", Labels: []string{"autoattach:*"}},
 			},
@@ -45,27 +45,27 @@ func TestAccRankedExpressionSources(t *testing.T) {
 		},
 		{
 			name: "direct ascending priority",
-			contexts: []core.Input{
-				{Name: "High", Stacks: []core.StackInput{{Stack: "web", Priority: 9}}},
-				{Name: "Low", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
+			contexts: []contexts.Input{
+				{Name: "High", Stacks: []contexts.StackInput{{Stack: "web", Priority: 9}}},
+				{Name: "Low", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
 			},
 			wantSource: configapi.SourceContext, wantOwner: "low",
 			wantHooks: []string{"Low", "High", "stack"},
 		},
 		{
 			name: "direct slug before creation ID at equal priority",
-			contexts: []core.Input{
-				{Name: "Zulu", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
-				{Name: "Alpha", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
+			contexts: []contexts.Input{
+				{Name: "Zulu", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
+				{Name: "Alpha", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
 			},
 			wantSource: configapi.SourceContext, wantOwner: "alpha",
 			wantHooks: []string{"Alpha", "Zulu", "stack"}, rawLoser: true,
 		},
 		{
 			name: "stack before contexts",
-			contexts: []core.Input{
+			contexts: []contexts.Input{
 				{Name: "Automatic", Labels: []string{"autoattach:*"}},
-				{Name: "Direct", Stacks: []core.StackInput{{Stack: "web", Priority: 5}}},
+				{Name: "Direct", Stacks: []contexts.StackInput{{Stack: "web", Priority: 5}}},
 			},
 			wantSource: configapi.SourceStack,
 			wantHooks:  []string{"Direct", "Automatic", "stack"}, stackOwn: true,
@@ -81,19 +81,19 @@ func TestAccRankedExpressionSources(t *testing.T) {
 				wantValue := tc.contexts[1].Name
 				if tc.stackOwn {
 					wantValue = "stack"
-					if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", core.ElementInput{
+					if _, _, err := f.svc.SetStackElement(ctx, f.admin, "web", contexts.ElementInput{
 						Name: "LEVEL", Value: new(wantValue), WriteOnly: secret,
 					}, "", "/configId"); err != nil {
 						t.Fatal(err)
 					}
 				}
-				created := make([]core.Context, 0, len(tc.contexts))
+				created := make([]contexts.Context, 0, len(tc.contexts))
 				for i, in := range tc.contexts {
 					writeOnly := !secret
 					if i == 1 && !tc.stackOwn {
 						writeOnly = secret
 					}
-					in.Config = []core.ElementInput{{Name: "LEVEL", Value: new(in.Name), WriteOnly: writeOnly}}
+					in.Config = []contexts.ElementInput{{Name: "LEVEL", Value: new(in.Name), WriteOnly: writeOnly}}
 					in.Hooks = map[string][]string{"before_plan": {in.Name}, "after_plan": {in.Name}}
 					c, err := f.svc.Create(ctx, f.admin, in)
 					if err != nil {

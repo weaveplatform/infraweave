@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
@@ -12,7 +12,7 @@ import (
 
 // azurePageOf is all as a page of views, with the cursor of the next page
 // when more follows.
-func (s Server) azurePageOf(ctx context.Context, acct kernel.AccountID, all []core.AzureIntegration, more bool) (api.AzureIntegrationPage, error) {
+func (s Server) azurePageOf(ctx context.Context, acct kernel.AccountID, all []integration.AzureIntegration, more bool) (api.AzureIntegrationPage, error) {
 	views, err := s.azureViews(ctx, acct, all...)
 	if err != nil {
 		return api.AzureIntegrationPage{}, err
@@ -142,7 +142,7 @@ func (s Server) AzureIntegrationCreate(ctx context.Context, req api.AzureIntegra
 		return nil, err
 	}
 	b := req.Body
-	i, err := s.svc.CreateAzure(ctx, p, core.AzureInput{
+	i, err := s.svc.CreateAzure(ctx, p, integration.AzureInput{
 		Name: b.Name, Space: deref(b.Space), TenantID: b.TenantID,
 		DefaultSubscription: b.DefaultSubscriptionId, Labels: b.Labels,
 		Autoattach: deref(b.AutoattachEnabled), Credential: credentialOf(b.CredentialType),
@@ -158,8 +158,8 @@ func (s Server) AzureIntegrationCreate(ctx context.Context, req api.AzureIntegra
 }
 
 // azureUpdateInput is an update's body as an input.
-func azureUpdateInput(b api.AzureIntegrationUpdateRequest) core.AzureInput {
-	return core.AzureInput{
+func azureUpdateInput(b api.AzureIntegrationUpdateRequest) integration.AzureInput {
+	return integration.AzureInput{
 		Name: b.Name, Space: deref(b.Space), DefaultSubscription: b.DefaultSubscriptionId,
 		Labels: b.Labels, Autoattach: deref(b.AutoattachEnabled), Credential: credentialOf(b.CredentialType),
 	}
@@ -167,11 +167,11 @@ func azureUpdateInput(b api.AzureIntegrationUpdateRequest) core.AzureInput {
 
 // credentialOf is a body's credentialType as the service reads it, empty
 // when the body leaves it out.
-func credentialOf(t *api.AzureIntegrationCredentialType) core.CredentialType {
+func credentialOf(t *api.AzureIntegrationCredentialType) integration.CredentialType {
 	if t == nil {
 		return ""
 	}
-	return core.CredentialType(*t)
+	return integration.CredentialType(*t)
 }
 
 // AzureIntegrationUpdate replaces an Azure integration's settings with its
@@ -218,7 +218,7 @@ func (s Server) AzureIntegrationPatch(ctx context.Context, req api.AzureIntegrat
 		}
 		return azureInputView(i, slugs[i.Space]), i.Version, nil
 	}
-	write := func(body api.AzureIntegrationUpdateRequest, expect kernel.Expect) (core.AzureIntegration, error) {
+	write := func(body api.AzureIntegrationUpdateRequest, expect kernel.Expect) (integration.AzureIntegration, error) {
 		return s.svc.UpdateAzure(ctx, p, req.AzureIntegrationId, expect, azureUpdateInput(body)) //nolint:wrapcheck // as above
 	}
 	i, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)

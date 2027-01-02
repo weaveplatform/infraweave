@@ -7,7 +7,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -22,8 +22,8 @@ func TestAccModuleGuards(t *testing.T) {
 	ctx := t.Context()
 	reg, m := f.bindModule(t, "terraform-aws-vpc", "app", "net")
 	guard, space := f.svc.ModuleGuard(), f.svc.SpaceGuard()
-	f.create(t, "auto", "team", core.Input{
-		Worker: true, Labels: []string{core.AutoattachWrite + "net"}, Autoattach: true,
+	f.create(t, "auto", "team", integration.Input{
+		Worker: true, Labels: []string{integration.AutoattachWrite + "net"}, Autoattach: true,
 	})
 	if lost, err := guard.LostOnMove(ctx, f.acct, m.ID, f.sp["hidden"]); lost != nil || err != nil {
 		t.Fatalf("an automatic attachment alone: %v, %v", lost, err)
@@ -34,9 +34,9 @@ func TestAccModuleGuards(t *testing.T) {
 		t.Fatalf("a space move with an automatic attachment alone: %v, %v", lost, err)
 	}
 
-	deploy := f.create(t, "deploy", "team", core.Input{Worker: true})
+	deploy := f.create(t, "deploy", "team", integration.Input{Worker: true})
 	f.attach(t, deploy, "terraform-aws-vpc", true, false)
-	az := f.createAzure(t, "az", "team", core.AzureInput{})
+	az := f.createAzure(t, "az", "team", integration.AzureInput{})
 	f.attachAzure(t, az, "terraform-aws-vpc", true, false, nil)
 	want := []string{"aws integration deploy", "azure integration az"}
 	if lost, err := guard.LostOnMove(ctx, f.acct, m.ID, f.sp["hidden"]); err != nil || !slices.Equal(lost, want) {
@@ -86,7 +86,7 @@ func TestAccSpaceInheritanceGuard(t *testing.T) {
 	if err := guard.SpaceChanging(ctx, off); err != nil {
 		t.Fatalf("with nothing attached: %v", err)
 	}
-	top := f.create(t, "top", "acme", core.Input{Worker: true})
+	top := f.create(t, "top", "acme", integration.Input{Worker: true})
 	f.attach(t, top, "terraform-aws-vpc", true, false)
 	f.attach(t, top, "web", true, false)
 	err := guard.SpaceChanging(ctx, off)
@@ -123,10 +123,10 @@ func TestAccModuleRegistryDown(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
-	deploy := f.create(t, "deploy", "team", core.Input{Worker: true})
-	other := f.create(t, "other", "team", core.Input{Worker: true})
+	deploy := f.create(t, "deploy", "team", integration.Input{Worker: true})
+	other := f.create(t, "other", "team", integration.Input{Worker: true})
 	a := f.attach(t, deploy, "terraform-aws-vpc", true, false)
-	az := f.createAzure(t, "az", "team", core.AzureInput{})
+	az := f.createAzure(t, "az", "team", integration.AzureInput{})
 	b := f.attachAzure(t, az, "terraform-aws-vpc", true, false, nil)
 	reg.err = errBroken
 	for name, call := range map[string]func() error{
@@ -149,11 +149,11 @@ func TestAccModuleRegistryDown(t *testing.T) {
 		},
 		"AttachmentSpaceOf": func() error { _, err := f.svc.AttachmentSpaceOf(ctx, f.acct, a.ID.String()); return err },
 		"ModuleAttachable": func() error {
-			_, _, err := f.svc.ModuleAttachable(ctx, f.admin, m.Slug, core.Page{Limit: 10})
+			_, _, err := f.svc.ModuleAttachable(ctx, f.admin, m.Slug, integration.Page{Limit: 10})
 			return err
 		},
 		"ModuleAzureAttachable": func() error {
-			_, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, m.Slug, core.Page{Limit: 10})
+			_, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, m.Slug, integration.Page{Limit: 10})
 			return err
 		},
 		"UpdateAzureAttachment": func() error {
@@ -212,7 +212,7 @@ func TestAccModuleEffectiveAzure(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
-	top := f.createAzure(t, "top", "acme", core.AzureInput{})
+	top := f.createAzure(t, "top", "acme", integration.AzureInput{})
 	a := f.attachAzure(t, top, "terraform-aws-vpc", true, true, ptr(sub1))
 	e, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, m.ID)
 	if err != nil || len(e.Aws) != 0 || len(e.Azure) != 1 {

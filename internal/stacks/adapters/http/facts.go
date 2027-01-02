@@ -6,7 +6,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // cloudFacts are the cloud integrations of a page of stacks, by stack.
@@ -18,7 +18,7 @@ type cloudFacts struct {
 	legacy      map[kernel.ULID]stacksapi.LegacyAws
 }
 
-func (s Server) cloud(ctx context.Context, p kernel.Principal, all []core.Stack, ids []kernel.ULID) (cloudFacts, error) {
+func (s Server) cloud(ctx context.Context, p kernel.Principal, all []stack.Stack, ids []kernel.ULID) (cloudFacts, error) {
 	var out cloudFacts
 	var err error
 	if out.aws, err = s.edges.attachments.AwsAttachments(ctx, p, ids); err != nil {
@@ -51,7 +51,7 @@ type sourceFacts struct {
 	tags     map[kernel.ULID][]string
 }
 
-func (s Server) source(ctx context.Context, acct kernel.AccountID, all []core.Stack) (sourceFacts, error) {
+func (s Server) source(ctx context.Context, acct kernel.AccountID, all []stack.Stack) (sourceFacts, error) {
 	settings := make([]stacksapi.Settings, 0, len(all))
 	for _, st := range all {
 		settings = append(settings, st.Settings)

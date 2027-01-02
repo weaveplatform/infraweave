@@ -12,7 +12,7 @@ import (
 	stackshttp "github.com/weaveplatform/infraweave/internal/stacks/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // destroyer is a StackDestroyer that records the stacks it is asked to
@@ -147,7 +147,7 @@ func TestAccServiceDestroy(t *testing.T) {
 		t.Errorf("a second destroy = %+v, %v; asked %v", got.Deleting, err, d.asked)
 	}
 	if _, err := f.svc.Delete(ctx, f.admin, "infra", kernel.Expect{}, false); !errors.Is(err,
-		core.ErrDeleting) {
+		stack.ErrDeleting) {
 		t.Errorf("a delete of a deleting stack = %v", err)
 	}
 

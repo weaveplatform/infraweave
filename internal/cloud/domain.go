@@ -21,7 +21,7 @@ import (
 	cloudhttp "github.com/weaveplatform/infraweave/internal/cloud/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
@@ -127,7 +127,7 @@ type Deps struct {
 
 // Domain is the cloud domain, constructed once per process.
 type Domain struct {
-	svc     *core.Service
+	svc     *integration.Service
 	store   *postgres.Store
 	api     cloudhttp.Server
 	failing metric.Int64Counter
@@ -140,7 +140,7 @@ type Domain struct {
 // Google Cloud client.
 func New(d Deps) (*Domain, error) {
 	store := postgres.New(d.DB)
-	var apps core.Applications
+	var apps integration.Applications
 	if d.Settings.Azure.Configured() {
 		graph := d.Graph
 		if graph.AWS == nil {
@@ -155,7 +155,7 @@ func New(d Deps) (*Domain, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sas core.ServiceAccounts
+	var sas integration.ServiceAccounts
 	var host *gcp.Client
 	if client != nil {
 		sas = client
@@ -163,7 +163,7 @@ func New(d Deps) (*Domain, error) {
 			host = client
 		}
 	}
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: store, Azure: postgres.NewAzure(d.DB, d.Keys), GCP: store, ServiceAccounts: sas,
 		Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
@@ -223,7 +223,7 @@ func SealedColumns() []crypt.Column { return postgres.SealedColumns() }
 // Rotate is the periodic task that rotates Azure integrations' client
 // secrets and keeps federated ones' credentials in step with their
 // attachments. It runs hourly, so a secret is replaced within the hour
-// after it turns core.RotateAfter old, on the maintenance queue with
+// after it turns integration.RotateAfter old, on the maintenance queue with
 // policy Ignore, so a slow pass never overlaps the next.
 //
 // ref: decision 0011 § "Scheduling and cron"
@@ -233,12 +233,12 @@ var Rotate = queue.Kind{Name: "cloud.azure.secrets.rotate", Queue: queue.Mainten
 const RotateEvery = time.Hour
 
 // FailingMetric counts, at each pass of Rotate, the Azure integrations
-// whose maintenance has failed for core.RotationAlarm or longer.
+// whose maintenance has failed for integration.RotationAlarm or longer.
 const FailingMetric = "infraweave.cloud.azure.rotation.failing"
 
 // Cron is the domain's periodic task, Rotate. A pass's failures return
 // its error, which the queue retries on its backoff; each integration
-// failing for core.RotationAlarm or longer is logged at error level and
+// failing for integration.RotationAlarm or longer is logged at error level and
 // counted on FailingMetric, naming the integration and Graph's error,
 // never a secret.
 func (d *Domain) Cron(log *slog.Logger) []cron.Task {
@@ -254,7 +254,7 @@ func (d *Domain) Cron(log *slog.Logger) []cron.Task {
 }
 
 // report logs and counts each integration in failing.
-func (d *Domain) report(ctx context.Context, log *slog.Logger, failing []core.Failing) {
+func (d *Domain) report(ctx context.Context, log *slog.Logger, failing []integration.Failing) {
 	for _, f := range failing {
 		d.failing.Add(ctx, 1)
 		log.ErrorContext(ctx, "Azure integration's client secret maintenance keeps failing",
@@ -293,26 +293,26 @@ func (p platform) Token(ctx context.Context, audience string) (string, error) {
 	return tok.Raw, nil
 }
 
-// roles is the STS client as the service's core.Roles.
+// roles is the STS client as the service's integration.Roles.
 type roles struct{ c *aws.Client }
 
-// CallerAccount answers core.ErrUnsupported without AWS credentials and a
-// *core.Upstream for any other STS failure.
+// CallerAccount answers integration.ErrUnsupported without AWS credentials and a
+// *integration.Upstream for any other STS failure.
 func (r roles) CallerAccount(ctx context.Context) (string, error) {
 	account, err := r.c.CallerAccount(ctx)
 	return account, mapped(err)
 }
 
 // Assume assumes a's role and answers the session's credentials.
-func (r roles) Assume(ctx context.Context, a core.Assumption) (core.Session, error) {
+func (r roles) Assume(ctx context.Context, a integration.Assumption) (integration.Session, error) {
 	c, err := r.c.AssumeRole(ctx, aws.AssumeInput{
 		RoleARN: a.RoleARN, ExternalID: a.ExternalID, SessionName: a.SessionName,
 		Duration: a.Duration, Region: a.Region, Tags: a.Tags,
 	})
 	if err != nil {
-		return core.Session{}, mapped(err)
+		return integration.Session{}, mapped(err)
 	}
-	return core.Session{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken}, nil
+	return integration.Session{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken}, nil
 }
 
 // mapped is the client's err as the service's refusals.
@@ -323,13 +323,13 @@ func mapped(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, aws.ErrNoCredentials):
-		return fmt.Errorf("%w: %w", core.ErrUnsupported, err)
+		return fmt.Errorf("%w: %w", integration.ErrUnsupported, err)
 	case errors.As(err, &identity):
-		return &core.Upstream{Code: identity.Code, Message: aws.Message(identity.Err), Identity: true, Err: err}
+		return &integration.Upstream{Code: identity.Code, Message: aws.Message(identity.Err), Identity: true, Err: err}
 	case errors.As(err, &refused):
-		return &core.Refused{Message: refused.Message}
+		return &integration.Refused{Message: refused.Message}
 	}
-	return &core.Upstream{Code: aws.Code(err), Message: aws.Message(err), Err: err}
+	return &integration.Upstream{Code: aws.Code(err), Message: aws.Message(err), Err: err}
 }
 
 // PurgeBatch is how many rows one statement of Purge deletes, so no

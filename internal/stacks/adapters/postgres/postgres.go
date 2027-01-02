@@ -20,7 +20,7 @@ import (
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -73,7 +73,7 @@ type Store struct{ db DB }
 // New returns the store on db.
 func New(db DB) *Store { return &Store{db: db} }
 
-var _ core.Store = (*Store)(nil)
+var _ stack.Store = (*Store)(nil)
 
 // columns are a stack's columns as scan reads them, over stacks s. Hooks
 // read as one JSON object of each phase's commands in order, and labels
@@ -95,9 +95,9 @@ const columns = `s.account_id, s.id, s.slug, s.space_id, s.name, s.description, 
 		WHERE l.account_id = s.account_id AND l.stack_id = s.id ORDER BY l.label)`
 
 // scan reads columns, then into extra.
-func scan(row pgx.Row, extra ...any) (core.Stack, error) {
+func scan(row pgx.Row, extra ...any) (stack.Stack, error) {
 	var (
-		st                     core.Stack
+		st                     stack.Stack
 		config, hooks          []byte
 		head, commit           []byte
 		lockedAt               *time.Time
@@ -116,7 +116,7 @@ func scan(row pgx.Row, extra ...any) (core.Stack, error) {
 		&st.TrackedCommitSetBy, &st.State, &st.Blocked, &st.Deleting, &hooks, &st.Labels,
 	}, extra...)...)
 	if err != nil {
-		return core.Stack{}, err //nolint:wrapcheck // callers name the read
+		return stack.Stack{}, err //nolint:wrapcheck // callers name the read
 	}
 	if st.Description != nil {
 		st.Stack.Description = *st.Description
@@ -127,14 +127,14 @@ func scan(row pgx.Row, extra ...any) (core.Stack, error) {
 	}{{head, &st.TrackedBranchHead}, {commit, &st.TrackedCommit}} {
 		if c.doc != nil {
 			if err := json.Unmarshal(c.doc, c.to); err != nil {
-				return core.Stack{}, fmt.Errorf("stacks: tracked commit of %s: %w", st.Slug, err)
+				return stack.Stack{}, fmt.Errorf("stacks: tracked commit of %s: %w", st.Slug, err)
 			}
 		}
 	}
 	st.VendorConfig = config
-	st.ExternalStateAccess = core.ExternalAccess(st.Vendor, config)
+	st.ExternalStateAccess = stack.ExternalAccess(st.Vendor, config)
 	if err := json.Unmarshal(hooks, &st.Hooks); err != nil {
-		return core.Stack{}, fmt.Errorf("stacks: hooks of %s: %w", st.Slug, err)
+		return stack.Stack{}, fmt.Errorf("stacks: hooks of %s: %w", st.Slug, err)
 	}
 	if holder != nil {
 		st.Lock = &stacksapi.Lock{Holder: *holder, At: *lockedAt}
@@ -198,22 +198,22 @@ func (s *Store) ByIDs(ctx context.Context, acct kernel.AccountID, ids []kernel.U
 }
 
 // Read reads acct's stack id whole.
-func (s *Store) Read(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (core.Stack, error) {
+func (s *Store) Read(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (stack.Stack, error) {
 	return s.one(ctx, "s.id = $2", acct, id, lock)
 }
 
 // ReadAll reads those of acct's stacks ids that it has whole, keyed by ID.
-func (s *Store) ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.Stack, error) {
+func (s *Store) ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]stack.Stack, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM stacks s
 		WHERE s.account_id = $1 AND s.id = ANY($2)`, acct, ids)
 	if err != nil {
 		return nil, fmt.Errorf("stacks: read whole stacks: %w", sql.Unavailable(err))
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Stack, error) { return scan(row) })
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stack.Stack, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("stacks: read whole stacks: %w", sql.Unavailable(err))
 	}
-	out := make(map[kernel.ULID]core.Stack, len(all))
+	out := make(map[kernel.ULID]stack.Stack, len(all))
 	for _, st := range all {
 		out[st.ID] = st
 	}
@@ -221,24 +221,24 @@ func (s *Store) ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel
 }
 
 // TryReadForRun locks only an immediately available assignment target.
-func (s *Store) TryReadForRun(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Stack, bool, error) {
+func (s *Store) TryReadForRun(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (stack.Stack, bool, error) {
 	st, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+columns+` FROM stacks s
 		WHERE s.account_id=$1 AND s.id=$2 FOR UPDATE OF s SKIP LOCKED`, acct, id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return core.Stack{}, false, nil
+		return stack.Stack{}, false, nil
 	}
 	if err != nil {
-		return core.Stack{}, false, fmt.Errorf("stacks: fence assignment target %s: %w", id, sql.Unavailable(err))
+		return stack.Stack{}, false, fmt.Errorf("stacks: fence assignment target %s: %w", id, sql.Unavailable(err))
 	}
 	return st, true, nil
 }
 
 // BySlug reads acct's stack slug whole.
-func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock bool) (core.Stack, error) {
+func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock bool) (stack.Stack, error) {
 	return s.one(ctx, "s.slug = $2", acct, slug, lock)
 }
 
-func (s *Store) one(ctx context.Context, where string, acct kernel.AccountID, key any, lock bool) (core.Stack, error) {
+func (s *Store) one(ctx context.Context, where string, acct kernel.AccountID, key any, lock bool) (stack.Stack, error) {
 	q := `SELECT ` + columns + ` FROM stacks s WHERE s.account_id = $1 AND ` + where
 	if lock {
 		q += ` FOR UPDATE OF s`
@@ -246,9 +246,9 @@ func (s *Store) one(ctx context.Context, where string, acct kernel.AccountID, ke
 	st, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, acct, key))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Stack{}, fmt.Errorf("%w: stack %v", stacksapi.ErrNotFound, key)
+		return stack.Stack{}, fmt.Errorf("%w: stack %v", stacksapi.ErrNotFound, key)
 	case err != nil:
-		return core.Stack{}, fmt.Errorf("stacks: read stack %v: %w", key, sql.Unavailable(err))
+		return stack.Stack{}, fmt.Errorf("stacks: read stack %v: %w", key, sql.Unavailable(err))
 	}
 	return st, nil
 }
@@ -436,7 +436,7 @@ func (s *Store) ReserveID(ctx context.Context, acct kernel.AccountID, slug strin
 }
 
 // Create writes a new stack with its hooks and labels.
-func (s *Store) Create(ctx context.Context, st core.Stack) error {
+func (s *Store) Create(ctx context.Context, st stack.Stack) error {
 	//nolint:wrapcheck // each statement in the transaction names itself
 	return tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO stacks (account_id, id, slug, space_id,
@@ -451,14 +451,14 @@ func (s *Store) Create(ctx context.Context, st core.Stack) error {
 }
 
 // Write replaces the stack's settings, hooks, labels, slug and lock.
-func (s *Store) Write(ctx context.Context, st core.Stack) error {
+func (s *Store) Write(ctx context.Context, st stack.Stack) error {
 	//nolint:wrapcheck // each statement in the transaction names itself
 	return tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		return s.write(ctx, st)
 	})
 }
 
-func (s *Store) write(ctx context.Context, st core.Stack) error {
+func (s *Store) write(ctx context.Context, st stack.Stack) error {
 	q := tx.Q(ctx, s.db)
 	var lockedAt *time.Time
 	var holder, by, note *string
@@ -541,11 +541,11 @@ func (s *Store) write(ctx context.Context, st core.Stack) error {
 	return nil
 }
 
-// writeError names a failed write of st, a *core.SlugTaken when another
+// writeError names a failed write of st, a *stack.SlugTaken when another
 // stack of its account holds its slug.
-func writeError(st core.Stack, err error) error {
+func writeError(st stack.Stack, err error) error {
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
-		return &core.SlugTaken{Slug: st.Slug}
+		return &stack.SlugTaken{Slug: st.Slug}
 	}
 	return fmt.Errorf("stacks: write stack %s: %w", st.Slug, sql.Unavailable(err))
 }
@@ -574,7 +574,7 @@ func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bo
 }
 
 // SetStar stars or unstars acct's stack id for actor.
-func (s *Store) SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor core.Actor, on bool) error {
+func (s *Store) SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor stack.Actor, on bool) error {
 	q := `DELETE FROM stack_stars
 		WHERE account_id = $1 AND stack_id = $2 AND actor_kind = $3 AND actor_id = $4`
 	if on {
@@ -588,7 +588,7 @@ func (s *Store) SetStar(ctx context.Context, acct kernel.AccountID, id kernel.UL
 }
 
 // Starred is which of acct's stacks ids actor has starred.
-func (s *Store) Starred(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, actor core.Actor) (map[kernel.ULID]bool, error) {
+func (s *Store) Starred(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, actor stack.Actor) (map[kernel.ULID]bool, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT stack_id FROM stack_stars
 		WHERE account_id = $1 AND stack_id = ANY($2) AND actor_kind = $3 AND actor_id = $4`,
 		acct, ids, string(actor.Kind), actor.ID)
@@ -641,7 +641,7 @@ func (s *Store) SpaceInUse(ctx context.Context, acct kernel.AccountID, space ker
 	return used, nil
 }
 
-// stackColumn is the SQL of each of core.Fields. The account's space
+// stackColumn is the SQL of each of stack.Fields. The account's space
 // tree belongs to the access domain, so space reads it from the scope
 // rather than from a table this domain does not own.
 var stackColumn = map[string]sqlsearch.Column{
@@ -667,7 +667,7 @@ var stackColumn = map[string]sqlsearch.Column{
 	"state":       {Expr: "s.state", Cast: "text"},
 }
 
-// stackSearch is the stacks table as core.Fields search it. The caller's
+// stackSearch is the stacks table as stack.Fields search it. The caller's
 // star joins every query, $2 and $3 naming the caller, and its key holds
 // one star per caller and stack, so the join never repeats a stack.
 var stackSearch = func() sqlsearch.Entity {
@@ -678,7 +678,7 @@ var stackSearch = func() sqlsearch.Entity {
 		Select: columns, Space: "s.space_id", ID: "s.slug",
 		Order: []search.Order{{Field: "id"}},
 	}
-	for _, f := range core.Fields {
+	for _, f := range stack.Fields {
 		c := stackColumn[f.Name]
 		c.Field = f
 		e.Columns = append(e.Columns, c)
@@ -687,7 +687,7 @@ var stackSearch = func() sqlsearch.Entity {
 }()
 
 // searchScope is scope as the search of acct's stacks reads it.
-func searchScope(acct kernel.AccountID, scope core.Scope) sqlsearch.Scope {
+func searchScope(acct kernel.AccountID, scope stack.Scope) sqlsearch.Scope {
 	spaces := make([]sqlsearch.SpaceNode, len(scope.Spaces))
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
@@ -713,7 +713,7 @@ func searchScope(acct kernel.AccountID, scope core.Scope) sqlsearch.Scope {
 }
 
 // Search reads a page of acct's stacks in the scope that in keeps.
-func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope core.Scope) (search.Result[core.Stack], error) {
+func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope stack.Scope) (search.Result[stack.Stack], error) {
 	out, err := sqlsearch.Find(
 		ctx,
 		tx.Q(ctx, s.db),
@@ -729,7 +729,7 @@ func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Inp
 }
 
 // integrationUsers is the stacks that use an integration and the modules the
-// scope hands in, as core.Fields search them in one order, so one cursor
+// scope hands in, as stack.Fields search them in one order, so one cursor
 // pages through both. The modules arrive as $7, a JSON array, because
 // their rows belong to the registry, which this domain does not read; a
 // module answers NULL for state and vendor and false for autodeploy,
@@ -761,7 +761,7 @@ var integrationUsers = func() sqlsearch.Entity {
 		ID:    "(u.slug || CASE WHEN u.is_module THEN ' module' ELSE '' END)",
 		Order: []search.Order{{Field: "id"}},
 	}
-	for _, f := range core.Fields {
+	for _, f := range stack.Fields {
 		c := stackColumn[f.Name]
 		c.Expr, c.Field = "u."+integrationUserColumn[f.Name], f
 		e.Columns = append(e.Columns, c)
@@ -769,7 +769,7 @@ var integrationUsers = func() sqlsearch.Entity {
 	return e
 }()
 
-// integrationUserColumn is integrationUsers's column of each of core.Fields.
+// integrationUserColumn is integrationUsers's column of each of stack.Fields.
 var integrationUserColumn = map[string]string{
 	"id": "slug", "name": "name", "description": "description", "label": "labels",
 	"space": "space_id", "repository": "repository", "branch": "branch",
@@ -796,8 +796,8 @@ type moduleRow struct {
 // integrationUsersScope is scope as integrationUsers reads it: $1 to $3 as searchScope's,
 // $4 to $6 the integration, whether it is its providers' default and
 // those providers, and $7 the modules.
-func integrationUsersScope(acct kernel.AccountID, scope core.Scope) (sqlsearch.Scope, error) {
-	out := searchScope(acct, core.Scope{
+func integrationUsersScope(acct kernel.AccountID, scope stack.Scope) (sqlsearch.Scope, error) {
+	out := searchScope(acct, stack.Scope{
 		Reachable: scope.Reachable, Spaces: scope.Spaces, Actor: scope.Actor,
 	})
 	u := scope.Use
@@ -825,7 +825,7 @@ func integrationUsersScope(acct kernel.AccountID, scope core.Scope) (sqlsearch.S
 
 // SearchIntegrationUsers reads a page of acct's stacks that use scope.Use, and of
 // its modules, in the scope's reachable spaces.
-func (s *Store) SearchIntegrationUsers(ctx context.Context, acct kernel.AccountID, in search.Input, scope core.Scope) (search.Result[stacksapi.User], error) {
+func (s *Store) SearchIntegrationUsers(ctx context.Context, acct kernel.AccountID, in search.Input, scope stack.Scope) (search.Result[stacksapi.User], error) {
 	sc, err := integrationUsersScope(acct, scope)
 	if err != nil {
 		return search.Result[stacksapi.User]{}, err
@@ -843,7 +843,7 @@ func (s *Store) SearchIntegrationUsers(ctx context.Context, acct kernel.AccountI
 }
 
 // Suggest lists the values acct's stacks in the scope that in keeps hold.
-func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope core.Scope) (search.Suggestions, error) {
+func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope stack.Scope) (search.Suggestions, error) {
 	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), stackSearch, searchScope(acct, scope), in)
 	if err != nil {
 		return out, fmt.Errorf("stacks: %w", err)

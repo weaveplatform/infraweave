@@ -10,7 +10,7 @@ import (
 	"time"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
@@ -36,7 +36,7 @@ func TestAccForPhase(t *testing.T) {
 			t.Fatalf("%s with no attachment = %+v, %v", scope, p, err)
 		}
 	}
-	reader := f.create(t, "reader", "team", core.Input{
+	reader := f.create(t, "reader", "team", integration.Input{
 		Region: ptr("eu-west-1"), Duration: ptr[int32](1800), TagSession: true,
 	})
 	f.attach(t, reader, "web", true, false)
@@ -56,10 +56,10 @@ func TestAccForPhase(t *testing.T) {
 		t.Fatalf("read = %+v", p)
 	}
 	got := f.roles.assumed[attaching]
-	if got.RoleARN != reader.RoleARN || got.ExternalID != core.ExternalID("acme", reader.ID, "web", core.Read) ||
-		got.SessionName != core.SessionName(run, "web", "acme") || got.Duration != 30*time.Minute ||
+	if got.RoleARN != reader.RoleARN || got.ExternalID != integration.ExternalID("acme", reader.ID, "web", integration.Read) ||
+		got.SessionName != integration.SessionName(run, "web", "acme") || got.Duration != 30*time.Minute ||
 		got.Region != "eu-west-1" || !maps.Equal(got.Tags, map[string]string{
-		core.TagRun: run.String(), core.TagStack: "web", core.TagSpace: "app",
+		integration.TagRun: run.String(), integration.TagStack: "web", integration.TagSpace: "app",
 	}) {
 		t.Fatalf("assumed %+v", got)
 	}
@@ -67,18 +67,18 @@ func TestAccForPhase(t *testing.T) {
 		t.Fatalf("write with a read attachment alone = %+v, %v", p, err)
 	}
 
-	writer := f.create(t, "writer", "", core.Input{})
+	writer := f.create(t, "writer", "", integration.Input{})
 	f.attach(t, writer, "web", false, true)
 	if _, err := f.phase(t, f.web.ID, run, cloudapi.ScopeWrite); err != nil {
 		t.Fatal(err)
 	}
 	got = f.roles.assumed[len(f.roles.assumed)-1]
-	if got.RoleARN != writer.RoleARN || got.ExternalID != core.ExternalID("acme", writer.ID, "web", core.Write) ||
+	if got.RoleARN != writer.RoleARN || got.ExternalID != integration.ExternalID("acme", writer.ID, "web", integration.Write) ||
 		got.Tags != nil || got.Region != "" || got.Duration != time.Hour {
 		t.Fatalf("assumed %+v", got)
 	}
 
-	worker := f.create(t, "worker", "hidden", core.Input{
+	worker := f.create(t, "worker", "hidden", integration.Input{
 		Worker: true, ExternalID: "ours", Duration: ptr[int32](7200), Region: ptr("us-east-2"), TagSession: true,
 	})
 	f.attach(t, worker, "db", true, true)
@@ -93,9 +93,9 @@ func TestAccForPhase(t *testing.T) {
 	a := p.WorkerAssumptions[0]
 	if a.Integration != worker.ID || a.IntegrationName != "worker" || a.RoleARN != worker.RoleARN ||
 		a.AssumeWith != cloudapi.AssumeWithWorkerCredentials ||
-		a.ExternalID != "ours" || a.SessionName != core.SessionName(run, "db", "acme") ||
+		a.ExternalID != "ours" || a.SessionName != integration.SessionName(run, "db", "acme") ||
 		a.DurationSeconds != 7200 || a.Region != "us-east-2" ||
-		!maps.Equal(a.Tags, map[string]string{core.TagRun: run.String(), core.TagStack: "db", core.TagSpace: "hidden"}) {
+		!maps.Equal(a.Tags, map[string]string{integration.TagRun: run.String(), integration.TagStack: "db", integration.TagSpace: "hidden"}) {
 		t.Fatalf("worker assumption = %+v", a)
 	}
 
@@ -113,14 +113,14 @@ func TestAccForPhaseComputedAndLegacy(t *testing.T) {
 	f := newFixture(t)
 	f.stacks.labels["web"] = []string{"prod"}
 	run := kernel.NewULID()
-	auto := f.create(t, "auto", "team", core.Input{Autoattach: true, Labels: []string{"autoattach_write:prod"}})
+	auto := f.create(t, "auto", "team", integration.Input{Autoattach: true, Labels: []string{"autoattach_write:prod"}})
 	if _, err := f.phase(t, f.web.ID, run, cloudapi.ScopeWrite); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.roles.assumed[len(f.roles.assumed)-1]; got.ExternalID != core.ExternalID("acme", auto.ID, "web", core.Write) {
+	if got := f.roles.assumed[len(f.roles.assumed)-1]; got.ExternalID != integration.ExternalID("acme", auto.ID, "web", integration.Write) {
 		t.Fatalf("assumed %+v", got)
 	}
-	if _, _, err := f.svc.SetLegacy(t.Context(), f.admin, "db", core.LegacyInput{RoleARN: role("legacy")}); err != nil {
+	if _, _, err := f.svc.SetLegacy(t.Context(), f.admin, "db", integration.LegacyInput{RoleARN: role("legacy")}); err != nil {
 		t.Fatal(err)
 	}
 	for _, scope := range []cloudapi.Scope{cloudapi.ScopeRead, cloudapi.ScopeWrite} {
@@ -128,7 +128,7 @@ func TestAccForPhaseComputedAndLegacy(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := f.roles.assumed[len(f.roles.assumed)-1]; got.RoleARN != role("legacy") ||
-			got.ExternalID != core.LegacyExternalID("acme", "db") {
+			got.ExternalID != integration.LegacyExternalID("acme", "db") {
 			t.Fatalf("%s assumed %+v", scope, got)
 		}
 	}
@@ -145,13 +145,13 @@ func TestAccForPhaseComputedAndLegacy(t *testing.T) {
 func TestAccForPhaseRefused(t *testing.T) {
 	f := newFixture(t)
 	run := kernel.NewULID()
-	i := f.create(t, "deploy", "team", core.Input{})
+	i := f.create(t, "deploy", "team", integration.Input{})
 	f.attach(t, i, "web", true, true)
 	f.roles.trusted[i.RoleARN] = nil
 	_, err := f.phase(t, f.web.ID, run, cloudapi.ScopeRead)
 	inv, ok := errors.AsType[*kernel.Invalid](err)
 	if !ok || !strings.Contains(inv.Detail, "AWS integration deploy") || !strings.Contains(inv.Detail, "AccessDenied") ||
-		!strings.Contains(inv.Detail, core.TrustDetail) || !strings.Contains(inv.Detail, "not authorized") {
+		!strings.Contains(inv.Detail, integration.TrustDetail) || !strings.Contains(inv.Detail, "not authorized") {
 		t.Fatalf("err = %v", err)
 	}
 	docs, in := f.raised.take()
@@ -224,7 +224,7 @@ func TestAccForPhaseModule(t *testing.T) {
 		return f.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: f.acct, Module: &id, Run: run, Scope: scope})
 	}
 
-	deploy := f.create(t, "deploy", "team", core.Input{TagSession: true})
+	deploy := f.create(t, "deploy", "team", integration.Input{TagSession: true})
 	// The external ID is <account slug>@<integration ULID>@<module
 	// slug>@<read or write>, and the session name <run ULID>@<module
 	// slug>@<account slug>.
@@ -243,7 +243,7 @@ func TestAccForPhaseModule(t *testing.T) {
 	got := f.roles.assumed[len(f.roles.assumed)-1]
 	if got.RoleARN != deploy.RoleARN || got.ExternalID != external ||
 		got.SessionName != run.String()+"@terraform-aws-vpc@acme" || !maps.Equal(got.Tags, map[string]string{
-		core.TagRun: run.String(), core.TagStack: "terraform-aws-vpc", core.TagSpace: "team",
+		integration.TagRun: run.String(), integration.TagStack: "terraform-aws-vpc", integration.TagSpace: "team",
 	}) {
 		t.Fatalf("assumed %+v", got)
 	}
@@ -251,7 +251,7 @@ func TestAccForPhaseModule(t *testing.T) {
 		t.Fatalf("read with a write attachment alone = %+v, %v", p, err)
 	}
 
-	worker := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialWorkerIdentity})
+	worker := f.createAzure(t, "prod", "team", integration.AzureInput{Credential: integration.CredentialWorkerIdentity})
 	f.attachAzure(t, worker, "terraform-aws-vpc", false, true, nil)
 	if got := f.subjects(worker.ObjectID); !slices.Equal(got, []string{oid}) {
 		t.Fatalf("the application trusts %v, want the identity of the module's pool", got)
@@ -283,7 +283,7 @@ func TestAccForPhaseModule(t *testing.T) {
 		t.Fatalf("public pool: %v", err)
 	}
 
-	federated := f.createAzure(t, "fed", "team", core.AzureInput{Credential: core.CredentialFederated})
+	federated := f.createAzure(t, "fed", "team", integration.AzureInput{Credential: integration.CredentialFederated})
 	other := cloudapi.ModuleTarget{ID: kernel.NewULID(), Slug: "terraform-aws-iam", Name: "iam", Space: f.sp["team"]}
 	reg.all[other.Slug] = other
 	f.attachAzure(t, federated, other.Slug, false, true, ptr(sub1))

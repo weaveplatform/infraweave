@@ -9,33 +9,33 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
-	"github.com/weaveplatform/infraweave/internal/schedules/core"
+	"github.com/weaveplatform/infraweave/internal/schedules/core/schedule"
 )
 
 // detections keeps drift detection configurations by stack; firing is
 // not the handlers'.
 type detections struct {
-	core.Detections
-	rows map[kernel.ULID]core.Detection
+	schedule.Detections
+	rows map[kernel.ULID]schedule.Detection
 }
 
-func (d *detections) CreateDetection(_ context.Context, in core.Detection) error {
+func (d *detections) CreateDetection(_ context.Context, in schedule.Detection) error {
 	if _, ok := d.rows[in.Stack]; ok {
-		return core.ErrDetectionExists
+		return schedule.ErrDetectionExists
 	}
 	d.rows[in.Stack] = in
 	return nil
 }
 
-func (d *detections) WriteDetection(_ context.Context, in core.Detection) error {
+func (d *detections) WriteDetection(_ context.Context, in schedule.Detection) error {
 	d.rows[in.Stack] = in
 	return nil
 }
 
-func (d *detections) GetDetection(_ context.Context, _ kernel.AccountID, stack kernel.ULID, _ bool) (core.Detection, error) {
+func (d *detections) GetDetection(_ context.Context, _ kernel.AccountID, stack kernel.ULID, _ bool) (schedule.Detection, error) {
 	got, ok := d.rows[stack]
 	if !ok {
-		return core.Detection{}, core.ErrNotFound
+		return schedule.Detection{}, schedule.ErrNotFound
 	}
 	return got, nil
 }

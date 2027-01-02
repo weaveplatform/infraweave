@@ -13,8 +13,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
 	"github.com/weaveplatform/infraweave/internal/stacks/core/dependency"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 )
 
 // errBoom is the failure a fake answers with when a test makes it fail.
@@ -207,18 +207,18 @@ func (f *fakeStore) Downstream(_ context.Context, _ kernel.AccountID, ids []kern
 
 // fakeStacks holds stacks by slug; a non-nil err fails every read.
 type fakeStacks struct {
-	bySlug map[string]core.Stack
+	bySlug map[string]stack.Stack
 	err    error
 	idsErr error
 }
 
-func (f *fakeStacks) Stack(_ context.Context, _ kernel.AccountID, slug string) (core.Stack, error) {
+func (f *fakeStacks) Stack(_ context.Context, _ kernel.AccountID, slug string) (stack.Stack, error) {
 	if f.err != nil {
-		return core.Stack{}, f.err
+		return stack.Stack{}, f.err
 	}
 	st, ok := f.bySlug[slug]
 	if !ok {
-		return core.Stack{}, stacksapi.ErrNotFound
+		return stack.Stack{}, stacksapi.ErrNotFound
 	}
 	return st, nil
 }
@@ -275,16 +275,16 @@ func newGraph(t *testing.T) *graph {
 	t.Helper()
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	mine, hidden := kernel.NewULID(), kernel.NewULID()
-	stack := func(slug string, space kernel.ULID) core.Stack {
-		var st core.Stack
+	named := func(slug string, space kernel.ULID) stack.Stack {
+		var st stack.Stack
 		st.ID, st.Account, st.Slug, st.Name, st.Space = kernel.NewULID(), acct, slug, slug, space
 		return st
 	}
 	g := &graph{
 		store: newFakeStore(),
-		stacks: &fakeStacks{bySlug: map[string]core.Stack{
-			"app": stack("app", mine), "net": stack("net", mine), "vault": stack("vault", hidden),
-			"base": stack("base", mine),
+		stacks: &fakeStacks{bySlug: map[string]stack.Stack{
+			"app": named("app", mine), "net": named("net", mine), "vault": named("vault", hidden),
+			"base": named("base", mine),
 		}},
 		authz: &fakeAuthz{allow: map[accessapi.Action]map[kernel.ULID]bool{
 			accessapi.ActionSpaceRead:  {mine: true},
@@ -366,7 +366,7 @@ func TestUnitDependantSpaceAdmin(t *testing.T) {
 	ctx := t.Context()
 	team, shared := kernel.NewULID(), kernel.NewULID()
 	for slug, space := range map[string]kernel.ULID{"web": team, "dns": shared} {
-		var st core.Stack
+		var st stack.Stack
 		st.ID, st.Account, st.Slug, st.Name, st.Space = kernel.NewULID(), g.p.AccountID, slug, slug, space
 		g.stacks.bySlug[slug] = st
 	}
@@ -378,7 +378,7 @@ func TestUnitDependantSpaceAdmin(t *testing.T) {
 	}
 	denied := func(what string, err error) {
 		t.Helper()
-		if d, ok := errors.AsType[*core.Denied](err); !ok || d.Action != accessapi.ActionSpaceAdmin {
+		if d, ok := errors.AsType[*stack.Denied](err); !ok || d.Action != accessapi.ActionSpaceAdmin {
 			t.Errorf("%s = %v, want SPACE_ADMIN denied", what, err)
 		}
 	}
@@ -420,7 +420,7 @@ func TestUnitDependencyActions(t *testing.T) {
 	check := func(what string, errs map[string]error, allowed bool) {
 		t.Helper()
 		for op, err := range errs {
-			if d, ok := errors.AsType[*core.Denied](err); allowed && err != nil || !allowed && (!ok || d.Action != accessapi.ActionSpaceAdmin) {
+			if d, ok := errors.AsType[*stack.Denied](err); allowed && err != nil || !allowed && (!ok || d.Action != accessapi.ActionSpaceAdmin) {
 				t.Errorf("%s: %s = %v, want allowed %t", what, op, err, allowed)
 			}
 		}

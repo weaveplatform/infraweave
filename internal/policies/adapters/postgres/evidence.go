@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 // EvaluationSpace is the space policy's evaluation ran in, and whether policy
@@ -57,19 +57,19 @@ func evaluationSearch(kind string) sqlsearch.Entity {
 	}
 }
 
-func evaluationScope(account kernel.AccountID, policy core.Policy) sqlsearch.Scope {
-	return sqlsearch.Scope{Where: "e.account_id=$1 AND e.policy_id=$2", Args: []any{account, policy.ID}, Reachable: []kernel.ULID{policy.Space}}
+func evaluationScope(account kernel.AccountID, pol policy.Policy) sqlsearch.Scope {
+	return sqlsearch.Scope{Where: "e.account_id=$1 AND e.policy_id=$2", Args: []any{account, pol.ID}, Reachable: []kernel.ULID{pol.Space}}
 }
 
 // SearchEvaluations applies account, parent and current-space predicates before
 // filtering and keyset pagination. Metadata searches never open sealed objects.
-func (s *Store) SearchEvaluations(ctx context.Context, account kernel.AccountID, policy core.Policy, in search.Input) (search.Result[core.EvaluationRecord], error) {
-	scan := func(row pgx.Row, extra ...any) (core.EvaluationRecord, error) {
-		var out core.EvaluationRecord
+func (s *Store) SearchEvaluations(ctx context.Context, account kernel.AccountID, pol policy.Policy, in search.Input) (search.Result[policy.EvaluationRecord], error) {
+	scan := func(row pgx.Row, extra ...any) (policy.EvaluationRecord, error) {
+		var out policy.EvaluationRecord
 		err := row.Scan(append([]any{&out.ID, &out.Outcome, &out.At}, extra...)...)
 		return out, err //nolint:wrapcheck // the query names the database operation
 	}
-	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), evaluationSearch(string(policy.Type)), evaluationScope(account, policy), in, scan)
+	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), evaluationSearch(string(pol.Type)), evaluationScope(account, pol), in, scan)
 	if err != nil {
 		return out, fmt.Errorf("policies: search evaluations: %w", err)
 	}
@@ -77,8 +77,8 @@ func (s *Store) SearchEvaluations(ctx context.Context, account kernel.AccountID,
 }
 
 // SuggestEvaluations counts the same fixed parent and readable space as search.
-func (s *Store) SuggestEvaluations(ctx context.Context, account kernel.AccountID, policy core.Policy, in search.SuggestionsInput) (search.Suggestions, error) {
-	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), evaluationSearch(string(policy.Type)), evaluationScope(account, policy), in)
+func (s *Store) SuggestEvaluations(ctx context.Context, account kernel.AccountID, pol policy.Policy, in search.SuggestionsInput) (search.Suggestions, error) {
+	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), evaluationSearch(string(pol.Type)), evaluationScope(account, pol), in)
 	if err != nil {
 		return out, fmt.Errorf("policies: suggest evaluations: %w", err)
 	}

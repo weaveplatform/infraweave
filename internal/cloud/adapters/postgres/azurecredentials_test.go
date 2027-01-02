@@ -12,16 +12,16 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/adapters/postgres"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
-	"github.com/weaveplatform/infraweave/internal/cloud/core"
+	"github.com/weaveplatform/infraweave/internal/cloud/core/integration"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
 // azureGet reads the integration id as it is stored.
-func (f *fixture) azureGet(t *testing.T, id kernel.ULID) core.AzureIntegration {
+func (f *fixture) azureGet(t *testing.T, id kernel.ULID) integration.AzureIntegration {
 	t.Helper()
-	i, err := postgres.NewAzure(f.db, f.keys).Get(t.Context(), f.acct, id, core.NoLock)
+	i, err := postgres.NewAzure(f.db, f.keys).Get(t.Context(), f.acct, id, integration.NoLock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func (f *fixture) env(t *testing.T, st kernel.ULID, scope cloudapi.Scope) map[st
 }
 
 // maintain runs one maintenance pass at f.now.
-func (f *fixture) maintain(t *testing.T) ([]core.Failing, error) {
+func (f *fixture) maintain(t *testing.T) ([]integration.Failing, error) {
 	t.Helper()
 	return f.svc.MaintainAzure(t.Context())
 }
@@ -57,8 +57,8 @@ func (f *fixture) maintain(t *testing.T) ([]core.Failing, error) {
 func TestAccAzureClientSecret(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{DefaultSubscription: ptr(sub2)})
-	if i.Credential != core.CredentialClientSecret || i.SecretKeyID != "key-1" || i.SecretAt == nil ||
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{DefaultSubscription: ptr(sub2)})
+	if i.Credential != integration.CredentialClientSecret || i.SecretKeyID != "key-1" || i.SecretAt == nil ||
 		!i.SecretAt.Equal(f.now) {
 		t.Fatalf("created %+v", i)
 	}
@@ -102,7 +102,7 @@ func TestAccAzureClientSecret(t *testing.T) {
 	}
 
 	// The default subscription serves an attachment that names none.
-	dflt := f.createAzure(t, "default", "hidden", core.AzureInput{DefaultSubscription: ptr(sub2)})
+	dflt := f.createAzure(t, "default", "hidden", integration.AzureInput{DefaultSubscription: ptr(sub2)})
 	f.attachAzure(t, dflt, "db", false, true, nil)
 	if env := f.env(t, f.data.ID, cloudapi.ScopeWrite); env[cloudapi.ARMSubscriptionID].Value != sub2 {
 		t.Fatalf("write = %+v", env)
@@ -112,7 +112,7 @@ func TestAccAzureClientSecret(t *testing.T) {
 	f.apps.mu.Lock()
 	f.apps.spErr = errBroken
 	f.apps.mu.Unlock()
-	bare := f.createAzure(t, "bare", "hidden", core.AzureInput{})
+	bare := f.createAzure(t, "bare", "hidden", integration.AzureInput{})
 	f.attachAzure(t, bare, "db", true, false, nil)
 	if env := f.env(t, f.data.ID, cloudapi.ScopeRead); len(env) != 3 || env[cloudapi.ARMClientSecret].Value != "secret-key-3" {
 		t.Fatalf("read without a subscription = %+v", env)
@@ -139,10 +139,10 @@ func TestAccAzureClientSecret(t *testing.T) {
 
 // attachmentOf is the Azure attachment of the stack st that serves the
 // write side, or the read side when read.
-func (f *fixture) attachmentOf(t *testing.T, st kernel.ULID, read bool) core.Attachment {
+func (f *fixture) attachmentOf(t *testing.T, st kernel.ULID, read bool) integration.Attachment {
 	t.Helper()
 	all, err := postgres.NewAzure(f.db, f.keys).Attachments(t.Context(), f.acct, []kernel.ULID{st}, true)
-	n := slices.IndexFunc(all[st], func(a core.Attachment) bool { return (read && a.Read) || (!read && a.Write) })
+	n := slices.IndexFunc(all[st], func(a integration.Attachment) bool { return (read && a.Read) || (!read && a.Write) })
 	if err != nil || n < 0 {
 		t.Fatalf("attachments %v, %v", all, err)
 	}
@@ -157,14 +157,14 @@ func (f *fixture) attachmentOf(t *testing.T, st kernel.ULID, read bool) core.Att
 func TestAccAzureRotation(t *testing.T) {
 	f := newFixture(t)
 	start := f.now
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
 	f.attachAzure(t, i, "web", true, true, nil)
 	secret := func() string { return f.env(t, f.web.ID, cloudapi.ScopeWrite)[cloudapi.ARMClientSecret].Value }
 
 	if alarms, err := f.maintain(t); err != nil || alarms != nil || f.azureGet(t, i.ID).SecretKeyID != "key-1" {
 		t.Fatalf("a fresh secret rotated: %v, %v", alarms, err)
 	}
-	f.now = start.Add(core.RotateAfter)
+	f.now = start.Add(integration.RotateAfter)
 	if _, err := f.maintain(t); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestAccAzureRotation(t *testing.T) {
 	}
 	// A day after the rotation the previous is removed, and the current,
 	// a day old itself, replaced.
-	f.now = start.Add(core.RotateAfter + core.PreviousLifetime)
+	f.now = start.Add(integration.RotateAfter + integration.PreviousLifetime)
 	if _, err := f.maintain(t); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAccAzureRotation(t *testing.T) {
 	f.apps.mu.Lock()
 	f.apps.passwordErr = errBroken
 	f.apps.mu.Unlock()
-	failed := start.Add(3 * core.RotateAfter)
+	failed := start.Add(3 * integration.RotateAfter)
 	f.now = failed
 	alarms, err := f.maintain(t)
 	if !errors.Is(err, errBroken) || alarms != nil || secret() != "secret-key-3" {
@@ -215,7 +215,7 @@ func TestAccAzureRotation(t *testing.T) {
 		docs[0].Component != (internalerror.Component{Kind: internalerror.AzureIntegration, ID: i.ID}) || in[0] != i.Space.String() {
 		t.Errorf("reported %+v in %v", docs, in)
 	}
-	f.now = failed.Add(core.RotationAlarm)
+	f.now = failed.Add(integration.RotationAlarm)
 	alarms, err = f.maintain(t)
 	if !errors.Is(err, errBroken) || len(alarms) != 1 || alarms[0].Integration.ID != i.ID ||
 		!alarms[0].Since.Equal(failed) || !errors.Is(alarms[0].Err, errBroken) {
@@ -239,17 +239,17 @@ func TestAccAzureRotation(t *testing.T) {
 // between its read and its write removes the password it added.
 func TestAccAzureRotationRace(t *testing.T) {
 	f := newFixture(t)
-	i := f.createAzure(t, "prod", "team", core.AzureInput{})
-	f.now = f.now.Add(core.RotateAfter)
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{})
+	f.now = f.now.Add(integration.RotateAfter)
 	// The integration moves to federated credentials after maintenance
 	// reads it: maintenance is run on the row as it was.
 	stale := f.azureGet(t, i.ID)
-	if _, err := f.svc.UpdateAzure(t.Context(), f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
-		Name: "prod", Space: "team", Credential: core.CredentialFederated,
+	if _, err := f.svc.UpdateAzure(t.Context(), f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
+		Name: "prod", Space: "team", Credential: integration.CredentialFederated,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	svc := core.New(core.Deps{
+	svc := integration.New(integration.Deps{
 		Store: f.store, Azure: staleAzure{postgres.NewAzure(f.db, f.keys), stale}, Applications: f.apps, DB: f.db,
 		Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks, Authz: f.authzOf(), Roles: f.roles,
 		Now: func() time.Time { return f.now }, Trusts: f.trusts,
@@ -260,7 +260,7 @@ func TestAccAzureRotationRace(t *testing.T) {
 	if got := f.apps.passwordsOf(i.ObjectID); len(got) != 0 {
 		t.Fatalf("passwords %v", got)
 	}
-	if got := f.azureGet(t, i.ID); got.Credential != core.CredentialFederated || got.SecretKeyID != "" {
+	if got := f.azureGet(t, i.ID); got.Credential != integration.CredentialFederated || got.SecretKeyID != "" {
 		t.Fatalf("stored %+v", got)
 	}
 }
@@ -268,14 +268,14 @@ func TestAccAzureRotationRace(t *testing.T) {
 // staleAzure is the Azure store whose maintenance reads find i as it was.
 type staleAzure struct {
 	*postgres.AzureStore
-	i core.AzureIntegration
+	i integration.AzureIntegration
 }
 
-func (s staleAzure) Maintainable(_ context.Context, _, _ time.Time, after core.AzureKey, _ int) ([]core.AzureIntegration, error) {
-	if after != (core.AzureKey{}) {
+func (s staleAzure) Maintainable(_ context.Context, _, _ time.Time, after integration.AzureKey, _ int) ([]integration.AzureIntegration, error) {
+	if after != (integration.AzureKey{}) {
 		return nil, nil
 	}
-	return []core.AzureIntegration{s.i}, nil
+	return []integration.AzureIntegration{s.i}, nil
 }
 
 // TestAccAzureFederated checks that a federated credential integration's
@@ -288,8 +288,8 @@ func (s staleAzure) Maintainable(_ context.Context, _, _ time.Time, after core.A
 func TestAccAzureFederated(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	i := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialFederated})
-	if i.Credential != core.CredentialFederated || i.SecretKeyID != "" || len(f.apps.passwordsOf(i.ObjectID)) != 0 {
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{Credential: integration.CredentialFederated})
+	if i.Credential != integration.CredentialFederated || i.SecretKeyID != "" || len(f.apps.passwordsOf(i.ObjectID)) != 0 {
 		t.Fatalf("created %+v", i)
 	}
 	a := f.attachAzure(t, i, "web", true, true, nil)
@@ -356,13 +356,13 @@ func TestAccAzureFederated(t *testing.T) {
 	f.apps.credErr = nil
 	f.apps.mu.Unlock()
 	// A credential the installation did not add survives a switch.
-	if err := f.apps.AddFederatedCredential(ctx, i.ObjectID, core.FederatedCredential{Name: "github"}); err != nil {
+	if err := f.apps.AddFederatedCredential(ctx, i.ObjectID, integration.FederatedCredential{Name: "github"}); err != nil {
 		t.Fatal(err)
 	}
-	up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
-		Name: "prod", Space: "team", Credential: core.CredentialClientSecret,
+	up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
+		Name: "prod", Space: "team", Credential: integration.CredentialClientSecret,
 	})
-	if err != nil || up.Credential != core.CredentialClientSecret || up.SecretKeyID == "" {
+	if err != nil || up.Credential != integration.CredentialClientSecret || up.SecretKeyID == "" {
 		t.Fatalf("to client secret %+v, %v", up, err)
 	}
 	if creds := f.apps.credsOf(i.ObjectID); len(creds) != 1 || creds[0].Name != "github" {
@@ -372,14 +372,14 @@ func TestAccAzureFederated(t *testing.T) {
 		t.Fatalf("read = %+v", env)
 	}
 	// An update that leaves the type out keeps it.
-	if up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
+	if up, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
 		Name: "prod", Space: "team",
-	}); err != nil || up.Credential != core.CredentialClientSecret {
+	}); err != nil || up.Credential != integration.CredentialClientSecret {
 		t.Fatalf("kept %+v, %v", up, err)
 	}
 	// Back to federated: every password goes.
-	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
-		Name: "prod", Space: "team", Credential: core.CredentialFederated,
+	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, integration.AzureInput{
+		Name: "prod", Space: "team", Credential: integration.CredentialFederated,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -401,12 +401,12 @@ func TestAccAzureFederated(t *testing.T) {
 func TestAccAzureFederatedRefusals(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	if _, err := f.svc.CreateAzure(ctx, f.admin, core.AzureInput{
+	if _, err := f.svc.CreateAzure(ctx, f.admin, integration.AzureInput{
 		Name: "x", TenantID: customer, Credential: "PASSWORD",
 	}); !errors.As(err, new(*kernel.Invalid)) {
 		t.Fatalf("an unknown type: %v", err)
 	}
-	i := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialFederated})
+	i := f.createAzure(t, "prod", "team", integration.AzureInput{Credential: integration.CredentialFederated})
 	f.stacks.mu.Lock()
 	for _, slug := range []string{"s1", "s2", "s3", "s4"} {
 		f.stacks.all[slug] = stacksapi.Stack{ID: kernel.NewULID(), Account: f.acct, Slug: slug, Name: slug, Space: f.sp["app"]}

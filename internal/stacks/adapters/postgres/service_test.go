@@ -25,8 +25,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/stacks/adapters/postgres"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
-	"github.com/weaveplatform/infraweave/internal/stacks/core"
 	"github.com/weaveplatform/infraweave/internal/stacks/core/dependency"
+	"github.com/weaveplatform/infraweave/internal/stacks/core/stack"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -125,7 +125,7 @@ func (a authz) Actions(_ context.Context, p kernel.Principal, space kernel.ULID)
 // two, a writer who may write in the team space, and a reader of it.
 type fixture struct {
 	db                    *pgxpool.Pool
-	svc                   *core.Service
+	svc                   *stack.Service
 	graph                 *dependency.Service
 	spaces                *spaces
 	authz                 authz
@@ -168,7 +168,7 @@ func newFixture(t *testing.T) fixture {
 	l := &ledger{spaces: sp, authz: az, rows: map[kernel.ULID]accessapi.RoleBinding{}}
 	wp := &pools{reach: map[kernel.ULID]kernel.ULID{}}
 	store, deps := postgres.New(db), postgres.NewDependencies(db)
-	svc := core.New(core.Deps{
+	svc := stack.New(stack.Deps{
 		Store: store, DB: db, Spaces: sp, Authz: az, Bindings: l, Grants: l, Pools: wp, Users: store,
 		Dependants: deps, Events: outbox.New(db, queue.New(db), kinds),
 		Now: func() time.Time { return time.Unix(1_800_000_000, 0) },
@@ -242,8 +242,8 @@ func (f fixture) changes(t *testing.T, id kernel.ULID) []string {
 	return out
 }
 
-func input(name string) core.Input {
-	return core.Input{Space: "team", Name: name, Repository: "infra", Branch: "main", Provider: new("GIT")}
+func input(name string) stack.Input {
+	return stack.Input{Space: "team", Name: name, Repository: "infra", Branch: "main", Provider: new("GIT")}
 }
 
 // pointers are the refused fields' pointers of err, a *kernel.Invalid.
@@ -295,7 +295,7 @@ func TestAccServiceCreate(t *testing.T) {
 	if c := f.changes(t, st.ID); !reflect.DeepEqual(c, []string{stacksapi.ChangeCreated}) {
 		t.Errorf("events %v", c)
 	}
-	plain, err := f.svc.Create(ctx, f.admin, "custom-1", false, "", core.Input{
+	plain, err := f.svc.Create(ctx, f.admin, "custom-1", false, "", stack.Input{
 		Name: "Plain", Repository: "r", Branch: "b", Provider: new("GIT"),
 	})
 	if err != nil || plain.Slug != "custom-1" || plain.Space != f.acct.ULID ||
@@ -346,7 +346,7 @@ func TestAccServiceCreate(t *testing.T) {
 	}()); !reflect.DeepEqual(got, []string{"/slug"}) {
 		t.Errorf("a bad slug's pointers = %v", got)
 	}
-	bad := core.Input{
+	bad := stack.Input{
 		Name: "!!!", WorkerPool: new("wp"), VCSIntegration: new("vcs"),
 		VendorConfig:     json.RawMessage(`{"terraform":{"version":"1.x"},"opentofu":{}}`),
 		TerraformVersion: new("latest"),
@@ -372,12 +372,12 @@ func TestAccServiceCreate(t *testing.T) {
 }
 
 func isSlugTaken(err error, slug string) bool {
-	t, ok := errors.AsType[*core.SlugTaken](err)
+	t, ok := errors.AsType[*stack.SlugTaken](err)
 	return ok && t.Slug == slug
 }
 
 func isNoSpace(err error, slug string) bool {
-	s, ok := errors.AsType[*core.SpaceError](err)
+	s, ok := errors.AsType[*stack.SpaceError](err)
 	return ok && s.Slug == slug
 }
 
@@ -526,7 +526,7 @@ func TestAccServiceUpdate(t *testing.T) {
 	}
 	moved := input("Infra Two")
 	moved.Space = ""
-	var denied *core.Denied
+	var denied *stack.Denied
 	if _, err := f.svc.Update(
 		ctx,
 		f.writer,
@@ -585,7 +585,7 @@ func TestAccServiceUpdate(t *testing.T) {
 		f.admin,
 		"infra-two",
 		kernel.Expect{},
-		core.Input{},
+		stack.Input{},
 	); err == nil {
 		t.Error("an empty input was accepted")
 	}
@@ -672,7 +672,7 @@ func TestAccServiceLocks(t *testing.T) {
 		!st.Lock.At.Equal(time.Unix(1_800_000_000, 0)) {
 		t.Fatalf("Lock = %+v, %v", st.Lock, err)
 	}
-	var locked *core.Locked
+	var locked *stack.Locked
 	if _, err := f.svc.Lock(
 		ctx,
 		f.admin,
@@ -691,7 +691,7 @@ func TestAccServiceLocks(t *testing.T) {
 		st.Lock.Note != "still" {
 		t.Errorf("the holder's relock = %+v, %v", st.Lock, err)
 	}
-	var denied *core.Denied
+	var denied *stack.Denied
 	if _, err := f.svc.Unlock(ctx, f.reader, "infra"); !errors.As(err, &denied) ||
 		denied.Action != accessapi.ActionStackUnlockForce {
 		t.Errorf("another caller's unlock without force = %v", err)
@@ -756,7 +756,7 @@ func TestAccServiceStateChanges(t *testing.T) {
 		if got, err := f.svc.Starred(
 			ctx,
 			c.p,
-			[]core.Stack{st},
+			[]stack.Stack{st},
 		); err != nil ||
 			got[st.ID] != c.want {
 			t.Errorf("Starred for %s = %v, %v", c.p.Login, got, err)
@@ -765,7 +765,7 @@ func TestAccServiceStateChanges(t *testing.T) {
 	if _, err := f.svc.SetStar(ctx, f.reader, "infra", false); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.svc.Starred(ctx, f.reader, []core.Stack{st}); err != nil || got[st.ID] {
+	if got, err := f.svc.Starred(ctx, f.reader, []stack.Stack{st}); err != nil || got[st.ID] {
 		t.Errorf("Starred after unstarring = %v, %v", got, err)
 	}
 	if _, err := f.svc.SetStar(
@@ -971,7 +971,7 @@ func (i integrations) Bindable(_ context.Context, _ kernel.AccountID, _ kernel.U
 // TestAccServiceIntegration checks that a stack binds only an integration
 // the vcs domain allows, refused at vcsIntegrationId otherwise, and none
 // before one is bound; that detaching forgets the integration and
-// refuses the commit operations as *core.Detached without moving the
+// refuses the commit operations as *stack.Detached without moving the
 // version; and that a write giving the stack a source again clears it.
 func TestAccServiceIntegration(t *testing.T) {
 	ctx := t.Context()
@@ -1093,6 +1093,6 @@ func TestAccServicePool(t *testing.T) {
 }
 
 func isDetached(err error) bool {
-	_, ok := errors.AsType[*core.Detached](err)
+	_, ok := errors.AsType[*stack.Detached](err)
 	return ok
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/policies/core"
+	"github.com/weaveplatform/infraweave/internal/policies/core/policy"
 )
 
 var (
@@ -22,7 +22,7 @@ var (
 const emptyBody = "package infraweave\n"
 
 func deniedAction(err error) accessapi.Action {
-	var denied *core.Denied
+	var denied *policy.Denied
 	if errors.As(err, &denied) {
 		return denied.Action
 	}
@@ -43,13 +43,13 @@ func TestAccPolicyActionsManageStackPoliciesOnly(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				f.authz.grants = nil
-				existing, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Existing", Type: kind, Body: emptyBody})
+				existing, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Existing", Type: kind, Body: emptyBody})
 				if err != nil {
 					t.Fatal(err)
 				}
 				f.authz.grants = map[kernel.ULID][]accessapi.Action{root: held}
-				created, createErr := f.svc.Create(t.Context(), f.principal, core.Input{Name: "New", Type: kind, Body: emptyBody})
-				_, updateErr := f.svc.Update(t.Context(), f.principal, existing.ID.String(), kernel.Expect{}, core.Input{Name: "Changed", Body: emptyBody})
+				created, createErr := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "New", Type: kind, Body: emptyBody})
+				_, updateErr := f.svc.Update(t.Context(), f.principal, existing.ID.String(), kernel.Expect{}, policy.Input{Name: "Changed", Body: emptyBody})
 				_, deleteErr := f.svc.Delete(t.Context(), f.principal, existing.ID.String(), kernel.Expect{}, false)
 				for operation, err := range map[string]error{"create": createErr, "update": updateErr, "delete": deleteErr} {
 					if allowed && err != nil || !allowed && deniedAction(err) != accessapi.ActionSpaceAdmin {
@@ -70,11 +70,11 @@ func TestAccPolicyActionsAreHeldOneByOne(t *testing.T) {
 	p := f.create(t, "Guard")
 	calls := map[accessapi.Action]func() error{
 		accessapi.ActionPolicyCreate: func() error {
-			_, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "New", Type: rego.Plan, Body: emptyBody})
+			_, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "New", Type: rego.Plan, Body: emptyBody})
 			return err
 		},
 		accessapi.ActionPolicyUpdate: func() error {
-			_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, core.Input{Name: "Changed", Body: emptyBody})
+			_, err := f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, policy.Input{Name: "Changed", Body: emptyBody})
 			return err
 		},
 		accessapi.ActionPolicyDelete: func() error {
@@ -99,7 +99,7 @@ func TestAccPolicyActionsAreHeldOneByOne(t *testing.T) {
 func TestAccPolicyMoveNeedsUpdateHereAndCreateThere(t *testing.T) {
 	f := newFixture(t)
 	root, team := f.principal.AccountID.ULID, f.spaces.nodes[1].ID
-	move := core.Input{Name: "Moved", Body: emptyBody, Space: "team"}
+	move := policy.Input{Name: "Moved", Body: emptyBody, Space: "team"}
 	for _, test := range []struct {
 		name        string
 		here, there []accessapi.Action
@@ -127,9 +127,9 @@ func TestAccPolicyViewListsAllowedActionsAndIdentity(t *testing.T) {
 	f := newFixture(t)
 	ctx := kernel.WithPrincipal(t.Context(), f.principal)
 	root, team := f.principal.AccountID.ULID, f.spaces.nodes[1].ID
-	policies := map[rego.Type]core.Policy{}
+	policies := map[rego.Type]policy.Policy{}
 	for _, kind := range []rego.Type{rego.Plan, rego.Notification} {
-		p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: kind, Body: emptyBody, Space: "team"})
+		p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Guard", Type: kind, Body: emptyBody, Space: "team"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -414,22 +414,22 @@ func TestAccAutoattachLabelNeedsTheAttachAction(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f.authz.grants = nil
-			p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: test.before})
+			p, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: test.before})
 			if err != nil {
 				t.Fatal(err)
 			}
 			f.authz.grants = map[kernel.ULID][]accessapi.Action{root: test.held, f.spaces.nodes[1].ID: test.held}
-			_, err = f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, core.Input{Name: "Guard", Body: emptyBody, Labels: test.after, Space: test.space})
+			_, err = f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, policy.Input{Name: "Guard", Body: emptyBody, Labels: test.after, Space: test.space})
 			if deniedAction(err) != test.denied || test.denied == "" && err != nil {
 				t.Errorf("update = %v, want denial of %q", err, test.denied)
 			}
 		})
 	}
 	f.authz.grants = map[kernel.ULID][]accessapi.Action{root: manage}
-	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: auto}); deniedAction(err) != attach {
+	if _, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: auto}); deniedAction(err) != attach {
 		t.Errorf("create with the label = %v", err)
 	}
-	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: plain}); err != nil {
+	if _, err := f.svc.Create(t.Context(), f.principal, policy.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: plain}); err != nil {
 		t.Errorf("create without the label = %v", err)
 	}
 }
