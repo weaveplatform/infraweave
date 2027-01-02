@@ -377,14 +377,15 @@ func (c *Controller) saveToken(ctx context.Context, wp WorkerPool, token string)
 }
 
 // reconcile brings one WorkerPool and its Worker resources to their
-// specification, then records what it observed in their status.
-func (c *Controller) reconcile(ctx context.Context, wp WorkerPool) error {
+// specification, then records what it
+// observed in their status, which it answers.
+func (c *Controller) reconcile(ctx context.Context, wp WorkerPool) (PoolStatus, error) {
 	if wp.DeletionTimestamp != nil {
-		return c.finalize(ctx, wp)
+		return wp.Status, c.finalize(ctx, wp)
 	}
 	if !hasFinalizer(wp.ObjectMeta) {
 		if err := c.setFinalizers(ctx, PoolResource, wp.ObjectMeta, append(slices.Clone(wp.Finalizers), Finalizer)); err != nil {
-			return err
+			return wp.Status, err
 		}
 	}
 	before := *wp.Status.DeepCopy()
@@ -402,12 +403,12 @@ func (c *Controller) reconcile(ctx context.Context, wp WorkerPool) error {
 	if err != nil {
 		f := asFault(err)
 		meta.SetStatusCondition(&status.Conditions, condition(ConditionBound, false, f.reason, f.message, wp.Generation))
-		return errors.Join(err, c.writePoolStatus(ctx, wp, before))
+		return wp.Status, errors.Join(err, c.writePoolStatus(ctx, wp, before))
 	}
 	status.PoolID, status.Owner = h.id.pool, &owner
 	meta.SetStatusCondition(&status.Conditions, condition(ConditionBound, true, ReasonBound, "The pool is bound to this resource.", wp.Generation))
 	err = c.reconcileWorkers(ctx, &wp, h)
-	return errors.Join(err, c.writePoolStatus(ctx, wp, before))
+	return wp.Status, errors.Join(err, c.writePoolStatus(ctx, wp, before))
 }
 
 func (c *Controller) writePoolStatus(ctx context.Context, wp WorkerPool, before PoolStatus) error {
@@ -464,6 +465,7 @@ func (c *Controller) reconcileWorkers(ctx context.Context, wp *WorkerPool, h hos
 			}
 			created++
 			if w, err = c.createWorker(ctx, newWorker(*wp, h.id.pool, slot)); err != nil {
+				c.metrics.failed(ctx, h.id.pool)
 				errs = append(errs, err)
 				break
 			}
@@ -538,6 +540,7 @@ func (c *Controller) keep(ctx context.Context, wp WorkerPool, h hosted, w Worker
 		return kept{}, nil, nil
 	}
 	w.Status.ObservedGeneration = w.Generation
+	unregistered := w.Status.WorkerID == ""
 	var f *fault
 	var err error
 	if live == nil && (w.Status.WorkerID == "" || due) {
@@ -545,6 +548,9 @@ func (c *Controller) keep(ctx context.Context, wp WorkerPool, h hosted, w Worker
 		id, _, err = c.registration(ctx, h, w)
 		if err != nil {
 			f = remoteFault("register the worker", err)
+			if unregistered {
+				c.metrics.failed(ctx, h.id.pool)
+			}
 			meta.SetStatusCondition(&w.Status.Conditions, condition(ConditionRegistered, false, f.reason, f.message, w.Generation))
 			if f.reason == ReasonLimitReached {
 				err = nil
@@ -554,6 +560,9 @@ func (c *Controller) keep(ctx context.Context, wp WorkerPool, h hosted, w Worker
 			c.seen[w.UID] = c.now()
 			c.mu.Unlock()
 			w.Status.WorkerID = id
+			if unregistered {
+				c.metrics.created(ctx, h.id.pool, c.now().Sub(w.CreationTimestamp.Time))
+			}
 		}
 	}
 	var k kept

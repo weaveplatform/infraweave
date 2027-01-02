@@ -120,9 +120,10 @@ list of the settings themselves.
 | `telemetry.traces.exporter` | | `INFRAWEAVE_TELEMETRY_TRACES_EXPORTER` | `none`; `otlp` sends sampled traces to the OTLP endpoint. With either, log lines of a request or a job name its `trace_id` |
 | `telemetry.traces.sample_ratio` | | `INFRAWEAVE_TELEMETRY_TRACES_SAMPLE_RATIO` | `0.1`: the share of traces that are sampled, from `0` to `1` |
 | `telemetry.traces.trust_incoming` | | `INFRAWEAVE_TELEMETRY_TRACES_TRUST_INCOMING` | `false`: a client's `traceparent` is linked to. `true` continues the client's trace, which then decides whether the request is sampled |
+| `telemetry.logs.exporter` | | `INFRAWEAVE_TELEMETRY_LOGS_EXPORTER` | `none`; `otlp` sends each log line to the OTLP endpoint as well as to stdout |
 | `telemetry.environment` | | `INFRAWEAVE_TELEMETRY_ENVIRONMENT` | none: the `deployment.environment.name` of every signal, such as `production` |
 | `telemetry.otlp.endpoint` | | `INFRAWEAVE_TELEMETRY_OTLP_ENDPOINT` | none: the standard `OTEL_EXPORTER_OTLP_*` variables then name the collector. An `http` or `https` URL, such as `http://collector:4317` |
-| `telemetry.otlp.protocol` | | `INFRAWEAVE_TELEMETRY_OTLP_PROTOCOL` | `grpc`, or what `OTEL_EXPORTER_OTLP_PROTOCOL` names; `http/protobuf` sends to `/v1/metrics` and `/v1/traces` under the endpoint |
+| `telemetry.otlp.protocol` | | `INFRAWEAVE_TELEMETRY_OTLP_PROTOCOL` | `grpc`, or what `OTEL_EXPORTER_OTLP_PROTOCOL` names; `http/protobuf` sends to `/v1/metrics`, `/v1/traces` and `/v1/logs` under the endpoint |
 
 ## Sizing the database
 

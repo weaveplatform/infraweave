@@ -966,6 +966,18 @@
         }
       ]
     },
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
     "networkPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -1038,6 +1050,22 @@
       "required": [
         "annotations"
       ],
+      "type": "object"
+    },
+    "telemetry": {
+      "additionalProperties": false,
+      "properties": {
+        "logs": {
+          "type": "boolean"
+        },
+        "metrics": {
+          "type": "boolean"
+        },
+        "otlpEndpoint": {
+          "pattern": "^$|^https?://[^/\\s]+",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "toolMirror": {

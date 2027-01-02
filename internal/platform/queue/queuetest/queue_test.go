@@ -684,6 +684,10 @@ func TestAccQueueStats(t *testing.T) {
 		if !ok {
 			w = queue.Stat{Queue: s.Queue}
 		}
+		if waits := s.Oldest > 0; waits != (w.Visible > 0) {
+			t.Errorf("stat %d: %d jobs wait, the oldest for %s", i, s.Visible, s.Oldest)
+		}
+		s.Oldest = 0
 		if s.Queue != queue.Queues[i] || s != w {
 			t.Errorf("stat %d: %+v, want %+v", i, s, w)
 		}

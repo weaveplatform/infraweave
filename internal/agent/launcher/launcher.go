@@ -21,6 +21,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/weaveplatform/infraweave/internal/agent/client"
 	"github.com/weaveplatform/infraweave/internal/agent/cloudauth"
 	"github.com/weaveplatform/infraweave/internal/agent/config"
@@ -35,6 +37,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/runnerimages"
 	"github.com/weaveplatform/infraweave/internal/platform/seal"
@@ -88,6 +91,12 @@ type Deps struct {
 	// Resources reads the host's figures; nil reports none, as in a
 	// controller, whose workers' Pods Kubernetes measures.
 	Resources Resources
+	// Meter takes the launcher's metrics; nil takes none, as in a controller,
+	// which has its own.
+	Meter metric.Meter
+	// Started, when set, hears how long each run took from its assignment to
+	// its container's start.
+	Started func(ctx context.Context, took time.Duration)
 }
 
 // Cloud assumes the cloud roles a run's specification names on the
@@ -177,6 +186,7 @@ type Launcher struct {
 	// trust too.
 	endpoint string
 	roots    []byte
+	metrics  *metrics
 
 	// registered holds while the launcher has a session, and answered is
 	// when the server last answered it, in Unix nanoseconds.
@@ -319,10 +329,12 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 		endpoint = d.Endpoint
 	}
 	api := client.New(client.Base(endpoint), d.Doer)
-	return &Launcher{
+	l := &Launcher{
 		d: d, id: id, api: api, policy: policy, admit: signedrun.New(api, d.Now),
 		endpoint: endpoint, roots: ca,
-	}, nil
+	}
+	l.metrics, err = newMetrics(d.Meter, func() bool { return l.Status().Run != "" })
+	return l, err
 }
 
 // newClient is the launcher's HTTP client, trusting roots, or the
@@ -511,6 +523,7 @@ func (l *Launcher) start(ctx context.Context) error {
 			exit = wire.ContainerExit{Code: killedCode, Reason: wire.Killed}
 		}
 		l.ended, l.st.Exit, l.st.Started = &exit, &exit, time.Time{}
+		l.metrics.ended(ctx, exit.Reason)
 		l.dropWorkspace(ctx, l.st.Run, nil)
 	}
 	return l.save(ctx)
@@ -613,6 +626,7 @@ func (l *Launcher) resources(ctx context.Context) *wire.Resources {
 		l.unread = true
 		l.d.Log.WarnContext(ctx, "the host's resources cannot be read; polls go without them", "error", err.Error())
 	}
+	l.metrics.used.Store(got)
 	return got
 }
 
@@ -654,6 +668,7 @@ func (l *Launcher) poll(ctx context.Context) (wire.PollResult, error) {
 		err error
 	}
 	res := make(chan polled, 1)
+	sent := l.d.Now()
 	go func() {
 		r, err := l.api.Poll(pctx, l.session, req)
 		res <- polled{r, err}
@@ -668,6 +683,9 @@ func (l *Launcher) poll(ctx context.Context) (wire.PollResult, error) {
 	for {
 		select {
 		case p := <-res:
+			if ctx.Err() == nil {
+				l.metrics.polled(ctx, l.d.Now().Sub(sent), p.err)
+			}
 			if p.err == nil && reported != nil {
 				l.ended = nil
 				l.st.reset()
@@ -684,6 +702,7 @@ func (l *Launcher) poll(ctx context.Context) (wire.PollResult, error) {
 			if p.err != nil {
 				return wire.PollResult{}, nil
 			}
+			l.metrics.polled(ctx, l.d.Now().Sub(sent), nil)
 			return p.r, nil
 		case <-expired:
 			expired = l.expire(ctx)
@@ -780,6 +799,7 @@ func (l *Launcher) kill(ctx context.Context) {
 // assignment's preparing deadline, which a restart never extends. A
 // preparation that fails reports the run failed in its preparing state.
 func (l *Launcher) assign(ctx context.Context, a wire.Assignment) {
+	assigned := l.d.Now()
 	l.st.Run, l.st.Assigned, l.st.StateVersion = a.Run, a.State, a.StateVersion
 	if a.PreparingDeadline > 0 {
 		l.st.PreparingDeadline = time.Unix(a.PreparingDeadline, 0)
@@ -801,6 +821,11 @@ func (l *Launcher) assign(ctx context.Context, a wire.Assignment) {
 	}
 	l.d.Log.InfoContext(ctx, "started run", "run", a.Run, "state", a.State)
 	l.st.Started = l.d.Now()
+	took := l.st.Started.Sub(assigned)
+	l.metrics.starting.Record(ctx, took.Seconds())
+	if l.d.Started != nil {
+		l.d.Started(ctx, took)
+	}
 	l.saveOrLog(ctx)
 	l.cur = l.watch(ctx, c, out, l.st.Started)
 }
@@ -1274,6 +1299,7 @@ func (l *Launcher) end(ctx context.Context, w waited) {
 	}
 	l.d.Log.InfoContext(ctx, "run container ended", "run", run, "code", exit.Code,
 		"reason", exit.Reason)
+	l.metrics.ended(ctx, exit.Reason)
 	l.dropWorkspace(ctx, run, l.cur.c)
 	if err := l.cur.c.Remove(ctx); err != nil {
 		l.d.Log.WarnContext(ctx, "remove the run's container", "run", run, "error", err)
@@ -1414,7 +1440,7 @@ func (w *lines) Write(p []byte) (int, error) {
 		if i < 0 {
 			i = len(w.buf)
 		}
-		w.log.Info("runner output", "run", w.run, "line", string(w.buf[:i]))
+		w.log.InfoContext(observe.Unexported(context.Background()), "runner output", "run", w.run, "line", string(w.buf[:i]))
 		w.at = w.now()
 		w.buf = w.buf[min(i+1, len(w.buf)):]
 	}

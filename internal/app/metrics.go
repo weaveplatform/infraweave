@@ -79,11 +79,7 @@ func queueGauges(meter metric.Meter, q *queue.Queue) (refresher, error) {
 		if err != nil {
 			return err //nolint:wrapcheck // names the read
 		}
-		ages, err := q.OldestPending(ctx)
-		if err != nil {
-			return err //nolint:wrapcheck // names the read
-		}
-		died, err := q.Dead(ctx)
+		stats, err := q.Stats(ctx)
 		if err != nil {
 			return err //nolint:wrapcheck // names the read
 		}
@@ -94,17 +90,11 @@ func queueGauges(meter metric.Meter, q *queue.Queue) (refresher, error) {
 				attribute.String("state", d.State),
 			}}
 		}
-		waits := make([]observe.Reading, 0, len(ages))
-		for name, age := range ages {
-			waits = append(waits, observe.Reading{
-				Value: age.Seconds(), Attributes: []attribute.KeyValue{attribute.String("queue", string(name))},
-			})
-		}
-		lost := make([]observe.Reading, 0, len(died))
-		for name, n := range died {
-			lost = append(lost, observe.Reading{
-				Value: float64(n), Attributes: []attribute.KeyValue{attribute.String("queue", string(name))},
-			})
+		waits, lost := make([]observe.Reading, len(stats)), make([]observe.Reading, len(stats))
+		for i, s := range stats {
+			name := []attribute.KeyValue{attribute.String("queue", string(s.Queue))}
+			waits[i] = observe.Reading{Value: s.Oldest.Seconds(), Attributes: name}
+			lost[i] = observe.Reading{Value: float64(s.Dead), Attributes: name}
 		}
 		jobs.Set(held)
 		dead.Set(lost)
@@ -153,7 +143,7 @@ func poolGauge(meter metric.Meter, pools ...*pgxpool.Pool) error {
 	_, err := meter.Int64ObservableGauge("infraweave.db.pool.connections",
 		metric.WithDescription("The process's PostgreSQL connections"), metric.WithUnit("{connection}"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
-			var acquired, idle, total int64
+			var acquired, idle, total, most int64
 			counted := map[*pgxpool.Pool]bool{}
 			for _, p := range pools {
 				if counted[p] {
@@ -164,8 +154,9 @@ func poolGauge(meter metric.Meter, pools ...*pgxpool.Pool) error {
 				acquired += int64(st.AcquiredConns())
 				idle += int64(st.IdleConns())
 				total += int64(st.TotalConns())
+				most += int64(st.MaxConns())
 			}
-			for state, n := range map[string]int64{"acquired": acquired, "idle": idle, "total": total} {
+			for state, n := range map[string]int64{"acquired": acquired, "idle": idle, "total": total, "max": most} {
 				o.Observe(n, metric.WithAttributes(attribute.String("state", state)))
 			}
 			return nil

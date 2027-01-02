@@ -8,7 +8,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apihealth"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
 
 // Teams is what the Teams operations call; *joining.Service is one.
@@ -111,7 +113,11 @@ func (s Server) TeamsIntegration(ctx context.Context, _ api.TeamsIntegrationRequ
 	if len(teams) == 0 {
 		return nil, problem.NotFound.Error("The account is connected to no team in Microsoft Teams.") //nolint:wrapcheck // a problem, answered as it is
 	}
-	out := api.TeamsIntegration{Teams: make([]api.TeamsTeam, len(teams))}
+	kept, err := s.health.Of(ctx, p.AccountID, internalerror.TeamsIntegration, p.AccountID.ULID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the read
+	}
+	out := api.TeamsIntegration{Health: apihealth.View(kept[p.AccountID.ULID]), Teams: make([]api.TeamsTeam, len(teams))}
 	for i, t := range teams {
 		out.Teams[i] = api.TeamsTeam{TeamID: t.ID, TeamName: t.Name, Channels: make([]api.TeamsChannel, len(t.Channels))}
 		for n, c := range t.Channels {

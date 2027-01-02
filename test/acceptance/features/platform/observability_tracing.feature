@@ -108,6 +108,13 @@ Feature: Traces
     Then the answer's spans hold "Plan resource instance changes" of the type OPENTOFU_RESOURCE in the state PLANNING
     And every span of the answer is in the trace "{asked}"
     And <collected>
+    When token "h" eventually reads the worker metrics of the run "run" through A
+    Then the answer's states.1.slowestHooks.0.command is '"echo \"traceparent: $TRACEPARENT\""'
+    And the answer's states.1.slowestResources.0.address is '"terraform_data.this"'
+    And the answer's slowestProviders is '[]'
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then the answer's observabilityStatus.metrics is '"AVAILABLE"'
+    And the answer's workerFindings.outcome.category is '"Healthy"'
 
     Examples:
       | exports                                             | launcher    | collected                                                            |

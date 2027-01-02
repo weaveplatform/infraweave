@@ -1,0 +1,69 @@
+# An OpenTelemetry Collector that takes infraweave's logs, metrics and traces
+# and sends them on. Replace the addresses under example.internal.
+#
+# In infraweave, telemetry.otlp.endpoint names this collector, and
+# telemetry.traces.exporter and telemetry.logs.exporter are otlp.
+# telemetry.metrics.exporter stays prometheus: a server that also pushed its
+# metrics would be counted twice.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  prometheus:
+    config:
+      scrape_configs:
+        # Every process, each replica by its own address: a load balancer's
+        # address would show a different replica at each scrape. The name must
+        # resolve to all of them, as a Kubernetes headless service does.
+        - job_name: infraweave
+          metrics_path: /metrics
+          scrape_interval: 30s
+          dns_sd_configs:
+            - names: [infraweave-servers.example.internal]
+              type: A
+              port: 9090
+        # Launchers and worker controllers, if the collector can reach them.
+        - job_name: infraweave-workers
+          metrics_path: /metrics
+          scrape_interval: 30s
+          dns_sd_configs:
+            - names: [infraweave-workers.example.internal]
+              type: A
+              port: 9091
+        # The accounts' figures are the same from every replica that serves the
+        # API, so one address is enough.
+        - job_name: infraweave-accounts
+          metrics_path: /metrics/accounts
+          scrape_interval: 60s
+          static_configs:
+            - targets: [infraweave.example.internal:9090]
+
+processors:
+  batch: {}
+
+exporters:
+  # Any backend that takes OTLP. For one that doesn't, put the vendor's exporter
+  # from the contrib distribution here, such as prometheusremotewrite or
+  # datadog, and name it in the pipelines below.
+  otlp_http:
+    endpoint: https://otlp.example.internal:4318
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http]
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [batch]
+      exporters: [otlp_http]
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http]

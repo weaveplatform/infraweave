@@ -39,6 +39,12 @@ const (
 	// than the largest the server takes: how many of the tool's spans the
 	// runner left out.
 	SpansDroppedAttribute = "infraweave.spans_dropped"
+	// HookCommandAttribute is on a hook's span: its command line, cut when it
+	// is long.
+	HookCommandAttribute = "infraweave.hook.command"
+	// ProviderCacheAttribute is on a state's span of a run that uses
+	// OpenTofu: whether its environment names a provider plugin cache.
+	ProviderCacheAttribute = "infraweave.provider_cache"
 
 	SpanTypeRoot  = "INFRAWEAVE_ROOT"
 	SpanTypeState = "INFRAWEAVE_STATE"

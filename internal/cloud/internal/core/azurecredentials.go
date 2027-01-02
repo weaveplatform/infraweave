@@ -130,7 +130,7 @@ func (s *Service) graph(i AzureIntegration) (Applications, error) {
 	if s.apps == nil {
 		return nil, ErrAzureUnsupported
 	}
-	return s.appsOf(i.CreatedAt), nil
+	return s.appsOf(i), nil
 }
 
 // wantedCredentials are the federated credentials i's application needs
@@ -433,7 +433,7 @@ func (s *Service) switchCredential(ctx context.Context, i *AzureIntegration, nex
 func (s *Service) dropSecret(ctx context.Context, i AzureIntegration, key string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
 	defer cancel()
-	_ = s.appsOf(i.CreatedAt).RemovePassword(ctx, i.ObjectID, key) // the caller's own error is the answer
+	_ = s.appsOf(i).RemovePassword(ctx, i.ObjectID, key) // the caller's own error is the answer
 }
 
 // azurePhase is what a phase on side of the stack or the module tg
@@ -567,7 +567,7 @@ func (s *Service) awaitSecret(ctx context.Context, i AzureIntegration, secret Se
 func (s *Service) recordServicePrincipal(ctx context.Context, i AzureIntegration, secret Secret) error {
 	ctx, cancel := context.WithTimeout(ctx, servicePrincipalTimeout)
 	defer cancel()
-	id, err := s.apps.ServicePrincipal(ctx, i.TenantID, i.ApplicationID, secret)
+	id, err := s.apps.ServicePrincipal(s.about(ctx, i), i.TenantID, i.ApplicationID, secret)
 	if err != nil || id == "" || i.ServicePrincipal != nil {
 		return err //nolint:wrapcheck // the adapter's errors are the answers
 	}
@@ -733,7 +733,7 @@ func (s *Service) maintainAzure(ctx context.Context, i AzureIntegration, now tim
 		return s.heldAs(ctx, i, s.trustIfPasswordless)
 	}
 	if i.PreviousKeyID != "" && !now.Before(i.PreviousReplacedAt.Add(PreviousLifetime)) {
-		if err := s.appsOf(i.CreatedAt).RemovePassword(ctx, i.ObjectID, i.PreviousKeyID); err != nil {
+		if err := s.appsOf(i).RemovePassword(ctx, i.ObjectID, i.PreviousKeyID); err != nil {
 			return err //nolint:wrapcheck // the adapter's errors are the answers
 		}
 		err := s.heldAs(ctx, i, func(ctx context.Context, held AzureIntegration) error {

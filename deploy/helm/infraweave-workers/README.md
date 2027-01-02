@@ -52,6 +52,14 @@ an `emptyDir` both mount at `/coverage`. A release image carries no
 `infraweave-coverflush`, so with it the sidecar cannot start. False
 renders the chart exactly as without the key.
 
+`metrics.enabled`, false by default, adds the headless Service
+`<release>-worker-controller-metrics`, through which a scraper finds
+`GET /metrics` on port 9091 of every controller replica.
+`telemetry.otlpEndpoint` names an OpenTelemetry collector, which the
+controller sends its metrics, unless `telemetry.metrics` is false, and its
+logs when `telemetry.logs` is true, never a run's output; allow the address
+in `networkPolicy.controllerEgress`.
+
 Minimal values:
 
 ```yaml

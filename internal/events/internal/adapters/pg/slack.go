@@ -12,6 +12,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -33,6 +35,43 @@ func (s *Store) write(ctx context.Context, what, query string, args ...any) erro
 		return queue.ErrNoTransaction
 	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("%s: %w", what, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// connections are the rows that make up an account's integration with a chat
+// system, and its kind.
+type connections struct{ table, kind string }
+
+var (
+	slackConnections = connections{"slack_integrations", internalerror.SlackIntegration}
+	teamsConnections = connections{"teams_integrations", internalerror.TeamsIntegration}
+)
+
+// disconnect runs query, which deletes some of c and answers their accounts.
+// It forgets the health of an integration that has no connection left.
+func (s *Store) disconnect(ctx context.Context, what string, c connections, query string, args ...any) error {
+	if !tx.In(ctx) {
+		return queue.ErrNoTransaction
+	}
+	rows, err := tx.Q(ctx, s.db).Query(ctx, query, args...)
+	var accounts []kernel.AccountID
+	if err == nil {
+		accounts, err = pgx.CollectRows(rows, pgx.RowTo[kernel.AccountID])
+	}
+	for _, account := range accounts {
+		var left bool
+		if err = tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT FROM `+c.table+` WHERE account_id = $1)`, account).Scan(&left); err != nil {
+			break
+		}
+		if !left {
+			if err := health.Delete(ctx, s.db, account, c.kind, account.ULID); err != nil {
+				return err //nolint:wrapcheck // names the write
+			}
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("%s: %w", what, sql.Unavailable(err))
 	}
 	return nil
@@ -185,13 +224,14 @@ SELECT app_id, environment, team_id, team_name, bot_token_sealed, connected_at F
 // Disconnect forgets the workspace team that was connected with app by at,
 // which Slack dates in whole seconds.
 func (s *Store) Disconnect(ctx context.Context, app, team string, at time.Time) error {
-	return s.write(ctx, "disconnect a Slack workspace",
-		`DELETE FROM slack_integrations WHERE app_id = $1 AND team_id = $2 AND date_trunc('second', connected_at) <= $3`, app, team, at)
+	return s.disconnect(ctx, "disconnect a Slack workspace", slackConnections, `
+DELETE FROM slack_integrations WHERE app_id = $1 AND team_id = $2 AND date_trunc('second', connected_at) <= $3 RETURNING account_id`, app, team, at)
 }
 
 // DisconnectOwn forgets account's workspace when it was connected with app.
 func (s *Store) DisconnectOwn(ctx context.Context, account kernel.AccountID, app string) error {
-	return s.write(ctx, "disconnect a Slack app", `DELETE FROM slack_integrations WHERE account_id = $1 AND app_id = $2`, account, app)
+	return s.disconnect(ctx, "disconnect a Slack app", slackConnections,
+		`DELETE FROM slack_integrations WHERE account_id = $1 AND app_id = $2 RETURNING account_id`, account, app)
 }
 
 var _ connecting.Store = (*Store)(nil)

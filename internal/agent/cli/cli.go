@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 
@@ -107,10 +108,18 @@ func launch(cmd *cobra.Command, d deps) error {
 		return fmt.Errorf("launcher: docker: %w", err)
 	}
 	defer func() { _ = e.Close() }()
+	metrics, err := observe.NewMetrics(ctx, lc.Telemetry.Process(), "launcher", log)
+	if err != nil {
+		return err //nolint:wrapcheck // observe names the step
+	}
+	logs := observe.NewLogs(ctx, lc.Telemetry.Process(), "launcher", metrics, log)
+	defer flush(cmd.Context(), log, metrics, logs)
+	log = logs.Logger
 	l, err := launcher.NewContext(ctx, launcher.Deps{
 		Config: lc, Doer: d.doer, Executor: e, Log: log,
 		Version: buildinfo.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Inputs: launcher.Host{Config: lc}, Resources: resources.New(lc.CacheDir),
+		Meter: metrics.Provider().Meter("infraweave/launcher"),
 	})
 	if err != nil {
 		return err //nolint:wrapcheck // launcher names the setting
@@ -123,7 +132,7 @@ func launch(cmd *cobra.Command, d deps) error {
 	srv, err := serve.Start(ctx, serve.Config{
 		Listen: serve.Defaults().Listen, AdminListen: lc.AdminListen,
 		Shutdown: serve.Shutdown{Timeout: shutdownTimeout}, Timeouts: serve.DefaultTimeouts(),
-	}, log, nil, observe.Admin(log, h, observe.Routes{Profiles: lc.AdminPprof}))
+	}, log, nil, observe.Admin(log, h, observe.Routes{Metrics: metrics, Profiles: lc.AdminPprof}))
 	if err != nil {
 		return err //nolint:wrapcheck // serve names the listener
 	}
@@ -135,6 +144,20 @@ func launch(cmd *cobra.Command, d deps) error {
 	err = l.Run(ctx)
 	cancel()
 	return errors.Join(err, <-served)
+}
+
+// flush sends what is not sent yet of each signal as the process ends, at
+// once, so the signals share one deadline.
+func flush(ctx context.Context, log *slog.Logger, signals ...interface{ Shutdown(context.Context) error }) {
+	var wg sync.WaitGroup
+	for _, s := range signals {
+		wg.Go(func() {
+			if err := s.Shutdown(ctx); err != nil {
+				log.WarnContext(ctx, "the last telemetry was not sent", "error", err)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // Runner is infraweave runner, the root process of a run's container,

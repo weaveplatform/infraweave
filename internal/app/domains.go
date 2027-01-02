@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -61,7 +62,9 @@ type Domains struct {
 	VCS           *vcsassembly.Domain
 	Schedules     *schedulesassembly.Domain
 	Events        *eventsassembly.Domain
-	Expressions   *expressionsassembly.Domain
+	// Health keeps whether each integration works.
+	Health      *health.Store
+	Expressions *expressionsassembly.Domain
 	// Auth authenticates the API's requests; nil refuses every credential.
 	Auth accessapi.Authenticator
 	// OperatorAuth authenticates the operator API's requests, admitting
@@ -311,7 +314,9 @@ func newDomains(
 	stacks.BindStateRollbacks(state.StateRollbacks())
 	runs.SetVersions(stateOutputs{versions: state.Versions()})
 	access.ResolveSubjects(stateassembly.Entity, state.SpaceOf())
+	kept := health.New(db.Primary(), events, log)
 	cloud, err := cloudassembly.New(cloudassembly.Deps{
+		Health:       kept,
 		DB:           db.Primary(),
 		Keys:         keys,
 		Trusts:       access.FederationTrusts(),
@@ -399,6 +404,7 @@ func newDomains(
 	workers.GuardPools(registryDomain.PoolGuard())
 	workers.BindModules(registryDomain.SpaceOf())
 	vcs, err := vcsassembly.New(vcsassembly.Deps{
+		Health:           kept,
 		DB:               db.Primary(),
 		Keys:             keys,
 		Spaces:           access.Spaces(),
@@ -468,6 +474,7 @@ func newDomains(
 	stacks.BindSchedules(schedules.Schedules())
 	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
+		Health:       kept,
 		DB:           db.Primary(),
 		Keys:         keys,
 		Events:       events,
@@ -561,6 +568,7 @@ func newDomains(
 		Features:      features,
 		Access:        access,
 		Workers:       workers,
+		Health:        kept,
 		Vendors:       vendors,
 		Stacks:        stacks,
 		Configuration: configuration,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
+	"github.com/weaveplatform/infraweave/internal/workers/internal/core/worker"
 )
 
 // publicPool is the worker_pool_id of the installation's public workers.
@@ -72,6 +73,63 @@ type PoolWorkers struct {
 	Pool                   kernel.ULID
 	Name                   string
 	Workers, Busy, Drained int
+}
+
+// PoolStatus is one pool and its registered workers by status. Public is set
+// for the installation's own workers, whose pool has no Account.
+type PoolStatus struct {
+	Account                      kernel.AccountID
+	ID, Name                     string
+	Public                       bool
+	Idle, Busy, Drained, Offline int
+}
+
+// PoolStatuses counts the workers of every pool by status, 0 for a pool
+// without workers, and then those of the public pool if it has any.
+func (d *Domain) PoolStatuses(ctx context.Context) ([]PoolStatus, error) {
+	pools, err := d.store.PoolCounts(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	counts, err := d.store.Statuses(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]PoolStatus, len(pools), len(pools)+1)
+	at := make(map[string]int, len(pools)+1)
+	for i, p := range pools {
+		out[i] = PoolStatus{Account: p.Account, ID: p.Pool.String(), Name: p.Name}
+		at[out[i].ID] = i
+	}
+	for _, c := range counts {
+		id := c.Pool.String()
+		if c.Public {
+			id = publicPool
+		}
+		i, ok := at[id]
+		if !ok {
+			if !c.Public {
+				continue // created after the pools were read
+			}
+			i = len(out)
+			at[id], out = i, append(out, PoolStatus{ID: id, Name: publicPool, Public: true})
+		}
+		out[i].add(c.Status, c.Workers)
+	}
+	return out, nil
+}
+
+func (p *PoolStatus) add(s worker.Status, n int) {
+	switch s {
+	case worker.StatusIdle:
+		p.Idle += n
+	case worker.StatusBusy:
+		p.Busy += n
+	case worker.StatusDrained:
+		p.Drained += n
+	case worker.StatusOffline:
+		p.Offline += n
+	}
 }
 
 // PoolWorkers counts the workers of every account's pools.

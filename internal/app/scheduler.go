@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -96,6 +97,10 @@ func platformTasks(c config.Config, q *queue.Queue, keys *idempotency.Postgres, 
 // connection is down: its workers wake only on the poll interval then.
 var errNotListening = errors.New("the queue's listening connection is down")
 
+// errNoHandler fails the startup of a scheduler that would leave a kind's jobs
+// pending for ever.
+var errNoHandler = errors.New("no handler is registered for the job kinds")
+
 // startScheduler starts the scheduler role: the queue's workers with the
 // platform's handlers, the domains' jobs, the outbox's fan-out and
 // consumption and blob.delete over store, the one full objectstore.Store
@@ -167,7 +172,14 @@ func startScheduler(
 		}
 		return nil
 	})
+	health.Startup("job_handlers", func(context.Context) error {
+		if missing := reg.Missing(jobKinds(c)); len(missing) > 0 {
+			return fmt.Errorf("%w: %s", errNoHandler, strings.Join(missing, ", "))
+		}
+		return nil
+	})
 	workers := queue.NewWorkers(q, reg, c.Queue, ent, wake.C, log, owner())
+	health.Ready("queue_claims", func(context.Context) error { return workers.Claiming() })
 	if err := workers.Measure(meters.Meter("infraweave/queue")); err != nil {
 		return nil, fmt.Errorf("scheduler: %w", err)
 	}

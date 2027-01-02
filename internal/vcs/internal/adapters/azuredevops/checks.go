@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -146,7 +147,12 @@ func (p *Provider) checkPost(ctx context.Context, in port.Integration, rel strin
 	if err != nil {
 		return out, fmt.Errorf("azuredevops: encode commit check: %w", err)
 	}
-	req, err := http.NewRequestWithContext(context.WithValue(ctx, baseKey{}, o.base), http.MethodPost, o.api+rel+"?api-version="+APIVersion, bytes.NewReader(encoded))
+	req, err := http.NewRequestWithContext(
+		context.WithValue(outbound.About(ctx, in.Subject()), baseKey{}, o.base),
+		http.MethodPost,
+		o.api+rel+"?api-version="+APIVersion,
+		bytes.NewReader(encoded),
+	)
 	if err != nil {
 		return out, fmt.Errorf("azuredevops: commit check request: %w", err)
 	}

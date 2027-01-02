@@ -110,6 +110,7 @@ infraweave/
 │   │   ├── sigcheck/              keeps a Go function signature that fits one line on one line
 │   │   ├── vendorsfixtures/       records the vendors' release indexes as the index readers' fixtures
 │   │   ├── workerchart/           keeps the worker chart's values schema in step with its WorkerPool CRD
+│   │   ├── monitoringfiles/       deploy/monitoring names only metrics that are served
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -293,6 +294,7 @@ infraweave/
 │   │                              webhook ingress, repository hooks, Git pushes and native feedback
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
 │   ├── buildinputs/               makes Go's test cache key a test on the files of a program the test builds
+│   ├── instruments/               the metrics each process serves, read from deploy/monitoring/instruments
 │   ├── repofiles/                 how tests read repository files: Read, Open, FS and Walk, Root
 │   ├── specref/                   the Spacelift Deploy reference generator tools/specref and the acceptance suite share
 │   ├── openapibundle/             the OpenAPI fragment bundler tools/openapi-bundle and the acceptance suite share
@@ -335,6 +337,8 @@ infraweave/
 │   ├── compose/compose.yaml       one infraweave all and one infraweave launcher on Docker
 │   ├── helm/infraweave/           chart for serve and scheduler, one Deployment per process mode
 │   ├── helm/infraweave-workers/   chart for infraweave launcher
+│   ├── monitoring/                Grafana dashboard, Prometheus alert rules and OpenTelemetry Collector
+│   │                              configuration, with the list of every metric served (P18b)
 │   ├── terraform/modules/<cloud>/ aws, azure, gcp
 │   ├── terraform/examples/<cloud>/<scenario>/
 │   └── check.sh                   static checks of every deployment root, run in the quality gate

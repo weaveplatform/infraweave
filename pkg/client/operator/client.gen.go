@@ -38,6 +38,48 @@ func (e ContentItemKind) Valid() bool {
 	}
 }
 
+// Defines values for DependencyStatusStatus.
+const (
+	FAILING DependencyStatusStatus = "FAILING"
+	HEALTHY DependencyStatusStatus = "HEALTHY"
+	UNKNOWN DependencyStatusStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the DependencyStatusStatus enum.
+func (e DependencyStatusStatus) Valid() bool {
+	switch e {
+	case FAILING:
+		return true
+	case HEALTHY:
+		return true
+	case UNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HealthCheckStatus.
+const (
+	Degraded HealthCheckStatus = "degraded"
+	Fail     HealthCheckStatus = "fail"
+	Ok       HealthCheckStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the HealthCheckStatus enum.
+func (e HealthCheckStatus) Valid() bool {
+	switch e {
+	case Degraded:
+		return true
+	case Fail:
+		return true
+	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemScope.
 const (
 	ProblemScopeAccount      ProblemScope = "account"
@@ -223,6 +265,36 @@ type DeadJobPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// DependencyError Why the last failed call failed. Absent before the first one.
+type DependencyError struct {
+	// Code The HTTP status of the answer, or unreachable when no answer came.
+	Code string `json:"code"`
+
+	// Message The start of the answer, without any value the request was sent with.
+	Message string `json:"message"`
+}
+
+// DependencyStatus Whether a system the installation depends on works, from how calls to it ended.
+type DependencyStatus struct {
+	// LastError Why the last failed call failed. Absent before the first one.
+	LastError *DependencyError `json:"lastError,omitempty"`
+
+	// LastFailureAt When a call last failed, in Unix seconds. Absent before the first one.
+	LastFailureAt *int64 `json:"lastFailureAt,omitempty"`
+
+	// LastSuccessAt When a call last succeeded, in Unix seconds. It can be up to a minute behind. Absent before the first one.
+	LastSuccessAt *int64 `json:"lastSuccessAt,omitempty"`
+
+	// Name objectstore, kek or signer.
+	Name string `json:"name"`
+
+	// Status UNKNOWN before the first call, as for a key service the installation doesn't use, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+	Status DependencyStatusStatus `json:"status"`
+}
+
+// DependencyStatusStatus UNKNOWN before the first call, as for a key service the installation doesn't use, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+type DependencyStatusStatus string
+
 // Entitlement An organization's tier and grants, and what they entitle it to while billing is on: the tier's features and the granted ones, less features.disabled and every feature whose requirements that leaves out, with each limit's value from a grant, else the tier.
 type Entitlement struct {
 	// Features The features the organization holds, sorted.
@@ -248,6 +320,39 @@ type Grants struct {
 
 	// Limits Limit values set above or below the tier's, by limit name.
 	Limits []LimitGrant `json:"limits"`
+}
+
+// HealthCheck How a health check of a process last ended.
+type HealthCheck struct {
+	// Error Why it didn't pass. Absent when it passed.
+	Error *string `json:"error,omitempty"`
+
+	// Name What is checked, such as postgres.
+	Name string `json:"name"`
+
+	// Status Whether it passed. A process with a degraded check still serves, and one with a failed check doesn't.
+	Status HealthCheckStatus `json:"status"`
+}
+
+// HealthCheckStatus Whether it passed. A process with a degraded check still serves, and one with a failed check doesn't.
+type HealthCheckStatus string
+
+// InstallationStatus What runs in the installation and whether it works: its server processes, the systems they depend on, its job queues and its worker pools.
+type InstallationStatus struct {
+	// Dependencies The object store, the key service and the signer.
+	Dependencies []DependencyStatus `json:"dependencies"`
+
+	// Processes The server processes seen in the last minute, by mode and then by when they started.
+	Processes []ServerProcess `json:"processes"`
+
+	// Queues Every job queue.
+	Queues []QueueStatus `json:"queues"`
+
+	// VersionsAgree Whether all the processes run the same version and commit. It is false for a while during a rolling upgrade.
+	VersionsAgree bool `json:"versionsAgree"`
+
+	// WorkerPools Every account's worker pools, and the installation's public one when it has workers.
+	WorkerPools []WorkerPoolStatus `json:"workerPools"`
 }
 
 // LimitGrant One limit's granted value.
@@ -395,6 +500,48 @@ type PublicWorkerPoolResetRequest struct {
 	ReleaseBinding *bool `json:"releaseBinding,omitempty"`
 }
 
+// QueueStatus The jobs of one queue.
+type QueueStatus struct {
+	// Dead The jobs that used up their attempts and wait for an operator.
+	Dead int32 `json:"dead"`
+
+	// Name The queue.
+	Name string `json:"name"`
+
+	// OldestPendingSeconds How long the oldest pending job has been due, 0 without one.
+	OldestPendingSeconds int64 `json:"oldestPendingSeconds"`
+
+	// Pending The jobs that are due and wait for a scheduler.
+	Pending int32 `json:"pending"`
+
+	// Running The jobs a scheduler runs.
+	Running int32 `json:"running"`
+}
+
+// ServerProcess A server process, as it last reported itself. It reports every 15 seconds.
+type ServerProcess struct {
+	// Checks Its health checks, by name.
+	Checks []HealthCheck `json:"checks"`
+
+	// Commit The commit it was built from.
+	Commit string `json:"commit"`
+
+	// Id The process's ID, new each time it starts.
+	Id string `json:"id"`
+
+	// Mode What the process runs: serve, scheduler, or serve,scheduler for a process that runs both.
+	Mode string `json:"mode"`
+
+	// SeenAt When it last reported, in Unix seconds.
+	SeenAt int64 `json:"seenAt"`
+
+	// StartedAt When it started, in Unix seconds.
+	StartedAt int64 `json:"startedAt"`
+
+	// Version The version it runs.
+	Version string `json:"version"`
+}
+
 // Tier A tier: a set of features and a set of limit values.
 type Tier struct {
 	// Editable False for Enterprise, which holds every feature and no limit and which the operator can neither edit nor delete.
@@ -446,6 +593,30 @@ type TierPage struct {
 
 	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// WorkerPoolStatus The registered workers of one worker pool, by status.
+type WorkerPoolStatus struct {
+	// Account The ULID of the account the pool belongs to. Absent for the public workers.
+	Account *string `json:"account,omitempty"`
+
+	// Busy The workers that run one.
+	Busy int32 `json:"busy"`
+
+	// Drained The workers that take no new run.
+	Drained int32 `json:"drained"`
+
+	// Id The pool's ULID, or public for the installation's public workers.
+	Id string `json:"id"`
+
+	// Idle The workers that wait for a run.
+	Idle int32 `json:"idle"`
+
+	// Name The pool's name.
+	Name string `json:"name"`
+
+	// Offline The workers that stopped polling.
+	Offline int32 `json:"offline"`
 }
 
 // Cursor defines model for Cursor.
@@ -918,6 +1089,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /secrets/rotate (the `SecretsRotate` operationId).
 	SecretsRotate(ctx context.Context, params *SecretsRotateParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InstallationStatus Read the installation's status
+	//
+	// What every server process last said of itself, whether the systems they depend on work, and how far the queues and the worker pools are behind. An orchestrator should use each process's own health probes instead, which don't need the database.
+	//
+	// Corresponds with GET /status (the `InstallationStatus` operationId).
+	InstallationStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Tiers List tiers
 	//
@@ -1527,6 +1705,23 @@ func (c *Client) DeadJobRetry(ctx context.Context, id int64, params *DeadJobRetr
 // Corresponds with POST /secrets/rotate (the `SecretsRotate` operationId).
 func (c *Client) SecretsRotate(ctx context.Context, params *SecretsRotateParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSecretsRotateRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InstallationStatus Read the installation's status
+//
+// What every server process last said of itself, whether the systems they depend on work, and how far the queues and the worker pools are behind. An orchestrator should use each process's own health probes instead, which don't need the database.
+//
+// Corresponds with GET /status (the `InstallationStatus` operationId).
+func (c *Client) InstallationStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInstallationStatusRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -2790,6 +2985,33 @@ func NewSecretsRotateRequest(server string, params *SecretsRotateParams) (*http.
 	return req, nil
 }
 
+// NewInstallationStatusRequest constructs an http.Request for the InstallationStatus method
+func NewInstallationStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTiersRequest constructs an http.Request for the Tiers method
 func NewTiersRequest(server string, params *TiersParams) (*http.Request, error) {
 	var err error
@@ -3349,6 +3571,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /secrets/rotate (the `SecretsRotate` operationId).
 	SecretsRotateWithResponse(ctx context.Context, params *SecretsRotateParams, reqEditors ...RequestEditorFn) (*SecretsRotateResponse, error)
+
+	// InstallationStatusWithResponse Read the installation's status
+	//
+	// What every server process last said of itself, whether the systems they depend on work, and how far the queues and the worker pools are behind. An orchestrator should use each process's own health probes instead, which don't need the database.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /status (the `InstallationStatus` operationId).
+	InstallationStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*InstallationStatusResponse, error)
 
 	// TiersWithResponse List tiers
 	//
@@ -6213,6 +6444,108 @@ func (r SecretsRotateResponse) ContentType() string {
 	return ""
 }
 
+// InstallationStatusResponse200Headers the declared response headers of an HTTP 200 response for InstallationStatus
+type InstallationStatusResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// InstallationStatusResponse401Headers the declared response headers of an HTTP 401 response for InstallationStatus
+type InstallationStatusResponse401Headers struct {
+	WWWAuthenticate *string
+}
+
+// InstallationStatusResponse429Headers the declared response headers of an HTTP 429 response for InstallationStatus
+type InstallationStatusResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// InstallationStatusResponse503Headers the declared response headers of an HTTP 503 response for InstallationStatus
+type InstallationStatusResponse503Headers struct {
+	RetryAfter *int
+}
+
+type InstallationStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstallationStatus
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthenticated
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *InstallationStatusResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *InstallationStatusResponse401Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *InstallationStatusResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *InstallationStatusResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r InstallationStatusResponse) GetJSON200() *InstallationStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r InstallationStatusResponse) GetApplicationproblemJSON401() *Unauthenticated {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r InstallationStatusResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r InstallationStatusResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r InstallationStatusResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r InstallationStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r InstallationStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InstallationStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r InstallationStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // TiersResponse200Headers the declared response headers of an HTTP 200 response for Tiers
 type TiersResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -7256,6 +7589,21 @@ func (c *ClientWithResponses) SecretsRotateWithResponse(ctx context.Context, par
 		return nil, err
 	}
 	return ParseSecretsRotateResponse(rsp)
+}
+
+// InstallationStatusWithResponse Read the installation's status
+//
+// What every server process last said of itself, whether the systems they depend on work, and how far the queues and the worker pools are behind. An orchestrator should use each process's own health probes instead, which don't need the database.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /status (the `InstallationStatus` operationId).
+func (c *ClientWithResponses) InstallationStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*InstallationStatusResponse, error) {
+	rsp, err := c.InstallationStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInstallationStatusResponse(rsp)
 }
 
 // TiersWithResponse List tiers
@@ -10866,6 +11214,138 @@ func ParseSecretsRotateResponse(rsp *http.Response) (*SecretsRotateResponse, err
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers SecretsRotateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseInstallationStatusResponse parses an HTTP response from a InstallationStatusWithResponse call
+func ParseInstallationStatusResponse(rsp *http.Response) (*InstallationStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InstallationStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InstallationStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers InstallationStatusResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 401:
+		var headers InstallationStatusResponse401Headers
+		if values := rsp.Header.Values("WWW-Authenticate"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "WWW-Authenticate", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.WWWAuthenticate = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 429:
+		var headers InstallationStatusResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers InstallationStatusResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

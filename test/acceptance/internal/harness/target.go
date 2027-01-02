@@ -84,7 +84,7 @@ type process struct{}
 func (process) Name() capabilityprofile.Target { return capabilityprofile.TargetProcess }
 
 func (process) server(ctx context.Context, w *World, settings map[string]any) (*Server, error) {
-	return w.startProcess(ctx, settings)
+	return w.startProcess(ctx, "all", settings)
 }
 
 func (process) tenant(ctx context.Context, w *World, name string) (Tenant, error) {

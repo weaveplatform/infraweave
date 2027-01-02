@@ -46,7 +46,8 @@ func spanID(name string) []byte {
 
 // upload records a state's trace of the spans the table lists: each its
 // name, which {n} numbers when the row stands for many, its parent's name,
-// the second it starts in, its seconds, its error, if any, and one attribute.
+// the second it starts in, its seconds, its error, if any, and its
+// attributes, one after another with "; " between them.
 func (s *traceSteps) upload(ctx context.Context, token, state, run string, version int64, replica string, t *godog.Table) error {
 	trace := sha256.Sum256([]byte(run))
 	var spans []*tracev1.Span
@@ -79,10 +80,12 @@ func (s *traceSteps) upload(ctx context.Context, token, state, run string, versi
 			if v["error"] != "" {
 				span.Status = &tracev1.Status{Code: tracev1.Status_STATUS_CODE_ERROR, Message: v["error"]}
 			}
-			if key, value, ok := strings.Cut(v["attribute"], "="); ok {
-				span.Attributes = []*commonv1.KeyValue{{Key: key, Value: &commonv1.AnyValue{
-					Value: &commonv1.AnyValue_StringValue{StringValue: value},
-				}}}
+			for a := range strings.SplitSeq(v["attribute"], "; ") {
+				if key, value, ok := strings.Cut(a, "="); ok {
+					span.Attributes = append(span.Attributes, &commonv1.KeyValue{Key: key, Value: &commonv1.AnyValue{
+						Value: &commonv1.AnyValue_StringValue{StringValue: value},
+					}})
+				}
 			}
 			spans = append(spans, span)
 		}

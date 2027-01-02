@@ -1478,6 +1478,10 @@ func (UnimplementedStrict) RunTraceSpans(context.Context, RunTraceSpansRequestOb
 	return nil, &problem.NotImplementedError{OperationID: "runTraceSpans", Route: "GET /runs/{runId}/trace-spans"}
 }
 
+func (UnimplementedStrict) RunWorkerMetrics(context.Context, RunWorkerMetricsRequestObject) (RunWorkerMetricsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runWorkerMetrics", Route: "GET /runs/{runId}/worker-metrics"}
+}
+
 func (UnimplementedStrict) SamlDelete(context.Context, SamlDeleteRequestObject) (SamlDeleteResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "samlDelete", Route: "DELETE /saml"}
 }

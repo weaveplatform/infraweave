@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -139,6 +140,9 @@ type Writer interface {
 type Store interface {
 	Writer
 	Delete(ctx context.Context, store Name, key string) error
+	// Reach asks each bucket for an object no one stores, and fails unless
+	// every bucket answers that it has none.
+	Reach(ctx context.Context) error
 }
 
 // router is a Store over each logical store's bucket. An object of store
@@ -220,6 +224,35 @@ func end(span trace.Span, err error) {
 		span.SetStatus(codes.Error, err.Error())
 	}
 	span.End()
+}
+
+// unstored is a key no caller stores under.
+const unstored = "health-check"
+
+func (r *router) Reach(ctx context.Context) error {
+	var (
+		asked   = map[Bucket]bool{}
+		asking  sync.WaitGroup
+		answers = make([]error, len(Names()))
+	)
+	for i, n := range Names() {
+		b := r.buckets[n]
+		if asked[b] {
+			continue
+		}
+		asked[b] = true
+		asking.Go(func() {
+			body, err := r.Get(ctx, n, unstored)
+			switch {
+			case err == nil:
+				_ = body.Close()
+			case !errors.Is(err, ErrNotFound):
+				answers[i] = fmt.Errorf("bucket %s: %w", r.names[n], err)
+			}
+		})
+	}
+	asking.Wait()
+	return errors.Join(answers...)
 }
 
 func (r *router) Put(ctx context.Context, store Name, key string, rd io.Reader, size int64) (Object, error) {

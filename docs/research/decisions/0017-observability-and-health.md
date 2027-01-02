@@ -132,6 +132,46 @@ fails a request, a job or a run.
   the runner also exports the spans of a sampled trace to that collector;
   an export that fails is logged and changes nothing about the run.
 
+### Run diagnostics
+
+Once a run of OpenTofu 1.10 or later ends, a job measures the spans it
+recorded and stores the figures, which `runWorkerMetrics` answers.
+
+- **Figures.** Each state's length, its five slowest hooks and resources, its
+  failed resources by type and its errors; the run's five slowest provider and
+  module installs. A run's length is the sum of its states', so the time it
+  waited for a worker or a person isn't in it.
+- **Comparison.** The figures stand beside the 95th percentile of the stack's
+  finished tracked runs that applied in the 30 days before the run, or in
+  `comparisonWindowDays` of 1 to 90. A duration has no percentile until three of
+  those runs measured it.
+- **Slow.** A duration is slow when it takes more than twice the percentile
+  and at least 10 seconds longer; its severity is then `MAJOR`.
+- **Outcome.** `Run.workerFindings` is null until the run ends. Its category is
+  `Failed`, `Interrupted` (stopped, canceled, discarded or skipped), `Slow` (the
+  run or a state was slow), `Finished` (with findings) or `Healthy`.
+- **Findings,** judged once, over 30 days, when the run is measured:
+
+| Finding | Severity | When |
+|---|---|---|
+| `SlowState` | `MAJOR` | a state was slow |
+| `ProviderVersionConflict` | `MAJOR` | the run installed one provider at several versions |
+| `ProviderVersionChange` | `MINOR` | a provider's version differs from the stack's last measured tracked run |
+| `ProviderRegistryDuplicate` | `MINOR` | one provider came from both `registry.opentofu.org` and `registry.terraform.io` |
+| `SlowProviderInstallCacheDisabled` | `MINOR` | on a private pool and without a provider cache, an install was slow beside the stack's own earlier installs of that provider |
+
+- **Status.** `observabilityStatus.metrics` is `NOT_ELIGIBLE_TERRAFORM_VENDOR`
+  for Terraform, `NOT_ELIGIBLE` for any other tool, for OpenTofu before 1.10
+  and for a run no worker took, `PROCESSING` until the figures are stored,
+  `AVAILABLE`, and `UNAVAILABLE` when the run left no spans or an hour has passed
+  without figures.
+- **Deletion.** Deleting a run's logs deletes its figures and findings, which
+  hold the tool's messages. Its durations stay for later runs to be compared
+  with.
+
+Two of these rules are infraweave's own (DV-166): every slow state is `MAJOR`,
+and a provider's install is slow by the same test as a state.
+
 ### Metrics
 
 - **API.** Code records metrics through the OpenTelemetry metric API.
@@ -159,7 +199,7 @@ fails a request, a job or a run.
 | `infraweave.policy.duration` | histogram, seconds | `type` |
 | `infraweave.state.locks` | gauge | none |
 | `infraweave.ratelimit.rejections` | counter | `cost_class` |
-| `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`) |
+| `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`, and `max`, what `database.max_conns` allows) |
 | `infraweave.telemetry.export_failures` | counter | `signal` (`traces`, `metrics`, `logs`) |
 | `infraweave.build.info` | gauge, always 1 | `version`, `commit`, `goversion` |
 | `infraweave.integrity.orphans` | gauge | `column`, the column that holds IDs whose row is gone ([0004](0004-repository-architecture.md)) |
@@ -236,7 +276,7 @@ Checks per process mode:
 | Process mode | Startup checks | Readiness checks |
 |---|---|---|
 | `serve` | config decoded; schema at the version this binary expects (decision 0005); signing keys loaded (decision 0006); object storage bucket reachable | PostgreSQL answers `SELECT 1` through the pool |
-| `scheduler` | as `serve` for schema; every queue kind has a registered handler | PostgreSQL answers; the lease loop has completed a poll within twice its interval |
+| `scheduler` | as `serve`; every queue kind has a registered handler | PostgreSQL answers; the lease loop has completed a poll within twice its interval |
 | `launcher` | registered with the server with a valid pool token; the container runtime (Docker or Kubernetes) answers | the server answered a poll within three poll intervals; the runtime answers |
 | `vcs-agent` | connected to the server with a valid VCS agent pool token (decision 0012) | the server answered a poll within three poll intervals |
 | `flows-agent` | connected to the agent gateway with a valid Flows agent pool token; the container runtime answers ([0018](0018-flows-runtime.md)) | the gateway socket is open; the runtime answers |
@@ -247,7 +287,9 @@ Checks per process mode:
   operations that need it fail with their own errors and a degraded entry
   appears in `/readyz?verbose`, but the process stays ready: removing every
   replica from the load balancer would turn a storage outage into a total
-  outage.
+  outage. The check asks each bucket for an object that no one stores, so it
+  needs no permission beyond the server's own, and runs with the heartbeat
+  every 15 seconds, never within a probe.
 - `/readyz?verbose` and `/startupz?verbose` answer JSON
   `{"status": "ok"|"fail", "checks": {"<name>": {"status": …, "error": …}}}`.
   Without `verbose`, the body is `ok` or `fail`.
@@ -289,10 +331,17 @@ automatic disabling of
 nothing here.
 
 - **Where.** Each VCS, AWS and Azure integration, the account's Slack
-  integration and its Teams integration carry `health`: `status` (`UNKNOWN`, `HEALTHY` or `FAILING`), `lastSuccessAt`,
-  `lastFailureAt` and `lastError`. Its `code` is the HTTP status or
-  `unreachable`, and its `message` the first 512 characters of the
-  provider's answer, less any credential the request carried.
+  integration and its Teams integration carry `health`: `status`
+  (`UNKNOWN`, `HEALTHY` or `FAILING`), `lastSuccessAt`, `lastFailureAt` and
+  `lastError`. Its `code` is the HTTP status or `unreachable`, and its
+  `message` the first 512 characters of the provider's answer, less any
+  credential the request carried.
+- **Slack** answers most refusals with 200 and an error of its own. An error
+  about the app's token or its scopes is `unauthorized`, and the `code` is
+  Slack's error.
+- **A young Azure application's** refusals don't count. Microsoft Entra
+  refuses a new application until it has reached every directory server,
+  and infraweave waits for that.
 - **Rule.** `unauthorized`, `server_error` and `unreachable` are failures.
   `throttled` and `client_error` are neither a failure nor a success: the
   provider answered, and the request may have been at fault. Three failures
@@ -345,6 +394,14 @@ above it.
 | `infraweave.workerpool.controller.worker.creation.duration` | histogram, seconds | `worker_pool_id` |
 | `infraweave.workerpool.controller.run.startup.duration` | histogram, seconds | `worker_pool_id` |
 
+A poll's `outcome` is that of an outgoing call (§ Outgoing dependencies). A
+run's start-up runs from its assignment to its container's start, and a
+worker's creation from its resource's to its first registration. The
+controller's worker counts are its pools' `registered` and `ready` status
+counts, and only the replica that leads shows them. The chart's
+`metrics.enabled` adds a headless Service, so a scraper finds every replica,
+and its `telemetry.otlpEndpoint` turns the push on.
+
 #### Resources
 
 The process, request, connection and queue figures are the floor; storage,
@@ -380,7 +437,7 @@ and latest check results every 15 seconds. `installationStatus`,
 `GET /operator/v1/status` on the operator API, answers:
 
 - the processes seen in the last minute with their checks, and whether their
-  versions agree; `infraweave all` is one process of mode `serve,scheduler`;
+  versions and commits agree; `infraweave all` is one process of mode `serve,scheduler`;
 - the status of `objectstore`, `kek` and `signer`;
 - each queue's pending, running and dead jobs and its oldest pending age;
 - each worker pool's workers by status.
@@ -388,19 +445,28 @@ and latest check results every 15 seconds. `installationStatus`,
 It never replaces the probes: an orchestrator decides about one process from
 that process's own answer, which doesn't need the database to be read.
 
+A process deletes its record as it stops. The records of processes that could
+not are deleted after 10 minutes.
+
 #### Logs over OTLP
 
 Above the floor. `telemetry.logs.exporter` is `none` (default) or `otlp`,
 which sends each log line to the OTLP endpoint as well, with its trace and
-span IDs. Stdout is always written. Run logs are product data and are never
-exported. The launcher has `launcher.telemetry.logs.exporter`.
+span IDs as the record's own. Stdout is always written and `log.level` holds
+for both. Run logs are product data and are never exported, so the launcher's
+`runner output` lines stay on stdout. Lines about a failed export, and those
+before the exporter starts, are on stdout alone. The launcher has
+`launcher.telemetry.logs.exporter` and the worker controller
+`worker_controller.telemetry.logs.exporter`.
 
 #### Exemplars
 
 Above the floor. `http.server.request.duration` and
 `infraweave.queue.job.duration` carry the trace ID of a sampled request or
 job, in the OpenMetrics format and over OTLP, so a slow bucket leads to a
-trace.
+trace. `GET /metrics` answers OpenMetrics to a scraper that asks for it, as
+Prometheus does when its exemplar storage is on, and the plain format, which
+has no exemplars, to any other.
 
 #### Profiling
 

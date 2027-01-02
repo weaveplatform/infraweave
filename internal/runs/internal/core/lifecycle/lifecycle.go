@@ -136,6 +136,15 @@ type Compact struct {
 	StateVersion int64           `json:"stateVersion"`
 }
 
+// MeasureKind is the job that measures where a run that ended spent its
+// time, once its worker has uploaded the spans of its last state.
+var MeasureKind = queue.Kind{Name: "run.measure", Queue: queue.Default, Policy: queue.Ignore}
+
+// Measure is a MeasureKind job's payload.
+type Measure struct {
+	Run kernel.ULID `json:"run"`
+}
+
 // Actor is who moves or creates a run. Caller is the principal's caller
 // key, which a stack lock's holder is matched against, and Login the name
 // a transition records; the zero Actor is the server.
@@ -502,6 +511,15 @@ type Request struct {
 	DestroySkipped bool
 }
 
+// measure asks for run to be measured once it ends, if its tool records spans.
+func (l *Lifecycle) measure(ctx context.Context, run Run) error {
+	if !run.State.Terminal() || !run.ResolvedConfig.RecordsSpans() {
+		return nil
+	}
+	_, err := l.d.Jobs.EnqueueTx(ctx, MeasureKind, Measure{Run: run.ID}, queue.Account(run.Account.ULID), queue.UniqueKey(run.ID.String()))
+	return err //nolint:wrapcheck // the queue names the kind
+}
+
 // Transition moves req's run in the transaction ctx carries, so its row,
 // its transitions, its stack's projection, its event, its stack's run lock
 // and its stack's scheduling commit or roll back together. It locks the
@@ -594,6 +612,9 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 		if err != nil {
 			return Run{}, err //nolint:wrapcheck // the queue names the kind
 		}
+	}
+	if err := l.measure(ctx, run); err != nil {
+		return Run{}, err
 	}
 	if run.Type == kernel.RunTypeDestroy && run.State.Terminal() {
 		// Last, since deleting the stack deletes its runs with it.

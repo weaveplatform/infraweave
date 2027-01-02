@@ -14,6 +14,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	logs := &logSteps{w: w}
 	logs.register(sc)
 	(&traceSteps{w: w, logs: logs}).register(sc)
+	(&diagnosticSteps{w: w}).register(sc)
 	(&previewSteps{w: w, archives: map[string][]byte{}}).register(sc)
 	(&changeSteps{w: w}).register(sc)
 	(&trackedSteps{w: w}).register(sc)

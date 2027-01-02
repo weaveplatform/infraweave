@@ -21,7 +21,9 @@
 // Prometheus format and, when telemetry.metrics.exporter is otlp, pushes the
 // same instruments to the OTLP endpoint; Admin serves the scrape as GET
 // /metrics beside the probes. NewTraces is its tracer provider, which exports
-// sampled traces when telemetry.traces.exporter is otlp. Every provider also carries what the Go runtime
+// sampled traces when telemetry.traces.exporter is otlp. NewLogs adds to the
+// logger the export of its lines when telemetry.logs.exporter is otlp, save
+// those logged under Unexported. Every provider also carries what the Go runtime
 // and the operating system say the process uses. Gauge holds figures read from the database
 // between refreshes.
 // WebhookRejected records refused VCS signatures through an OpenTelemetry
@@ -43,8 +45,8 @@
 // # Dependencies
 //
 // It imports platform/httpkit/middleware for the router and the request ID,
-// platform/buildinfo for the version, the OpenTelemetry metric and trace API, SDK,
-// exporters and Go runtime instrumentation, and gopsutil for the process's
+// platform/buildinfo for the version, the OpenTelemetry metric, trace and log API, SDK,
+// exporters, slog bridge and Go runtime instrumentation, and gopsutil for the process's
 // memory and CPU time. internal/app and app/config import
 // it, and the agent process modes may (repo layout, agent-isolation).
 package observe

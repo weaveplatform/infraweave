@@ -73,7 +73,7 @@ func (s *Service) RotationDetails(ctx context.Context, in Rotation) Details {
 	d := Details{WebhookSecret: string(in.secret.Reveal()), WebhookURL: s.WebhookURL(in.Provider, in.ID)}
 	if in.Settings.AppID != "" && s.apps != nil {
 		app := s.apps.App(ctx, port.Integration{
-			ID: in.ID, Provider: in.Provider, Settings: in.Settings,
+			Account: in.Account, ID: in.ID, Provider: in.Provider, Settings: in.Settings,
 			Credential: in.credential.Reveal(), WebhookSecret: in.secret.Reveal(),
 		})
 		d.App = &app

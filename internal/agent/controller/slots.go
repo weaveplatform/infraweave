@@ -372,7 +372,8 @@ func (c *Controller) start(ctx context.Context, wp WorkerPool, h hosted, w Worke
 		Log: c.log.With("namespace", w.Namespace, "worker", w.Name),
 		Now: c.now, Version: c.version, OS: podOS, Arch: c.arch,
 		Endpoint: wp.Spec.Endpoint, Owner: &owner, Slot: &slotNumber, Retain: true, Store: s,
-		Inputs: s.inputs,
+		Inputs:  s.inputs,
+		Started: func(ctx context.Context, took time.Duration) { c.metrics.started(ctx, h.id.pool, took) },
 	})
 	if err != nil {
 		return nil, fmt.Errorf("worker controller: the slot's launcher: %w", err)

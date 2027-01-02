@@ -208,6 +208,8 @@ func TestUnitValidate(t *testing.T) {
 		"launcher.tool_mirror \"https:/":                      func(l *config.Launcher) { l.ToolMirror = "https:///x" },
 		"launcher.tool_mirror \"::\"":                         func(l *config.Launcher) { l.ToolMirror = "::" },
 		"launcher.telemetry.otlp.endpoint \"collector:4318\"": func(l *config.Launcher) { l.Telemetry.OTLP.Endpoint = "collector:4318" },
+		"launcher.telemetry.logs.exporter must be":            func(l *config.Launcher) { l.Telemetry.Logs.Exporter = "loki" },
+		"launcher.telemetry.metrics.exporter must be":         func(l *config.Launcher) { l.Telemetry.Metrics.Exporter = "statsd" },
 		"launcher.metadata holds":                             func(l *config.Launcher) { l.Metadata = many },
 		"launcher.metadata \"\"":                              func(l *config.Launcher) { l.Metadata = map[string]string{"": "v"} },
 		"launcher.admin_listen \"9091\"":                      func(l *config.Launcher) { l.AdminListen = "9091" },

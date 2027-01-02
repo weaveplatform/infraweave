@@ -14,6 +14,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -266,7 +268,7 @@ func (s *Store) Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 	if err != nil {
 		return fmt.Errorf("cloud: delete AWS integration %s: %w", id, sql.Unavailable(err))
 	}
-	return nil
+	return health.Delete(ctx, s.db, acct, internalerror.AWSIntegration, id) //nolint:wrapcheck // names the write
 }
 
 // attachmentColumns are an attachment's columns as scanAttachment reads

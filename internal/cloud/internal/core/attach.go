@@ -11,6 +11,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -113,7 +114,7 @@ func (s *Service) trust(ctx context.Context, i Integration, st stacksapi.Stack, 
 	}
 	inv := &kernel.Invalid{}
 	for _, sd := range all {
-		_, err := s.roles.Assume(ctx, Assumption{
+		_, err := s.roles.Assume(outbound.About(ctx, i.subject()), Assumption{
 			RoleARN: i.RoleARN, ExternalID: sd.id, Region: region, Duration: trustDuration,
 			SessionName: SessionName(kernel.NewULID(), st.Slug, account),
 		})

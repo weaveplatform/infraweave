@@ -9,8 +9,10 @@ import (
 	"sync"
 
 	"github.com/go-chi/chi/v5"
+	logscollector "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metricscollector "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	tracecollector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	logsv1 "go.opentelemetry.io/proto/otlp/logs/v1"
 	metricsv1 "go.opentelemetry.io/proto/otlp/metrics/v1"
 	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
@@ -20,7 +22,7 @@ import (
 const maxExport = 64 << 20
 
 // Collector is an OpenTelemetry collector for OTLP over HTTP with protobuf,
-// which keeps every metric and span it is sent.
+// which keeps every metric, span and log record it is sent.
 type Collector struct {
 	// URL is its base address, a telemetry.otlp.endpoint.
 	URL string
@@ -30,6 +32,23 @@ type Collector struct {
 	mu      sync.Mutex
 	metrics []*metricsv1.Metric
 	spans   []*tracev1.Span
+	logs    []LogRecord
+}
+
+// LogRecord is a log record and the service.name of the process it came from.
+type LogRecord struct {
+	Service string
+	Record  *logsv1.LogRecord
+}
+
+// Attribute is the record's attribute key as text, empty when it has none.
+func (l LogRecord) Attribute(key string) string {
+	for _, a := range l.Record.GetAttributes() {
+		if a.GetKey() == key {
+			return a.GetValue().GetStringValue()
+		}
+	}
+	return ""
 }
 
 // StartCollector serves a Collector on a loopback port.
@@ -63,6 +82,22 @@ func StartCollector(ctx context.Context) (*Collector, error) {
 		for _, resource := range in.GetResourceSpans() {
 			for _, scope := range resource.GetScopeSpans() {
 				c.spans = append(c.spans, scope.GetSpans()...)
+			}
+		}
+	})
+	r.Post("/v1/logs", func(w http.ResponseWriter, req *http.Request) {
+		var in logscollector.ExportLogsServiceRequest
+		if !export(w, req, &in, &logscollector.ExportLogsServiceResponse{}) {
+			return
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, resource := range in.GetResourceLogs() {
+			service := LogRecord{Record: &logsv1.LogRecord{Attributes: resource.GetResource().GetAttributes()}}.Attribute("service.name")
+			for _, scope := range resource.GetScopeLogs() {
+				for _, record := range scope.GetLogRecords() {
+					c.logs = append(c.logs, LogRecord{Service: service, Record: record})
+				}
 			}
 		}
 	})
@@ -104,6 +139,13 @@ func (c *Collector) Spans() []*tracev1.Span {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]*tracev1.Span(nil), c.spans...)
+}
+
+// Logs are the log records received so far, in order.
+func (c *Collector) Logs() []LogRecord {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]LogRecord(nil), c.logs...)
 }
 
 // Close stops the collector.

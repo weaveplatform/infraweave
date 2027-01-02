@@ -130,13 +130,17 @@ UPDATE jobs SET state = 'cancelled', finished_at = now() WHERE id = $1 AND state
 	return nil
 }
 
-// Stat is one logical queue's depth.
+// Stat is one logical queue's depth and how far it is behind.
 type Stat struct {
 	Queue Name
 	// Visible jobs are pending and due: ready to be claimed.
 	Visible int
 	// InFlight jobs are claimed and running.
 	InFlight int
+	// Dead jobs used up their attempts and wait for an operator.
+	Dead int
+	// Oldest is how long the oldest visible job has waited, 0 without one.
+	Oldest time.Duration
 }
 
 // Depth is how many jobs of a kind a logical queue holds in a state.
@@ -161,69 +165,22 @@ func (q *Queue) Depths(ctx context.Context) ([]Depth, error) {
 	return out, nil
 }
 
-// Dead counts the dead jobs of each logical queue, zero for a queue with
-// none.
-func (q *Queue) Dead(ctx context.Context) (map[Name]int, error) {
-	rows, err := tx.Q(ctx, q.q).Query(ctx, `SELECT queue, count(*) FROM jobs WHERE state = 'dead' GROUP BY queue`)
-	if err != nil {
-		return nil, fmt.Errorf("queue dead jobs: %w", sql.Unavailable(err))
-	}
-	out := map[Name]int{}
-	for _, n := range Queues {
-		out[n] = 0
-	}
-	var (
-		name Name
-		n    int
-	)
-	if _, err := pgx.ForEachRow(rows, []any{&name, &n}, func() error {
-		out[name] = n
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("queue dead jobs: %w", sql.Unavailable(err))
-	}
-	return out, nil
-}
-
-// OldestPending is how long each logical queue's oldest due job has waited,
-// zero for a queue with none.
-func (q *Queue) OldestPending(ctx context.Context) (map[Name]time.Duration, error) {
-	rows, err := tx.Q(ctx, q.q).Query(ctx, `SELECT queue, now() - min(run_at) FROM jobs
-		WHERE state = 'pending' AND run_at <= now() GROUP BY queue`)
-	if err != nil {
-		return nil, fmt.Errorf("queue oldest pending: %w", sql.Unavailable(err))
-	}
-	out := map[Name]time.Duration{}
-	for _, n := range Queues {
-		out[n] = 0
-	}
-	var (
-		name Name
-		age  time.Duration
-	)
-	if _, err := pgx.ForEachRow(rows, []any{&name, &age}, func() error {
-		out[name] = age
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("queue oldest pending: %w", sql.Unavailable(err))
-	}
-	return out, nil
-}
-
 // Stats reports every logical queue's depth, in Queues order, an empty
 // queue included.
 func (q *Queue) Stats(ctx context.Context) ([]Stat, error) {
 	rows, err := tx.Q(ctx, q.q).Query(ctx, `
 SELECT queue,
     count(*) FILTER (WHERE state = 'pending' AND run_at <= now()),
-    count(*) FILTER (WHERE state = 'running')
-FROM jobs WHERE state IN ('pending', 'running') GROUP BY queue`)
+    count(*) FILTER (WHERE state = 'running'),
+    count(*) FILTER (WHERE state = 'dead'),
+    coalesce(now() - min(run_at) FILTER (WHERE state = 'pending' AND run_at <= now()), '0')
+FROM jobs WHERE state IN ('pending', 'running', 'dead') GROUP BY queue`)
 	if err != nil {
 		return nil, fmt.Errorf("queue stats: %w", sql.Unavailable(err))
 	}
 	counts := map[Name]Stat{}
 	var s Stat
-	if _, err := pgx.ForEachRow(rows, []any{&s.Queue, &s.Visible, &s.InFlight}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&s.Queue, &s.Visible, &s.InFlight, &s.Dead, &s.Oldest}, func() error {
 		counts[s.Queue] = s
 		return nil
 	}); err != nil {

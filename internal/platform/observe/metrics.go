@@ -23,6 +23,7 @@ import (
 	prometheusexporter "go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 
@@ -48,6 +49,7 @@ const flushTimeout = 5 * time.Second
 type TelemetryConfig struct {
 	Metrics MetricsConfig `mapstructure:"metrics"`
 	Traces  TracesConfig  `mapstructure:"traces"`
+	Logs    LogsConfig    `mapstructure:"logs"`
 	OTLP    OTLPConfig    `mapstructure:"otlp"`
 	// AccountMetrics is GET /metrics/accounts.
 	AccountMetrics AccountMetricsConfig `mapstructure:"account_metrics"`
@@ -77,6 +79,7 @@ func TelemetryDefaults() TelemetryConfig {
 	return TelemetryConfig{
 		Metrics: MetricsConfig{Exporter: ExporterPrometheus},
 		Traces:  TracesConfig{Exporter: ExporterNone, SampleRatio: 0.1},
+		Logs:    LogsConfig{Exporter: ExporterNone},
 		AccountMetrics: AccountMetricsConfig{
 			Enabled:       true,
 			Collectors:    []string{CollectPublicWorkerPool, CollectWorkerPools, CollectUsage},
@@ -91,7 +94,7 @@ var ErrTelemetryConfig = errors.New("invalid telemetry configuration")
 // Validate rejects an exporter, sample ratio, endpoint or protocol
 // infraweave can't use.
 func (c TelemetryConfig) Validate() error {
-	errs := []error{c.AccountMetrics.validate()}
+	errs := []error{c.AccountMetrics.validate(), c.Logs.Validate("telemetry.logs")}
 	if e := c.Metrics.Exporter; e != ExporterPrometheus && e != ExporterOTLP {
 		errs = append(errs, fmt.Errorf("%w: telemetry.metrics.exporter must be %s or %s, got %q",
 			ErrTelemetryConfig, ExporterPrometheus, ExporterOTLP, e))
@@ -124,8 +127,9 @@ type Metrics struct {
 	provider *sdkmetric.MeterProvider
 	resource *resource.Resource
 	scrape   http.Handler
-	// failures and traceFailures count each signal's failed exports.
-	failures, traceFailures atomic.Int64
+	// failures, traceFailures and logFailures count each signal's failed
+	// exports.
+	failures, traceFailures, logFailures atomic.Int64
 }
 
 // NewMetrics builds the process's meter provider for the process mode mode.
@@ -144,8 +148,13 @@ func NewMetrics(ctx context.Context, c TelemetryConfig, mode string, log *slog.L
 	}
 	m := &Metrics{resource: processResource(mode, c.Environment), scrape: promhttp.HandlerFor(registry, promhttp.HandlerOpts{
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		// The plain format has no exemplars. A scraper that prefers
+		// OpenMetrics gets them.
+		EnableOpenMetrics: true,
 	})}
-	options := []sdkmetric.Option{sdkmetric.WithReader(scraped), sdkmetric.WithResource(m.resource)}
+	options := []sdkmetric.Option{
+		sdkmetric.WithReader(scraped), sdkmetric.WithResource(m.resource), sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter),
+	}
 	if c.Metrics.Exporter == ExporterOTLP {
 		pushed, err := otlpMetrics(ctx, c.OTLP)
 		if err != nil {
@@ -226,6 +235,7 @@ func (m *Metrics) register() error {
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
 			o.Observe(m.failures.Load(), metric.WithAttributes(attribute.String("signal", "metrics")))
 			o.Observe(m.traceFailures.Load(), metric.WithAttributes(attribute.String("signal", "traces")))
+			o.Observe(m.logFailures.Load(), metric.WithAttributes(attribute.String("signal", "logs")))
 			return nil
 		}))
 	return errors.Join(err, failed, measureProcess(m.provider))

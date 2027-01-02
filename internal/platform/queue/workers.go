@@ -114,6 +114,17 @@ func (r *Registry) Register(k Kind, h Handler, o HandlerOptions) error {
 	return nil
 }
 
+// Missing are those of kinds that have no handler.
+func (r *Registry) Missing(kinds []string) []string {
+	var out []string
+	for _, k := range kinds {
+		if _, ok := r.kinds[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // on is the registered kinds of queue n, the only ones its claims take: a
 // job of a kind this replica does not know, as during a rolling upgrade,
 // stays pending for one that does.
@@ -220,6 +231,8 @@ type Workers struct {
 	// the kind's feature, the infraweave.features.skipped metric.
 	// ref: decision 0011
 	skipped atomic.Int64
+	// pools are nil until Run.
+	pools atomic.Pointer[map[Name]*pool]
 	// attempts, latency and duration are nil until Measure.
 	attempts          metric.Int64Counter
 	latency, duration metric.Float64Histogram
@@ -271,6 +284,34 @@ type pool struct {
 	kinds []string
 	slots chan struct{}
 	wake  chan struct{}
+	// polled is when the pool last learned which jobs are due, or had no slot
+	// for one, in Unix nanoseconds.
+	polled atomic.Int64
+}
+
+// ErrStalled reports a queue whose jobs the workers stopped claiming.
+var ErrStalled = errors.New("the workers don't claim jobs")
+
+// Claiming fails when a pool has not completed a poll within twice
+// queue.poll_interval, as when its claim hangs or keeps failing. Workers that
+// don't run yet have completed none.
+//
+// ref: decision 0017 § "Health"
+func (w *Workers) Claiming() error {
+	pools := w.pools.Load()
+	if pools == nil {
+		return fmt.Errorf("%w: they have not started", ErrStalled)
+	}
+	for _, n := range Queues {
+		p, ok := (*pools)[n]
+		if !ok {
+			continue
+		}
+		if since := time.Since(time.Unix(0, p.polled.Load())); since > 2*w.cfg.PollInterval {
+			return fmt.Errorf("%w: the queue %s was last read %s ago", ErrStalled, n, since.Round(time.Millisecond))
+		}
+	}
+	return nil
 }
 
 // poke wakes the pool without blocking; one pending wake-up is enough.
@@ -301,8 +342,10 @@ func (w *Workers) Run(ctx context.Context) {
 			slots: make(chan struct{}, workers),
 			wake:  make(chan struct{}, 1),
 		}
+		pools[n].polled.Store(time.Now().UnixNano())
 		started = append(started, string(n), workers)
 	}
+	w.pools.Store(&pools)
 	w.log.Info("queue workers started", slog.Group("workers", started...))
 	var loops, running sync.WaitGroup
 	for _, p := range pools {
@@ -363,8 +406,10 @@ func (w *Workers) poll(ctx, base context.Context, p *pool, running *sync.WaitGro
 		if ctx.Err() != nil {
 			return
 		}
+		var err error
 		if free := cap(p.slots) - len(p.slots); free > 0 {
-			jobs, err := w.claim(ctx, p, free)
+			var jobs []Job
+			jobs, err = w.claim(ctx, p, free)
 			switch {
 			case err != nil && ctx.Err() == nil && !failing:
 				failing = true
@@ -387,6 +432,9 @@ func (w *Workers) poll(ctx, base context.Context, p *pool, running *sync.WaitGro
 					w.run(base, j)
 				})
 			}
+		}
+		if err == nil {
+			p.polled.Store(time.Now().UnixNano())
 		}
 		if w.waiting != nil {
 			w.waiting(p.name)

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Entra ID is eventually consistent, and gives an application-only caller,
@@ -54,18 +57,27 @@ func secretUnknown(err error) bool {
 	return ok && f.Code == "AADSTS7000215"
 }
 
-// youngApplications is the Graph client for one application created at
-// created: each call on it waits out Entra's replication of it.
+// youngApplications is the Graph client for one integration's application:
+// each call on it waits out Entra's replication of it.
 type youngApplications struct {
 	Applications
-	s       *Service
-	created time.Time
+	s  *Service
+	of AzureIntegration
 }
 
-// appsOf is the Graph client for the calls on an application created at
-// created. Its caller has checked that the installation has one.
-func (s *Service) appsOf(created time.Time) Applications {
-	return youngApplications{Applications: s.apps, s: s, created: created}
+// appsOf is the Graph client for the calls on i's application. Its caller has
+// checked that the installation has one.
+func (s *Service) appsOf(i AzureIntegration) Applications {
+	return youngApplications{Applications: s.apps, s: s, of: i}
+}
+
+// about is ctx for calls that tell whether i works. While Entra may not have
+// replicated i's application or its secret, a refusal tells nothing of it.
+func (s *Service) about(ctx context.Context, i AzureIntegration) context.Context {
+	if now := s.now(); now.Sub(i.CreatedAt) < azurePropagation || i.SecretAt != nil && now.Sub(*i.SecretAt) < azurePropagation {
+		return ctx
+	}
+	return outbound.About(ctx, outbound.Subject{Account: i.Account, Kind: internalerror.AzureIntegration, ID: i.ID})
 }
 
 // replicated calls try until it succeeds or fails for another reason than
@@ -75,7 +87,7 @@ func (y youngApplications) replicated(ctx context.Context, try func() error) err
 	for waited := time.Duration(0); ; waited += azureRetryEvery {
 		err := try()
 		now := y.s.now()
-		if err == nil || !replicating(err) || now.Sub(y.created) >= azurePropagation ||
+		if err == nil || !replicating(err) || now.Sub(y.of.CreatedAt) >= azurePropagation ||
 			max(waited, now.Sub(start)) >= azureRetryFor || y.s.wait(ctx, azureRetryEvery) != nil {
 			return err
 		}
@@ -88,19 +100,19 @@ func (y youngApplications) Delete(ctx context.Context, id string) error {
 
 func (y youngApplications) AddPassword(ctx context.Context, id string, expires time.Time) (pw ClientSecret, err error) {
 	err = y.replicated(ctx, func() error {
-		pw, err = y.Applications.AddPassword(ctx, id, expires)
+		pw, err = y.Applications.AddPassword(y.s.about(ctx, y.of), id, expires)
 		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
 	return pw, err //nolint:wrapcheck // as above
 }
 
 func (y youngApplications) RemovePassword(ctx context.Context, id, key string) error {
-	return y.replicated(ctx, func() error { return y.Applications.RemovePassword(ctx, id, key) })
+	return y.replicated(ctx, func() error { return y.Applications.RemovePassword(y.s.about(ctx, y.of), id, key) })
 }
 
 func (y youngApplications) Passwords(ctx context.Context, id string) (keys []string, err error) {
 	err = y.replicated(ctx, func() error {
-		keys, err = y.Applications.Passwords(ctx, id)
+		keys, err = y.Applications.Passwords(y.s.about(ctx, y.of), id)
 		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
 	return keys, err //nolint:wrapcheck // as above
@@ -108,16 +120,16 @@ func (y youngApplications) Passwords(ctx context.Context, id string) (keys []str
 
 func (y youngApplications) FederatedCredentials(ctx context.Context, id string) (held []FederatedCredential, err error) {
 	err = y.replicated(ctx, func() error {
-		held, err = y.Applications.FederatedCredentials(ctx, id)
+		held, err = y.Applications.FederatedCredentials(y.s.about(ctx, y.of), id)
 		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
 	return held, err //nolint:wrapcheck // as above
 }
 
 func (y youngApplications) AddFederatedCredential(ctx context.Context, id string, c FederatedCredential) error {
-	return y.replicated(ctx, func() error { return y.Applications.AddFederatedCredential(ctx, id, c) })
+	return y.replicated(ctx, func() error { return y.Applications.AddFederatedCredential(y.s.about(ctx, y.of), id, c) })
 }
 
 func (y youngApplications) DeleteFederatedCredential(ctx context.Context, id, name string) error {
-	return y.replicated(ctx, func() error { return y.Applications.DeleteFederatedCredential(ctx, id, name) })
+	return y.replicated(ctx, func() error { return y.Applications.DeleteFederatedCredential(y.s.about(ctx, y.of), id, name) })
 }

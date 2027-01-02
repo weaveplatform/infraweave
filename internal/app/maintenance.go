@@ -10,9 +10,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	operatorapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
+	"github.com/weaveplatform/infraweave/internal/platform/heartbeat"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/page"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	workersassembly "github.com/weaveplatform/infraweave/internal/workers/assembly"
 )
 
 // DeadJobs are the queue's dead jobs as the operator reaches them;
@@ -26,12 +28,19 @@ type DeadJobs interface {
 
 // Platform is what the installation's own operations reach, which no
 // domain owns: queue depths, dead jobs, and RotateKey, which rotates the
-// data key now and answers the new active key's ID. A nil member's
+// data key now and answers the new active key's ID. Processes, Dependencies
+// and Pools are what the installation's status joins. A nil member's
 // operations fail.
 type Platform struct {
 	Queues    QueueStats
 	Dead      DeadJobs
 	RotateKey func(context.Context) (uint32, error)
+	// Processes are the server processes that run.
+	Processes func(context.Context) ([]heartbeat.Process, error)
+	// Dependencies are the systems the whole installation depends on.
+	Dependencies IntegrationHealth
+	// Pools are every worker pool's workers.
+	Pools func(context.Context) ([]workersassembly.PoolStatus, error)
 }
 
 // deadJobsList names the dead-job list's cursors.

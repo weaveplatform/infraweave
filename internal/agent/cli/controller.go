@@ -65,6 +65,14 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // controller names the client
 			}
+			ctx := cmd.Context()
+			metrics, err := observe.NewMetrics(ctx, settings.Telemetry.Process(), "worker-controller", log)
+			if err != nil {
+				return err //nolint:wrapcheck // observe names the step
+			}
+			logs := observe.NewLogs(ctx, settings.Telemetry.Process(), "worker-controller", metrics, log)
+			defer flush(ctx, log, metrics, logs)
+			log = logs.Logger
 			host, _ := os.Hostname()
 			suffix := make([]byte, 4)
 			_, _ = rand.Read(suffix) // crypto/rand.Read never fails
@@ -72,11 +80,11 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 				Settings: settings, Clients: clients, Log: log,
 				Version: buildinfo.Version(), Arch: runtime.GOARCH,
 				Identity: host + "-" + hex.EncodeToString(suffix),
+				Meter:    metrics.Provider().Meter("infraweave/worker-controller"),
 			})
 			if err != nil {
 				return err //nolint:wrapcheck // controller names the setting
 			}
-			ctx := cmd.Context()
 			h := observe.NewHealth(time.Now)
 			h.Ready("kubernetes", c.Reachable)
 			h.Ready("synced", c.Synced)
@@ -84,7 +92,7 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 			srv, err := serve.Start(ctx, serve.Config{
 				Listen: serve.Defaults().Listen, AdminListen: settings.AdminListen,
 				Shutdown: serve.Shutdown{Timeout: shutdownTimeout}, Timeouts: serve.DefaultTimeouts(),
-			}, log, nil, observe.Probes(log, h))
+			}, log, nil, observe.Admin(log, h, observe.Routes{Metrics: metrics}))
 			if err != nil {
 				return err //nolint:wrapcheck // serve names the listener
 			}

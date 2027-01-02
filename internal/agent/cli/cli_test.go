@@ -121,6 +121,10 @@ func TestUnitLauncherServesItsProbes(t *testing.T) {
 			t.Fatalf("%s: %d %s", probe, code, body)
 		}
 	}
+	if code, body := get(t, "http://"+admin+"/metrics"); code != http.StatusOK || !strings.Contains(body, "infraweave_launcher_busy 0") ||
+		!strings.Contains(body, "go_goroutine_count ") || !strings.Contains(body, "process_memory_usage_bytes ") {
+		t.Errorf("/metrics: %d %s", code, body)
+	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("launcher: %v", err)

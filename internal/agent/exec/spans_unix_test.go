@@ -16,10 +16,12 @@ import (
 	"testing"
 
 	collectorpb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 const (
@@ -120,6 +122,74 @@ func TestUnitExecSpans(t *testing.T) {
 	}
 	if first := w.spans("INITIALIZING"); string(first["run"].GetSpanId()) != string(got["run"].GetSpanId()) {
 		t.Errorf("the states' root spans are %x and %x", first["run"].GetSpanId(), got["run"].GetSpanId())
+	}
+}
+
+// attribute is the text or the boolean of one of a span's attributes, nil
+// when it has none.
+func attribute(s *tracepb.Span, key string) any {
+	for _, a := range s.GetAttributes() {
+		if a.GetKey() != key {
+			continue
+		}
+		if b, ok := a.GetValue().GetValue().(*commonpb.AnyValue_BoolValue); ok {
+			return b.BoolValue
+		}
+		return a.GetValue().GetStringValue()
+	}
+	return nil
+}
+
+func TestUnitExecSpansNameHooksAndTheProviderCache(t *testing.T) {
+	for _, c := range []struct {
+		cache string
+		want  any
+	}{{"", false}, {"/cache", true}} {
+		w := newWorld(t)
+		w.tofu("")
+		w.h.Spec.Environment = []wire.RunSpecVariable{{Name: "TOKEN", WriteOnly: true}, {Name: "TF_PLUGIN_CACHE_DIR", Value: &c.cache}}
+		w.h.Secrets.Environment = map[string]string{"TOKEN": "s3cr3t-value"}
+		w.h.Spec.Hooks = map[string][]string{"before_plan": {": s3cr3t-value", ": " + strings.Repeat("é", 300)}}
+		if err := w.run(); err != nil {
+			t.Fatal(err)
+		}
+		got := w.spans("PLANNING")
+		if command := attribute(got["before_plan 1"], kernel.HookCommandAttribute); command != ": *****" {
+			t.Errorf("the hook's command is kept as %q", command)
+		}
+		if command := attribute(got["before_plan 2"], kernel.HookCommandAttribute); command != ": "+strings.Repeat("é", 198)+"…" {
+			t.Errorf("a long command is kept as %q", command)
+		}
+		if cached := attribute(got["PLANNING"], kernel.ProviderCacheAttribute); cached != c.want {
+			t.Errorf("with the cache %q the span says %v", c.cache, cached)
+		}
+	}
+	w := newWorld(t)
+	if err := w.run(); err != nil {
+		t.Fatal(err)
+	}
+	if cached := attribute(w.spans("PLANNING")["PLANNING"], kernel.ProviderCacheAttribute); cached != nil {
+		t.Errorf("a run of another tool says %v", cached)
+	}
+}
+
+// A word that ::add-mask names is in the hooks that came before it took
+// effect, and in the hook that names it.
+func TestUnitExecSpansHideWhatARunMasks(t *testing.T) {
+	w := newWorld(t)
+	w.h.Spec.Hooks = map[string][]string{"before_plan": {
+		": m4sk-w0rd", ": " + strings.Repeat("x", 195) + "m4sk-w0rd", "echo ::add-mask m4sk-w0rd",
+	}}
+	if err := w.run(); err != nil {
+		t.Fatal(err)
+	}
+	got := w.spans("PLANNING")
+	for hook, want := range map[string]string{
+		"before_plan 1": ": *****", "before_plan 2": ": " + strings.Repeat("x", 195) + "***…", "before_plan 3": "echo ::add-mask *****",
+	} {
+		if command := attribute(got[hook], kernel.HookCommandAttribute); command != want {
+			t.Errorf("the command of %s is kept as %q", hook, command)
+		}
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -126,8 +127,10 @@ type Deps struct {
 	CommitRuns   runsapi.CommitRuns
 	CheckFacts   runsapi.CheckFacts
 	Settings     Settings
-	Public       string
-	Log          *slog.Logger
+	// Health answers whether each integration works.
+	Health *health.Store
+	Public string
+	Log    *slog.Logger
 	// Events takes the reports of the jobs that end in failure.
 	Events              internalerror.Outbox
 	Objects             Objects
@@ -356,7 +359,7 @@ func New(d Deps) (*Domain, error) {
 		failures:     failures{db: d.DB, events: d.Events, stacks: d.Stacks, modules: d.Modules},
 		counts:       pg.New(d.DB, d.Keys),
 		modules:      d.Modules,
-		api: http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
+		api: http.New(integrations, d.Spaces, nil, limits).WithHealth(d.Health).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
 			WithModules(d.Modules),
 	}, nil
 }

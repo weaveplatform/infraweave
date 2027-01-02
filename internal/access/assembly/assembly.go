@@ -778,6 +778,11 @@ func (d *Domain) Cron() []cron.Task {
 	})
 }
 
+// LoadSigningKeys opens the keys that sign API and federation tokens.
+func (d *Domain) LoadSigningKeys(ctx context.Context) error {
+	return errors.Join(d.tokens.Load(ctx), d.federation.Load(ctx)) //nolint:wrapcheck // each names its purpose
+}
+
 // ReviewMetadata supplies the access-owned immutable context of run reviewers.
 func (d *Domain) ReviewMetadata() accessapi.ReviewMetadataReader {
 	if d == nil {

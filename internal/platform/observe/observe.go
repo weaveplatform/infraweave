@@ -3,14 +3,19 @@ package observe
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/pprof" //nolint:gosec // it also registers on http.DefaultServeMux, which nothing serves
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 )
@@ -36,7 +41,11 @@ type Health struct {
 	mu      sync.Mutex
 	startup []named
 	ready   []named
-	cache   map[string]result
+	// degrading checks leave the process ready when they fail.
+	degrading []named
+	cache     map[string]result
+	// last are the results of the last Refresh, by name.
+	last []Result
 
 	started  atomic.Bool
 	stopping atomic.Bool
@@ -71,6 +80,89 @@ func (h *Health) Ready(name string, c Check) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.ready = append(h.ready, named{"ready/" + name, name, c})
+}
+
+// Degrading adds a check that /readyz?verbose reports and that leaves the
+// process ready when it fails. Refresh alone runs it, so a dependency that
+// hangs holds up no probe.
+func (h *Health) Degrading(name string, c Check) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.degrading = append(h.degrading, named{"degrading/" + name, name, c})
+}
+
+// The states of a check.
+const (
+	CheckOK       = "ok"
+	CheckDegraded = "degraded"
+	CheckFailed   = "fail"
+)
+
+// Result is how a check last ended. Error is empty for one that passed.
+type Result struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
+// Refresh runs every check and keeps the results for the gauge and for
+// /readyz. A startup check that passed once is not run again and stays ok.
+// Checks that share a name are one, which the worse result names.
+func (h *Health) Refresh(ctx context.Context) []Result {
+	merged := map[string]status{}
+	merge := func(name string, s status) {
+		if had, ok := merged[name]; !ok || had.Status == CheckOK || s.Status == CheckFailed {
+			merged[name] = s
+		}
+	}
+	for name, s := range h.startupReport(ctx).Checks {
+		merge(name, s)
+	}
+	for name, s := range h.run(ctx, h.checks(readyChecks)).Checks {
+		merge(name, s)
+	}
+	for name, s := range h.run(ctx, h.checks(degradingChecks)).Checks {
+		if s.Status != CheckOK {
+			s.Status = CheckDegraded
+		}
+		merge(name, s)
+	}
+	out := make([]Result, 0, len(merged))
+	for _, name := range slices.Sorted(maps.Keys(merged)) {
+		out = append(out, Result{Name: name, Status: merged[name].Status, Error: merged[name].Error})
+	}
+	h.mu.Lock()
+	h.last = out
+	h.mu.Unlock()
+	return out
+}
+
+// latest are the results of the last Refresh.
+func (h *Health) latest() []Result {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.last
+}
+
+// Measure registers the gauge of the checks, which shows the results of the
+// last Refresh.
+func (h *Health) Measure(meter metric.Meter) error {
+	_, err := meter.Int64ObservableGauge("infraweave.health.check",
+		metric.WithDescription("1 for a health check that passes, 0 for one that fails or is degraded"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			for _, r := range h.latest() {
+				var v int64
+				if r.Status == CheckOK {
+					v = 1
+				}
+				o.Observe(v, metric.WithAttributes(attribute.String("check", r.Name)))
+			}
+			return nil
+		}))
+	if err != nil {
+		return fmt.Errorf("observe: health: %w", err)
+	}
+	return nil
 }
 
 // Stop makes /readyz answer 503 from now on, as shutdown begins.
@@ -124,22 +216,29 @@ func (h *Health) result(ctx context.Context, c named) error {
 	return err
 }
 
-func (h *Health) checks(startup bool) []named {
+// checks copies one of h's lists.
+func (h *Health) checks(list func(*Health) []named) []named {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if startup {
-		return append([]named(nil), h.startup...)
-	}
-	return append([]named(nil), h.ready...)
+	return slices.Clone(list(h))
 }
+
+func startupChecks(h *Health) []named   { return h.startup }
+func readyChecks(h *Health) []named     { return h.ready }
+func degradingChecks(h *Health) []named { return h.degrading }
 
 // startupReport is /startupz's answer: once every startup check has passed
 // it passes for good.
 func (h *Health) startupReport(ctx context.Context) report {
+	checks := h.checks(startupChecks)
 	if h.started.Load() {
-		return report{Status: "ok", Checks: map[string]status{}}
+		rep := report{Status: CheckOK, Checks: map[string]status{}}
+		for _, c := range checks {
+			rep.Checks[c.name] = status{Status: CheckOK}
+		}
+		return rep
 	}
-	rep := h.run(ctx, h.checks(true))
+	rep := h.run(ctx, checks)
 	if rep.Status == "ok" {
 		h.started.Store(true)
 	}
@@ -153,7 +252,13 @@ func (h *Health) readyReport(ctx context.Context) report {
 			"shutdown": {Status: "fail", Error: "shutting down"},
 		}}
 	}
-	return h.run(ctx, h.checks(false))
+	rep := h.run(ctx, h.checks(readyChecks))
+	for _, r := range h.latest() {
+		if _, shown := rep.Checks[r.Name]; r.Status == CheckDegraded && !shown {
+			rep.Checks[r.Name] = status{Status: r.Status, Error: r.Error}
+		}
+	}
+	return rep
 }
 
 // Probes is the admin listener's handler: GET /livez answers 200 while the

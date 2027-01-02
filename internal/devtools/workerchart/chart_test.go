@@ -352,7 +352,9 @@ func TestUnitWorkerChartHardensTheController(t *testing.T) {
 }
 
 func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
-	rel, err := render(t, "alpha", releaseNamespace, values())
+	v := values()
+	v["telemetry"] = map[string]any{"otlpEndpoint": "http://collector.example:4318", "logs": true}
+	rel, err := render(t, "alpha", releaseNamespace, v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,6 +372,9 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	s, err := controller.LoadSettings(flags)
 	if err != nil {
 		t.Fatalf("the controller refuses the chart's configuration: %v\n%s", err, config)
+	}
+	if s.Telemetry.Metrics.Exporter != "otlp" || s.Telemetry.Logs.Exporter != "otlp" || s.Telemetry.OTLP.Endpoint != "http://collector.example:4318" {
+		t.Errorf("telemetry: %+v", s.Telemetry)
 	}
 	if s.ClusterID != "cluster-one" || !slices.Equal(s.WatchNamespaces, []string{"pools-a", "pools-b"}) ||
 		s.LeaderElection.Name != "alpha-worker-controller" || s.LeaderElection.Namespace != releaseNamespace ||
@@ -584,6 +589,11 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 		}, "only Public pools"},
 		"an unknown coverage key":  {func(v map[string]any) { v["coverage"] = map[string]any{"enabled": true, "unknown": 1} }, "unknown"},
 		"a coverage switch string": {func(v map[string]any) { v["coverage"] = map[string]any{"enabled": "yes"} }, "enabled"},
+		"an unknown metrics key":   {func(v map[string]any) { v["metrics"] = map[string]any{"enabled": true, "port": 1} }, "port"},
+		"a metrics switch string":  {func(v map[string]any) { v["metrics"] = map[string]any{"enabled": "yes"} }, "enabled"},
+		"a collector with no scheme": {func(v map[string]any) {
+			v["telemetry"] = map[string]any{"otlpEndpoint": "collector:4318"}
+		}, "otlpEndpoint"},
 		"an unknown policy kind": {func(v map[string]any) {
 			v["initializationPolicyRef"] = map[string]any{"kind": "File", "name": "policy", "key": "p"}
 		}, "initializationPolicyRef"},
@@ -625,6 +635,46 @@ func TestUnitWorkerChartRendersWithoutOptionalInputs(t *testing.T) {
 		if strings.Contains(buf.String(), path) {
 			t.Fatalf("an unset %s is configured", path)
 		}
+	}
+}
+
+// metrics.enabled adds one Service, which finds every replica's admin port,
+// and changes nothing else.
+func TestUnitWorkerChartServesMetricsOnlyWhenEnabled(t *testing.T) {
+	rendered := func(t *testing.T, metrics any) []object {
+		t.Helper()
+		v := values()
+		if metrics != nil {
+			v["metrics"] = metrics
+		}
+		rel, err := render(t, "alpha", releaseNamespace, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return objects(t, rel)
+	}
+	same := func(a, b object) bool { return a.kind == b.kind && a.name == b.name && bytes.Equal(a.raw, b.raw) }
+	unset := rendered(t, nil)
+	if off := rendered(t, map[string]any{"enabled": false}); !slices.EqualFunc(off, unset, same) {
+		t.Fatal("metrics.enabled=false changes what the chart renders")
+	}
+	on := rendered(t, map[string]any{"enabled": true})
+	svc := decode[*corev1.Service](t, find(t, on, "Service", releaseNamespace, "alpha-worker-controller-metrics"))
+	rest := slices.DeleteFunc(slices.Clone(on), func(o object) bool { return o.kind == "Service" })
+	if !slices.EqualFunc(rest, unset, same) {
+		t.Error("metrics.enabled changes more than its Service")
+	}
+	pod := decode[*appsv1.Deployment](t, find(t, on, "Deployment", releaseNamespace, "alpha-worker-controller")).Spec.Template
+	for k, v := range svc.Spec.Selector {
+		if pod.Labels[k] != v {
+			t.Errorf("the Service selects %s=%s, which the controller's Pod does not carry", k, v)
+		}
+	}
+	if p := svc.Spec.Ports; len(svc.Spec.Selector) == 0 || svc.Spec.ClusterIP != corev1.ClusterIPNone || len(p) != 1 || p[0].Port != 9091 ||
+		!slices.ContainsFunc(pod.Spec.Containers[0].Ports, func(c corev1.ContainerPort) bool {
+			return c.Name == p[0].TargetPort.String() && c.ContainerPort == 9091
+		}) {
+		t.Errorf("the Service is %+v", svc.Spec)
 	}
 }
 

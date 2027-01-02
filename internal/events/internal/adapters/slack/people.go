@@ -25,7 +25,7 @@ func (c *Chat) ask(ctx context.Context, account kernel.AccountID, method string,
 	if err != nil {
 		return w, err
 	}
-	return w, c.client.call(ctx, w.Environment, method, formType, []byte(form.Encode()), out, bearer(w))
+	return w, c.client.call(about(ctx, account), w.Environment, method, formType, []byte(form.Encode()), out, bearer(w))
 }
 
 // Person is what Slack says of who sent r. They are in the team when the
@@ -113,7 +113,7 @@ func (c *Chat) Answer(ctx context.Context, account kernel.AccountID, address str
 		return fmt.Errorf("encode an answer to Slack: %w", err)
 	}
 	host := strings.TrimSuffix(c.client.hosts[w.Environment].Answers, "/")
-	_, err = c.client.post(ctx, host+address, "the answer's address", jsonType, body, nil)
+	_, err = c.client.post(about(ctx, account), host+address, "the answer's address", jsonType, body, nil)
 	return err
 }
 

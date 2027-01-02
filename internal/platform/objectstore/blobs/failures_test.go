@@ -39,6 +39,8 @@ func (broken) SignURL(context.Context, string, objectstore.Name, string, time.Du
 	return objectstore.Signed{}, errBucket
 }
 
+func (broken) Reach(context.Context) error { return errBucket }
+
 func job(t *testing.T, payload any) queue.Job {
 	t.Helper()
 	b, err := json.Marshal(payload)

@@ -19969,6 +19969,66 @@ paths:
         - rate-limit
       x-infraweave-subject: path:runId:run
       x-rest-style: field
+  /runs/{runId}/worker-metrics:
+    get:
+      description: |-
+        Metrics the workers reported while executing this run, next to the
+        same metrics across finished tracked runs of the same stack that
+        measured an apply, created within `comparisonWindowDays` before this
+        run. A run without metrics answers 404: `observabilityStatus.metrics`
+        says why. OpenTofu from 1.10 reports metrics; Terraform, Terragrunt and
+        other tools report none. Deleting the run's logs deletes its metrics.
+      operationId: runWorkerMetrics
+      x-infraweave-feature: runs
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunWorkerMetricsInput'
+          in: query
+          name: input
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunWorkerMetrics'
+          description: The workerMetrics result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run worker metrics
+      tags:
+        - Runs
+      x-graphql:
+        field: workerMetrics
+        operation: query
+        type: Run
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-subject: path:runId:run
+      x-rest-style: field
   /saml:
     delete:
       description: |-
@@ -37548,6 +37608,8 @@ components:
         hasAttachedStacks:
           description: Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
           type: boolean
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: The unique ID for managing the integration.
           type: string
@@ -37598,6 +37660,7 @@ components:
         - generateCredentialsInWorker
         - hasAttachedScans
         - hasAttachedStacks
+        - health
         - id
         - kind
         - labels
@@ -37995,6 +38058,8 @@ components:
         hasAttachedStacks:
           description: Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
           type: boolean
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: The unique ID for managing the integration.
           type: string
@@ -38038,6 +38103,7 @@ components:
         - credentialType
         - displayName
         - hasAttachedStacks
+        - health
         - id
         - labels
         - name
@@ -41631,6 +41697,45 @@ components:
       x-enum-descriptions:
         EMPTY: Default setting for self-hosted installations before SAML or OIDC is configured. Not valid in SaaS.
       x-graphql-type: IdentityProvider
+    IntegrationError:
+      description: Why the last failed call of an integration failed, null before the first one.
+      type: object
+      nullable: true
+      required: [code, message]
+      properties:
+        code:
+          description: >-
+            The HTTP status of the answer, or the provider's own error where it answers a refusal with a successful status, or unreachable when no answer came.
+          type: string
+        message:
+          description: >-
+            The start of the provider's answer, without any value the request was sent with.
+          type: string
+    IntegrationHealth:
+      description: Whether an integration works, from how the calls made with it have ended.
+      type: object
+      required: [lastError, lastFailureAt, lastSuccessAt, status]
+      properties:
+        lastError:
+          $ref: '#/components/schemas/IntegrationError'
+        lastFailureAt:
+          description: Unix timestamp (in seconds) of the last failed call, null before the first one.
+          format: int32
+          nullable: true
+          type: integer
+        lastSuccessAt:
+          description: >-
+            Unix timestamp (in seconds) of the last successful call, null before the first one. It can be up to a minute behind.
+          format: int32
+          nullable: true
+          type: integer
+        status:
+          $ref: '#/components/schemas/IntegrationHealthStatus'
+    IntegrationHealthStatus:
+      description: >-
+        Whether an integration works. It is UNKNOWN before the first call, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+      type: string
+      enum: [FAILING, HEALTHY, UNKNOWN]
     IntegrationsCount:
       properties:
         ai:
@@ -43828,8 +43933,13 @@ components:
         - PROCESSING
         - AVAILABLE
         - UNAVAILABLE
+        - ARCHIVE_AVAILABLE
       type: string
       x-enum-descriptions:
+        ARCHIVE_AVAILABLE: |-
+          ARCHIVE_AVAILABLE means the spans are past the span retention, so they
+          can no longer be queried, but the trace download still works. Only
+          traces report it.
         AVAILABLE: AVAILABLE means the data is stored and can be read.
         NOT_ELIGIBLE: NOT_ELIGIBLE means the run will never produce this data.
         NOT_ELIGIBLE_TERRAFORM_VENDOR: |-
@@ -47240,6 +47350,7 @@ components:
         - ProviderVersionConflict
         - SlowProviderInstallCacheDisabled
         - ProviderRegistryDuplicate
+        - SlowState
       type: string
       x-graphql-type: RunWorkerFindingType
     RunWorkerFindings:
@@ -47258,6 +47369,445 @@ components:
           $ref: '#/components/schemas/RunWorkerOutcome'
       type: object
       x-graphql-type: RunWorkerFindings
+    RunWorkerMetrics:
+      description: |-
+        A run's worker metrics grouped by what they describe, each measurement next
+        to the stack comparison it can be judged against. These are measurements
+        only: whether a value is slow is for the reader to decide, and whether the
+        metrics are complete is what `observabilityStatus.metrics` says.
+      properties:
+        comparison:
+          $ref: '#/components/schemas/RunWorkerMetricsComparison'
+        duration:
+          $ref: '#/components/schemas/RunWorkerMetricsDuration'
+        failedResources:
+          $ref: '#/components/schemas/RunWorkerMetricsFailedResources'
+        slowestModules:
+          description: |-
+            The modules the run spent the most time installing, longest first. The
+            run only reports the slowest few modules. Being at the top is not a
+            verdict: the slowest module of a fast run is not a slow module.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsModule'
+          type: array
+        slowestProviders:
+          description: |-
+            The providers the run spent the most time installing, longest first. The
+            run only reports the slowest few providers. Being at the top is not a
+            verdict: the slowest provider of a fast run is not a slow provider.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsProvider'
+          type: array
+        states:
+          description: |-
+            One entry per run state that either this run or the comparison runs
+            measured, in execution order. A state the worker does not trace has no
+            entry.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsState'
+          type: array
+      required:
+        - comparison
+        - duration
+        - failedResources
+        - slowestModules
+        - slowestProviders
+        - states
+      type: object
+      x-graphql-type: RunWorkerMetrics
+    RunWorkerMetricsComparison:
+      properties:
+        requiredRunCount:
+          description: |-
+            Number of comparison runs a p95 needs before it is published. Below it
+            every `p95Seconds` is null.
+          format: int32
+          type: integer
+        runCount:
+          description: |-
+            Number of comparison runs: the population a comparison could be drawn
+            from.
+          format: int32
+          type: integer
+        windowDays:
+          description: Days before the run's creation that comparison runs were drawn from.
+          format: int32
+          type: integer
+      required:
+        - requiredRunCount
+        - runCount
+        - windowDays
+      type: object
+      x-graphql-type: RunWorkerMetricsComparison
+    RunWorkerMetricsDiagnostic:
+      description: |-
+        An error or warning OpenTofu reported in its machine-readable UI. The fields
+        follow https://opentofu.org/docs/cli/commands/validate/#json.
+      properties:
+        detail:
+          description: |-
+            More detail about the problem, possibly over several paragraphs. Null
+            when OpenTofu reported none.
+          nullable: true
+          type: string
+        range:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnosticRange'
+        severity:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnosticSeverity'
+        snippet:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnosticSnippet'
+        summary:
+          description: A short description of the problem.
+          type: string
+      required:
+        - severity
+        - summary
+      type: object
+      x-graphql-type: RunWorkerMetricsDiagnostic
+    RunWorkerMetricsDiagnosticPosition:
+      description: One position in a configuration file.
+      properties:
+        byte:
+          description: Zero-based byte offset into the file.
+          format: int32
+          type: integer
+        column:
+          description: One-based count of Unicode characters from the start of the line.
+          format: int32
+          type: integer
+        line:
+          description: One-based line in the file.
+          format: int32
+          type: integer
+      required:
+        - byte
+        - column
+        - line
+      type: object
+      x-graphql-type: RunWorkerMetricsDiagnosticPosition
+    RunWorkerMetricsDiagnosticRange:
+      description: The part of a configuration file a diagnostic points at.
+      properties:
+        end:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnosticPosition'
+        filename:
+          description: Path of the file, relative to the working directory of OpenTofu.
+          type: string
+        start:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnosticPosition'
+      required:
+        - end
+        - filename
+        - start
+      type: object
+      x-graphql-type: RunWorkerMetricsDiagnosticRange
+    RunWorkerMetricsDiagnosticSeverity:
+      description: The severity OpenTofu gives a diagnostic.
+      enum:
+        - ERROR
+        - WARNING
+      type: string
+      x-enum-descriptions:
+        ERROR: A problem that stopped OpenTofu.
+        WARNING: A problem OpenTofu reported without stopping.
+      x-graphql-type: RunWorkerMetricsDiagnosticSeverity
+    RunWorkerMetricsDiagnosticSnippet:
+      description: An excerpt of the configuration around a diagnostic's range.
+      properties:
+        code:
+          description: The code around the range, possibly over several lines.
+          type: string
+        context:
+          description: |-
+            The block the code is in, such as `resource "aws_instance" "web"`. Null
+            when OpenTofu reported none.
+          nullable: true
+          type: string
+        highlightEndOffset:
+          description: |-
+            Zero-based character offset into `code` of the end of the expression the
+            diagnostic points at.
+          format: int32
+          type: integer
+        highlightStartOffset:
+          description: |-
+            Zero-based character offset into `code` of the start of the expression
+            the diagnostic points at.
+          format: int32
+          type: integer
+        startLine:
+          description: One-based line in the file of the first line of `code`.
+          format: int32
+          type: integer
+        values:
+          description: |-
+            Expression values that can explain the diagnostic. Empty when there are
+            none.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsDiagnosticValue'
+          type: array
+      required:
+        - code
+        - highlightEndOffset
+        - highlightStartOffset
+        - startLine
+        - values
+      type: object
+      x-graphql-type: RunWorkerMetricsDiagnosticSnippet
+    RunWorkerMetricsDiagnosticValue:
+      description: The value of one expression in a diagnostic's snippet.
+      properties:
+        statement:
+          description: A short description of the value, such as `is a string`.
+          type: string
+        traversal:
+          description: An HCL-like traversal, such as `var.instance_count`.
+          type: string
+      required:
+        - statement
+        - traversal
+      type: object
+      x-graphql-type: RunWorkerMetricsDiagnosticValue
+    RunWorkerMetricsDuration:
+      description: |-
+        A measured duration next to its stack comparison. Either side can be missing
+        on its own: a run that has not measured yet has a P95 but no seconds, a stack
+        with too few readings of this measurement has seconds but no P95.
+      properties:
+        p95Ratio:
+          description: |-
+            Ratio of this run's seconds to the p95Seconds. Null whenever either
+            seconds or p95Seconds is null.
+          nullable: true
+          type: number
+        p95Seconds:
+          description: |-
+            95th percentile of the same reading across the comparison runs. Null
+            unless there are at least `RunWorkerMetricsComparison.requiredRunCount`
+            data points.
+          nullable: true
+          type: number
+        p95Severity:
+          $ref: '#/components/schemas/RunObservabilitySeverity'
+        seconds:
+          description: This run's reading.
+          nullable: true
+          type: number
+      type: object
+      x-graphql-type: RunWorkerMetricsDuration
+    RunWorkerMetricsFailedResourceGroup:
+      properties:
+        count:
+          format: int32
+          type: integer
+        resourceType:
+          description: Resource type as the workflow tool names it, such as `aws_s3_bucket`.
+          type: string
+        runState:
+          $ref: '#/components/schemas/RunState'
+      required:
+        - count
+        - resourceType
+        - runState
+      type: object
+      x-graphql-type: RunWorkerMetricsFailedResourceGroup
+    RunWorkerMetricsFailedResources:
+      properties:
+        breakdown:
+          description: |-
+            The same count by run state and resource type, in execution order then
+            by type.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsFailedResourceGroup'
+          type: array
+        count:
+          description: |-
+            Resources that failed, summed over every run state and resource type. A
+            resource counts once per state it failed in, however many times it
+            failed there.
+          format: int32
+          type: integer
+      required:
+        - breakdown
+        - count
+      type: object
+      x-graphql-type: RunWorkerMetricsFailedResources
+    RunWorkerMetricsHook:
+      properties:
+        command:
+          description: |-
+            The hook's command line as the worker reports it, such as `./seed.sh`.
+            A hook can be a whole inline script, so a long command line is cut.
+          type: string
+        durationSeconds:
+          description: |-
+            Time the state spent on this hook, summed over every time the state ran
+            it in this phase.
+          type: number
+        phase:
+          description: |-
+            `before` or `after`, saying whether the hook ran before or after the
+            command of its run state.
+          type: string
+      required:
+        - command
+        - durationSeconds
+        - phase
+      type: object
+      x-graphql-type: RunWorkerMetricsHook
+    RunWorkerMetricsInput:
+      additionalProperties: false
+      description: Selects the days of runs that a run is compared with.
+      properties:
+        comparisonWindowDays:
+          description: |-
+            Days before the run's creation that comparison runs are drawn from, 1
+            through 90. Defaults to 30.
+          format: int32
+          maximum: 90
+          minimum: 1
+          nullable: true
+          type: integer
+      type: object
+      x-graphql-type: RunWorkerMetricsInput
+    RunWorkerMetricsModule:
+      properties:
+        installDurationSeconds:
+          description: |-
+            Time spent installing the module, summed over every run state that
+            installed it. An install covers the registry lookup, the download and
+            the read of the module's files. The workflow tool installs modules
+            during init. A hook that runs init again installs them a second time.
+            Both installs are summed, so the time can be twice the time of one
+            install.
+          type: number
+        local:
+          description: |-
+            Whether the source starts with `./` or `../`, such as `./modules/vpc`.
+            Installing a local module only reads its files. Two module calls with
+            the same relative source, such as `./modules/iam` in two packages, are
+            one module.
+          type: boolean
+        source:
+          description: Module source as the workflow tool reports it.
+          type: string
+      required:
+        - installDurationSeconds
+        - local
+        - source
+      type: object
+      x-graphql-type: RunWorkerMetricsModule
+    RunWorkerMetricsProvider:
+      properties:
+        address:
+          description: |-
+            Provider source address as the workflow tool reports it, such as
+            `registry.opentofu.org/hashicorp/aws`.
+          type: string
+        installDurationSeconds:
+          description: |-
+            Time spent installing the provider, summed over every run state that
+            installed it. The workflow tool installs providers during init. A hook
+            that runs init again installs them a second time. Both installs are
+            summed, so the time can be twice the time of one install.
+          type: number
+      required:
+        - address
+        - installDurationSeconds
+      type: object
+      x-graphql-type: RunWorkerMetricsProvider
+    RunWorkerMetricsResource:
+      properties:
+        address:
+          description: |-
+            Resource instance address as the workflow tool reports it, such as
+            `aws_s3_bucket.main` or `module.web.aws_instance.this[0]`.
+          type: string
+        durationSeconds:
+          description: |-
+            Time the state spent on this instance, summed over every operation it
+            performed on it. A plan state that both reads and refreshes an instance
+            reports the two together.
+          type: number
+        failed:
+          description: Whether this resource reported an error for this instance.
+          type: boolean
+        resourceType:
+          description: Resource type as the workflow tool names it, such as `aws_s3_bucket`.
+          type: string
+      required:
+        - address
+        - durationSeconds
+        - failed
+        - resourceType
+      type: object
+      x-graphql-type: RunWorkerMetricsResource
+    RunWorkerMetricsState:
+      properties:
+        duration:
+          $ref: '#/components/schemas/RunWorkerMetricsDuration'
+        errors:
+          description: |-
+            Error details for this failed state, in the order the worker reported
+            them. Empty when the state did not fail or no details were captured.
+            Null when an error could not be resolved.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsStateError'
+          nullable: true
+          type: array
+        failed:
+          description: |-
+            Whether this run ended in FAILED after an error occurred while executing
+            this state.
+          type: boolean
+        runState:
+          $ref: '#/components/schemas/RunState'
+        slowestHooks:
+          description: |-
+            The user hooks this state spent the most time on, longest first. The
+            state only reports the slowest few hooks. Null for a state that never
+            runs hooks. Empty for a state that can, but reported none.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsHook'
+          nullable: true
+          type: array
+        slowestResources:
+          description: |-
+            The resource instances this state spent the most time on, longest first.
+            The state only reports the slowest few resources. Being at the top is
+            not a judgement: the slowest instance of a fast state is not a slow
+            resource. Null for a state that never works on resources, such as
+            INITIALIZING. Empty for a state that can, but reported none.
+          items:
+            $ref: '#/components/schemas/RunWorkerMetricsResource'
+          nullable: true
+          type: array
+      required:
+        - duration
+        - failed
+        - runState
+      type: object
+      x-graphql-type: RunWorkerMetricsState
+    RunWorkerMetricsStateError:
+      properties:
+        diagnostic:
+          $ref: '#/components/schemas/RunWorkerMetricsDiagnostic'
+        message:
+          description: |-
+            The exception message, or the diagnostic's summary and detail in the
+            same format.
+          type: string
+        resourceAddress:
+          description: |-
+            Resource instance address the error came from, such as `aws_s3_bucket.main`
+            or `module.web.aws_instance.this[0]`. Null when the error is not tied to a
+            single resource.
+          nullable: true
+          type: string
+      required:
+        - message
+      type: object
+      x-graphql-type: RunWorkerMetricsStateError
     RunWorkerOutcome:
       properties:
         category:
@@ -49042,6 +49592,8 @@ components:
     SlackIntegration:
       description: The Slack workspace an account is connected to.
       properties:
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         slackEnvironment:
           $ref: '#/components/schemas/SlackEnvironment'
         teamID:
@@ -49051,6 +49603,7 @@ components:
           description: Name of the Slack workspace
           type: string
       required:
+        - health
         - slackEnvironment
         - teamID
         - teamName
@@ -52024,12 +52577,15 @@ components:
     TeamsIntegration:
       description: The teams an account is connected to.
       properties:
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         teams:
           description: The teams, by name.
           items:
             $ref: '#/components/schemas/TeamsTeam'
           type: array
       required:
+        - health
         - teams
       type: object
     TeamsTeam:
@@ -53386,6 +53942,8 @@ components:
           type: string
         details:
           $ref: '#/components/schemas/VCSIntegrationDetails'
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: |-
             The ID of the integration, unique per account and VCS type. This
@@ -53416,6 +53974,7 @@ components:
       required:
         - createdAt
         - description
+        - health
         - id
         - isDefault
         - labels

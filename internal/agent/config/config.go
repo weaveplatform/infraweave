@@ -107,17 +107,48 @@ type Launcher struct {
 	Cloud      Cloud             `mapstructure:"cloud"`
 }
 
-// Telemetry is launcher.telemetry.
+// Telemetry is launcher.telemetry, and worker_controller.telemetry.
 type Telemetry struct {
-	OTLP OTLP `mapstructure:"otlp"`
+	Metrics observe.MetricsConfig `mapstructure:"metrics"`
+	Logs    observe.LogsConfig    `mapstructure:"logs"`
+	OTLP    OTLP                  `mapstructure:"otlp"`
 }
 
-// OTLP is launcher.telemetry.otlp.
+// Validate refuses an exporter that does not exist and an endpoint that is no
+// URL. prefix is the settings' key, such as launcher.telemetry.
+func (t Telemetry) Validate(prefix string) error {
+	var errs []error
+	if e := t.Metrics.Exporter; e != observe.ExporterPrometheus && e != observe.ExporterOTLP {
+		errs = append(errs, fmt.Errorf("%w: %s.metrics.exporter must be %s or %s, got %q",
+			ErrConfig, prefix, observe.ExporterPrometheus, observe.ExporterOTLP, e))
+	}
+	if err := t.Logs.Validate(prefix + ".logs"); err != nil {
+		errs = append(errs, fmt.Errorf("%w: %w", ErrConfig, err))
+	}
+	if e := t.OTLP.Endpoint; e != "" && !isHTTP(e) {
+		errs = append(errs, fmt.Errorf("%w: %s.otlp.endpoint %q: want an http or https URL", ErrConfig, prefix, e))
+	}
+	return errors.Join(errs...)
+}
+
+// Process is t as the settings of the process's own telemetry, which goes
+// over HTTP as the runs' traces do.
+func (t Telemetry) Process() observe.TelemetryConfig {
+	return observe.TelemetryConfig{
+		Metrics: t.Metrics,
+		Logs:    t.Logs,
+		OTLP:    observe.OTLPConfig{Endpoint: t.OTLP.Endpoint, Protocol: observe.ProtocolHTTP},
+	}
+}
+
+// OTLP is where telemetry goes.
 type OTLP struct {
 	// Endpoint is the base URL of the operator's OpenTelemetry collector,
-	// such as https://collector:4318, which each runner also sends the spans
-	// of a sampled run to, over HTTP. Empty sends them to none; the run's own
-	// trace is kept either way.
+	// such as https://collector:4318, which takes the metrics and logs
+	// the otlp exporters send. A launcher's runners also send it the spans of a sampled
+	// run. Empty sends the spans to none, the run's own trace being kept either
+	// way, and leaves the exporters' collector to the standard
+	// OTEL_EXPORTER_OTLP_* variables.
 	Endpoint string `mapstructure:"endpoint"`
 }
 
@@ -362,7 +393,16 @@ func Defaults() Config {
 		MaxRequestsBurst:     100,
 		AdminListen:          ":9091",
 		Log:                  observe.LogDefaults(),
+		Telemetry:            TelemetryDefaults(),
 	}}
+}
+
+// TelemetryDefaults serve the metrics to a scrape and push nothing.
+func TelemetryDefaults() Telemetry {
+	return Telemetry{
+		Metrics: observe.MetricsConfig{Exporter: observe.ExporterPrometheus},
+		Logs:    observe.LogsConfig{Exporter: observe.ExporterNone},
+	}
 }
 
 // VendorRunnerImage is the immutable environment used when neither the
@@ -406,14 +446,10 @@ func (c Launcher) Validate() error {
 	if c.CacheDir == "" {
 		bad("launcher.cache_dir is required")
 	}
-	for _, s := range []struct{ name, value string }{
-		{"launcher.tool_mirror", c.ToolMirror},
-		{"launcher.telemetry.otlp.endpoint", c.Telemetry.OTLP.Endpoint},
-	} {
-		if s.value != "" && !isHTTP(s.value) {
-			bad("%s %q: want an http or https URL", s.name, s.value)
-		}
+	if c.ToolMirror != "" && !isHTTP(c.ToolMirror) {
+		bad("launcher.tool_mirror %q: want an http or https URL", c.ToolMirror)
 	}
+	errs = append(errs, c.Telemetry.Validate("launcher.telemetry"))
 	if c.StateLockTimeout < 0 {
 		bad("launcher.state_lock_timeout must not be negative, got %s", c.StateLockTimeout)
 	}

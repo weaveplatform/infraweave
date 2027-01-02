@@ -106,7 +106,7 @@ func TestUnitEveryGraphCallOnAnApplicationJustCreatedIsRetriedUntilItReplicates(
 		for _, fail := range []error{denied(), missing()} {
 			l := &lagging{fail: fail, n: 2}
 			svc, waits, created := lagUnit(l)
-			if err := call(t.Context(), svc.appsOf(created)); err != nil {
+			if err := call(t.Context(), svc.appsOf(AzureIntegration{CreatedAt: created})); err != nil {
 				t.Errorf("%s after %v = %v", name, fail, err)
 			}
 			if !slices.Equal(l.calls, []string{name, name, name}) || !slices.Equal(*waits, []time.Duration{azureRetryEvery, azureRetryEvery}) {
@@ -132,7 +132,7 @@ func TestUnitAGraphRefusalThatIsNoReplicationDelayIsAnsweredAtOnce(t *testing.T)
 	} {
 		l := &lagging{fail: c.fail, n: 1}
 		svc, waits, created := lagUnit(l)
-		if err := svc.appsOf(created.Add(-c.age)).Delete(t.Context(), "id"); !errors.Is(err, c.fail) || len(*waits) != 0 {
+		if err := svc.appsOf(AzureIntegration{CreatedAt: created.Add(-c.age)}).Delete(t.Context(), "id"); !errors.Is(err, c.fail) || len(*waits) != 0 {
 			t.Errorf("%s: %v after %d waits", name, err, len(*waits))
 		}
 	}
@@ -141,13 +141,13 @@ func TestUnitAGraphRefusalThatIsNoReplicationDelayIsAnsweredAtOnce(t *testing.T)
 func TestUnitALastingGraphRefusalIsAnsweredWithGraphsOwnFailure(t *testing.T) {
 	l := &lagging{fail: denied(), n: 1000}
 	svc, waits, created := lagUnit(l)
-	if err := svc.appsOf(created).Delete(t.Context(), "id"); !errors.Is(err, l.fail) || len(*waits) != int(azureRetryFor/azureRetryEvery) {
+	if err := svc.appsOf(AzureIntegration{CreatedAt: created}).Delete(t.Context(), "id"); !errors.Is(err, l.fail) || len(*waits) != int(azureRetryFor/azureRetryEvery) {
 		t.Fatalf("a lasting refusal = %v after %d waits", err, len(*waits))
 	}
 	// A request that ends while waiting still says what Graph answered.
 	svc, _, created = lagUnit(l)
 	svc.wait = func(context.Context, time.Duration) error { return context.Canceled }
-	if err := svc.appsOf(created).Delete(t.Context(), "id"); !errors.Is(err, l.fail) {
+	if err := svc.appsOf(AzureIntegration{CreatedAt: created}).Delete(t.Context(), "id"); !errors.Is(err, l.fail) {
 		t.Fatalf("a cancelled wait = %v", err)
 	}
 }

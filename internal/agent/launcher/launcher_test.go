@@ -28,6 +28,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/weaveplatform/infraweave/internal/agent/agenttest"
 	"github.com/weaveplatform/infraweave/internal/agent/client"
@@ -79,6 +80,8 @@ type world struct {
 	store launcher.Store
 	// resources, when set, reads the host's figures.
 	resources launcher.Resources
+	// metrics, when set, take the launchers' figures.
+	metrics *agenttest.Metrics
 	// inputs, when set, resolves each assignment's phase-scoped inputs.
 	inputs launcher.Inputs
 	// cloud assumes the runs' cloud roles.
@@ -117,8 +120,12 @@ func (w *world) config() config.Launcher {
 
 func (w *world) launcher(t *testing.T) *launcher.Launcher {
 	t.Helper()
+	var meter metric.Meter
+	if w.metrics != nil {
+		meter = w.metrics.Meter()
+	}
 	l, err := launcher.New(launcher.Deps{
-		Config: w.config(), Doer: w.srv.Client(), Executor: w.exec, Sources: w.sources,
+		Meter: meter, Config: w.config(), Doer: w.srv.Client(), Executor: w.exec, Sources: w.sources,
 		Tools:   w.tools,
 		Log:     slog.New(slog.NewTextHandler(w.log, nil)),
 		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs, Cloud: w.cloud,

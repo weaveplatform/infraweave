@@ -86,7 +86,8 @@ UPDATE teams_app_config SET tenant_id = NULL, app_id = NULL, client_secret_seale
 
 // DisconnectOwn forgets the teams of account that app connected.
 func (t *TeamsStore) DisconnectOwn(ctx context.Context, account kernel.AccountID, app string) error {
-	return t.s.write(ctx, "disconnect a Teams bot", `DELETE FROM teams_integrations WHERE account_id = $1 AND app_id = $2`, account, app)
+	return t.s.disconnect(ctx, "disconnect a Teams bot", teamsConnections,
+		`DELETE FROM teams_integrations WHERE account_id = $1 AND app_id = $2 RETURNING account_id`, account, app)
 }
 
 // SaveCode keeps the hash of a code that connects a team to account.
@@ -258,8 +259,8 @@ DELETE FROM teams_channels c USING held WHERE c.account_id = held.account_id AND
 
 // DisconnectTeam forgets the team id that was connected with app by at.
 func (t *TeamsStore) DisconnectTeam(ctx context.Context, app, id string, at time.Time) error {
-	return t.s.write(ctx, "disconnect a team",
-		`DELETE FROM teams_integrations WHERE app_id = $1 AND team_id = $2 AND connected_at <= $3`, app, id, at)
+	return t.s.disconnect(ctx, "disconnect a team", teamsConnections,
+		`DELETE FROM teams_integrations WHERE app_id = $1 AND team_id = $2 AND connected_at <= $3 RETURNING account_id`, app, id, at)
 }
 
 var _ joining.Store = (*TeamsStore)(nil)

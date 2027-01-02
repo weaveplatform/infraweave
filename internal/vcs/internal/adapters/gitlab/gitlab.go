@@ -125,7 +125,7 @@ func (p *Provider) client(in port.Integration) (*gitlab.Client, host, error) {
 	base, _ := url.Parse(h.api) // hostOf has validated the absolute API URL.
 	c, err := gitlab.NewClient(tok,
 		gitlab.WithBaseURL(h.api),
-		gitlab.WithHTTPClient(outbound.Client(routeTransport{base: base, next: p.rt})),
+		gitlab.WithHTTPClient(outbound.Client(outbound.For(in.Subject(), routeTransport{base: base, next: p.rt}))),
 		gitlab.WithoutRetries(),
 		gitlab.WithCustomLimiter(rate.NewLimiter(rate.Inf, 0)),
 	)

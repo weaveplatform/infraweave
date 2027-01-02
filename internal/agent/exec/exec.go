@@ -632,7 +632,7 @@ func (r *run) steps(ctx context.Context, lists ...[]step) string {
 				return ""
 			}
 			if s.hook != "" {
-				r.spans.beginHook(s.hook)
+				r.spans.beginHook(s.hook, s.text)
 			}
 			d := r.step(ctx, s)
 			if s.hook != "" {
@@ -812,8 +812,10 @@ func (r *run) close(ctx context.Context) {
 	}
 	// What the after_run hooks did is left, which the worker API takes no
 	// object of, since the run has ended.
-	if data, err := r.spans.take(r.resource(), "", MaxTrace); err == nil {
+	if data, err := r.taken(ctx, ""); err == nil {
 		r.export(ctx, data)
+	} else {
+		r.d.Log.WarnContext(ctx, "trace not exported", "run", r.h.Run, "error", err)
 	}
 	r.exports.Wait()
 	if err := r.log.Close(ctx); err != nil {

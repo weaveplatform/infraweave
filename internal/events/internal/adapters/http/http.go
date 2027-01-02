@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 )
 
 // Inbox is what the operations call; *inbox.Service is one.
@@ -37,6 +38,7 @@ type Server struct {
 	slack        Slack
 	teams        Teams
 	log          *slog.Logger
+	health       *health.Store
 }
 
 // Deps are what the operations call. Spaces names the spaces of webhooks,
@@ -53,6 +55,8 @@ type Deps struct {
 	Slack        Slack
 	Teams        Teams
 	Log          *slog.Logger
+	// Health answers whether the Slack and the Teams integration work.
+	Health *health.Store
 }
 
 // New returns the partial over d.
@@ -61,6 +65,7 @@ func New(d Deps) Server {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	return Server{
+		health:       d.Health,
 		inbox:        d.Inbox,
 		trail:        d.Trail,
 		webhooks:     d.Webhooks,

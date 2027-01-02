@@ -318,17 +318,23 @@ func (w *World) StartServer(ctx context.Context, settings map[string]any) (*Serv
 	return w.target().server(ctx, w, settings)
 }
 
-// startProcess runs one more infraweave all on the scenario's database,
+// StartMode runs one more infraweave mode, such as scheduler, as StartServer
+// runs infraweave all.
+func (w *World) StartMode(ctx context.Context, mode string) (*Server, error) {
+	return w.startProcess(ctx, mode, nil)
+}
+
+// startProcess runs one more infraweave mode on the scenario's database,
 // with settings over ServerConfig's server settings.
-func (w *World) startProcess(ctx context.Context, settings map[string]any) (*Server, error) {
+func (w *World) startProcess(ctx context.Context, mode string, settings map[string]any) (*Server, error) {
 	if !slices.Contains(w.Tags, "@postgres") {
 		return nil, errNeedsPostgres
 	}
-	db, err := w.Database(ctx)
+	dsn, err := w.dsn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	config, err := ServerConfig(db.DSN, w.Objects(), settings)
+	config, err := ServerConfig(dsn, w.Objects(), settings)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +349,20 @@ func (w *World) startProcess(ctx context.Context, settings map[string]any) (*Ser
 	if config, err = w.objectStore(ctx, config); err != nil {
 		return nil, err
 	}
-	return w.Launch(ctx, "all", config)
+	return w.Launch(ctx, mode, config)
+}
+
+// dsn is the address of the scenario's database: its own PostgreSQL's when it
+// has one.
+func (w *World) dsn(ctx context.Context) (string, error) {
+	if w.OwnPG != nil {
+		return w.OwnPG.DSN, nil
+	}
+	db, err := w.Database(ctx)
+	if err != nil {
+		return "", err
+	}
+	return db.DSN, nil
 }
 
 // objectStore is config with, for an @objectstore scenario, the s3 driver

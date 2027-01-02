@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"k8s.io/client-go/rest"
@@ -71,17 +71,41 @@ func TestUnitWorkerControllerRunsUntilItsContextEnds(t *testing.T) {
 	controllerEnvironment(t)
 	api := httptest.NewServer(http.NotFoundHandler())
 	defer api.Close()
+	pushed := make(chan string, 1)
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case pushed <- r.URL.Path:
+		default:
+		}
+	}))
+	defer collector.Close()
+	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_TELEMETRY_METRICS_EXPORTER", "otlp")
+	t.Setenv("INFRAWEAVE_WORKER_CONTROLLER_TELEMETRY_OTLP_ENDPOINT", collector.URL)
 	cmd := cli.WorkerControllerCmd(func() (*rest.Config, error) { return &rest.Config{Host: api.URL}, nil })
 	cmd.SetArgs([]string{"--admin-listen", "127.0.0.1:0"})
-	var out bytes.Buffer
-	cmd.SetOut(&out)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	pr, pw := io.Pipe()
+	cmd.SetOut(pw)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if err := cmd.ExecuteContext(ctx); err != nil {
-		t.Fatalf("%v: %s", err, out.String())
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.ExecuteContext(ctx)
+		_ = pw.Close()
+	}()
+	log := logged(pr)
+	if _, ok := await(t, log, "worker controller starting")["fips140"]; !ok {
+		t.Error("the controller did not log its build")
 	}
-	if !strings.Contains(out.String(), `"msg":"worker controller starting"`) || !strings.Contains(out.String(), `"fips140":`) {
-		t.Fatalf("the controller did not log its build: %s", out.String())
+	admin, _ := await(t, log, "listening")["admin"].(string)
+	if code, body := get(t, "http://"+admin+"/metrics"); code != http.StatusOK || !strings.Contains(body, "infraweave_build_info{") {
+		t.Errorf("/metrics: %d %s", code, body)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if path := <-pushed; path != "/v1/metrics" {
+		t.Errorf("the metrics went to %q", path)
 	}
 }
 

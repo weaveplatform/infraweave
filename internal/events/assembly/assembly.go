@@ -46,6 +46,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/outbound"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -264,6 +265,7 @@ type Deps struct {
 	Webhooks WebhookSettings
 	Streams  StreamSettings
 	Slack    SlackSettings
+	Health   *health.Store
 	Teams    TeamsSettings
 	// Retention is how long the outbox keeps an event, and so how far back a
 	// stream goes on.
@@ -312,6 +314,7 @@ type Objects = calling.Bodies
 
 // Domain is the events hexagon.
 type Domain struct {
+	health     *health.Store
 	sinks      *delivery.Service
 	router     *routing.Service
 	sender     *sending.Service
@@ -473,6 +476,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		names = append(names, sink.Name())
 	}
 	return &Domain{
+		health: d.Health,
 		sinks: delivery.New(delivery.Deps{
 			Store: store, Feedback: d.Feedback, Complete: q.CompleteTx, Metrics: observed, Now: d.Now, Atomic: atomic,
 		}),
@@ -612,6 +616,7 @@ func (d *Domain) API() EventsAPI {
 			Slack:        d.slack,
 			Teams:        d.teams,
 			Log:          d.log,
+			Health:       d.health,
 		},
 	)
 }

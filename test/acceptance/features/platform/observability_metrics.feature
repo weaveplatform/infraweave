@@ -42,6 +42,23 @@ Feature: Metrics
     Then a scrape of the server eventually shows 'http_server_request_duration_seconds{http_request_method="GET",http_response_status_code="404",http_route="/api/v1/stacks/{stackId}"}' at 1
     And no label of the scrape but worker_pool_id holds an ID
 
+  Scenario: A latency leads to the trace of a request or a job that had it
+    Given an OpenTelemetry collector
+    And a running infraweave server that sends the collector its metrics and all its traces
+    When "GET /api/v1/stacks/01KACME000000000000000000A" is sent on the API listener with X-Request-Id "one"
+    Then an OpenMetrics scrape eventually links "http_server_request_duration_seconds" to a span of the collector named "GET /api/v1/stacks/{stackId}"
+    And an OpenMetrics scrape eventually links "infraweave_queue_job_duration_seconds" to a span of the collector named "JOB queue.prune"
+    When the server receives SIGTERM
+    Then the server exits 0
+    And the collector's metric "http.server.request.duration" links to a span it has named "GET /api/v1/stacks/{stackId}"
+    And the collector's metric "infraweave.queue.job.duration" links to a span it has named "JOB queue.prune"
+
+  Scenario: A latency leads to no trace when none is sampled
+    Given an OpenTelemetry collector
+    And a running infraweave server that sends the collector a share of 0 of its traces
+    When "GET /api/v1/stacks/01KACME000000000000000000A" is sent on the API listener with X-Request-Id "one"
+    Then an OpenMetrics scrape eventually shows "http_server_request_duration_seconds" and links nothing to a trace
+
   Scenario: Stored objects show by store
     Given a running infraweave server
     Then a scrape of the server eventually shows 'infraweave_objectstore_bytes{store="states"}' at 0

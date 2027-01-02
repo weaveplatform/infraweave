@@ -124,7 +124,7 @@
 // the run sets OpenTelemetry's exporter variables itself; that port always
 // answers success, as OpenTofu 1.10 panics on an export that fails. Before
 // each phase's report the runner uploads the phase's spans, their texts
-// masked as the log is, as the observability object trace-<STATE>.otlp, of
+// masked as the log is by then, as the observability object trace-<STATE>.otlp, of
 // at most MaxTrace bytes. When the handoff names a collector and the trace
 // is sampled it sends them there too, in the background, and those of the
 // after_run hooks. A trace that is not uploaded or exported is logged and

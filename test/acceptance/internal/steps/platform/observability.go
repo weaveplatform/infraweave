@@ -64,7 +64,7 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the request sent with the default retries is answered (\d+)$`, s.retriedAnswer)
 	harness.ProcessOnly(sc, `^"GET ([^"]+)" on the admin listener eventually answers (\d+)$`, s.eventuallyAnswers)
 	harness.ProcessOnly(sc,
-		`^"GET ([^"]+)" on the admin listener eventually reports the check "([^"]+)" as (ok|fail)$`,
+		`^"GET ([^"]+)" on the admin listener eventually reports the check "([^"]+)" as (ok|degraded|fail)$`,
 		s.reportsCheck,
 	)
 	sc.Step(`^"GET ([^"]+)" is sent on the API listener with X-Request-Id "([^"]*)"$`, s.sendWithID)

@@ -12,6 +12,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Connections reads an account's workspace with its token.
@@ -85,6 +87,11 @@ func (c *Chat) Edit(ctx context.Context, to posting.Destination, id string, cont
 	return err
 }
 
+// about is ctx for calls that tell whether account's integration works.
+func about(ctx context.Context, account kernel.AccountID) context.Context {
+	return outbound.About(ctx, outbound.Subject{Account: account, Kind: internalerror.SlackIntegration, ID: account.ULID})
+}
+
 func (c *Chat) connection(ctx context.Context, account kernel.AccountID) (connecting.Connected, error) {
 	w, err := c.of.Connection(ctx, account)
 	if errors.Is(err, connecting.ErrNotConnected) {
@@ -105,7 +112,7 @@ func (c *Chat) send(ctx context.Context, account kernel.AccountID, method string
 	var out struct {
 		TS string `json:"ts"`
 	}
-	err = c.client.call(ctx, w.Environment, method, jsonType, body, &out, bearer(w))
+	err = c.client.call(about(ctx, account), w.Environment, method, jsonType, body, &out, bearer(w))
 	return out.TS, err
 }
 

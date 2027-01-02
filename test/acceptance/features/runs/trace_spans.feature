@@ -42,7 +42,7 @@ Feature: A run's spans are listed once its worker has recorded them
   @op:runTraceSpans @op:run @case:success
   Scenario: A run's spans are paged and filtered, and its status follows the run
     When token "h" sends "GET /api/v1/runs/{run}" through A
-    Then the answer's observabilityStatus is '{"traces":"PARTIAL_DATA_AVAILABLE","metrics":"UNAVAILABLE"}'
+    Then the answer's observabilityStatus is '{"traces":"PARTIAL_DATA_AVAILABLE","metrics":"NOT_ELIGIBLE_TERRAFORM_VENDOR"}'
     When token "rt" uploads the spans of PLANNING of the run "run" in state version 5 through B:
       | name                            | count | parent   | start      | lasts | error      | attribute                                                |
       | run                             |       |          | 1798800000 | 60s   |            | infraweave.span.type=INFRAWEAVE_ROOT                     |
@@ -77,13 +77,16 @@ Feature: A run's spans are listed once its worker has recorded them
     And the answer's spans are "step 45, step 46, step 47, step 48, step 49, step 50, step 51, step 52, step 53, step 54, step 55, step 56, step 57, step 58, step 59", 65 in all
     When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"failed","state":"PLANNING","stateVersion":5}' through B
     And token "h" eventually reads the run "run" in the state "FAILED" through A
-    Then the answer's observabilityStatus is '{"traces":"AVAILABLE","metrics":"UNAVAILABLE"}'
+    Then the answer's observabilityStatus is '{"traces":"AVAILABLE","metrics":"NOT_ELIGIBLE_TERRAFORM_VENDOR"}'
+    And the answer leaves out "workerFindings.findings"
+    When token "h" sends "GET /api/v1/runs/{run}/worker-metrics" through A
+    Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/logs-delete" through B
     Then it answers 200
     When token "h" reads the spans of the run "run" through A
     Then the answer's spans are "", 0 in all
     When token "h" sends "GET /api/v1/runs/{run}" through A
-    Then the answer's observabilityStatus is '{"traces":"UNAVAILABLE","metrics":"UNAVAILABLE"}'
+    Then the answer's observabilityStatus is '{"traces":"UNAVAILABLE","metrics":"NOT_ELIGIBLE_TERRAFORM_VENDOR"}'
 
   @op:runTraceSpans @case:denial
   Scenario: The run's own in-run API token does not read its spans
