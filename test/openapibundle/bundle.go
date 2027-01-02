@@ -18,9 +18,9 @@ import (
 // InfoFile holds the document head.
 const InfoFile = "info.yaml"
 
-// Version is the only OpenAPI version accepted: oapi-codegen generates from
-// 3.0, and kin-openapi validates 3.0 documents.
-const Version = "3.0.3"
+// Version is the only OpenAPI version accepted, so every document follows one
+// set of schema rules.
+const Version = "3.1.0"
 
 // infoKeys are the top-level keys info.yaml may hold, in output order.
 var infoKeys = []string{"openapi", "info", "servers", "tags", "security", "externalDocs"}
@@ -35,8 +35,12 @@ var (
 	ErrDuplicatePath = errors.New("openapibundle: duplicate path")
 	ErrDuplicateComp = errors.New("openapibundle: duplicate component")
 	ErrDuplicateOpID = errors.New("openapibundle: duplicate operationId")
-	ErrVersion       = errors.New("openapibundle: openapi must be " + Version)
-	ErrInvalid       = errors.New("openapibundle: bundled document is not valid OpenAPI")
+	// OpenAPI 3.1 lets an operation describe no response, but its client then
+	// has no type for the answer.
+	ErrNoResponses = errors.New("openapibundle: operation without responses")
+	ErrVersion     = errors.New("openapibundle: openapi must be " + Version)
+	ErrOldKeyword  = errors.New("openapibundle: not an OpenAPI " + Version + " keyword")
+	ErrInvalid     = errors.New("openapibundle: bundled document is not valid OpenAPI")
 )
 
 // Bundle reads srcDir and returns the merged, validated document as YAML.
@@ -75,6 +79,9 @@ func Bundle(srcDir string) ([]byte, error) {
 	for _, n := range names {
 		frag, err := readNode(root, n)
 		if err != nil {
+			return nil, err
+		}
+		if err := current(n, frag); err != nil {
 			return nil, err
 		}
 		for i := 0; i+1 < len(frag.Content); i += 2 {
@@ -158,7 +165,38 @@ func encode(service string, doc *yaml.Node) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// validate loads the bundle as kin-openapi would and runs its 3.0
+// current refuses the schema keywords of OpenAPI 3.0 that 3.1 does not have.
+// 3.1 ignores an unknown keyword, so a field marked nullable would refuse
+// null, in the server and in every client, with no error to say why.
+func current(frag string, n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, val := n.Content[i], n.Content[i+1]
+			var instead string
+			switch {
+			// A property may have either name; its value is then a schema.
+			case val.Kind != yaml.ScalarNode:
+			case key.Value == "nullable":
+				instead = "add 'null' to the type"
+			case key.Value == "format" && val.Value == "byte":
+				instead = "use contentEncoding: base64"
+			case key.Value == "format" && val.Value == "binary":
+				instead = "give the media type an empty schema"
+			}
+			if instead != "" {
+				return fmt.Errorf("%w: %s:%d has %s: %s; %s", ErrOldKeyword, frag, key.Line, key.Value, val.Value, instead)
+			}
+		}
+	}
+	for _, c := range n.Content {
+		if err := current(frag, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validate loads the bundle as kin-openapi would and runs its
 // validation, so a dangling $ref or a malformed operation fails here rather
 // than in code generation.
 func validate(data []byte) error {
@@ -217,6 +255,9 @@ func mergePaths(dst, src *yaml.Node, frag string, seen map[string]string) error 
 				)
 			}
 			seen["operationId "+id.Value] = frag
+			if lookup(item.Content[j+1], "responses") == nil {
+				return fmt.Errorf("%w: operation %s in %s", ErrNoResponses, id.Value, frag)
+			}
 		}
 		dst.Content = append(dst.Content, src.Content[i], item)
 	}

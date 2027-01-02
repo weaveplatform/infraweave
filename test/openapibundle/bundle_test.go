@@ -131,13 +131,13 @@ func TestUnitBundleErrors(t *testing.T) {
 		{"missing info", map[string]string{InfoFile: ""}, ErrNoInfo, nil},
 		{
 			"info key",
-			map[string]string{InfoFile: "openapi: 3.0.3\ninfo: {title: t, version: '1'}\npaths: {}\n"},
+			map[string]string{InfoFile: "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\n"},
 			ErrInfoKeys,
 			[]string{InfoFile, `"paths"`},
 		},
 		{
 			"version",
-			map[string]string{InfoFile: "openapi: 3.1.0\ninfo: {title: t, version: '1'}\n"},
+			map[string]string{InfoFile: "openapi: 3.0.3\ninfo: {title: t, version: '1'}\n"},
 			ErrVersion,
 			[]string{InfoFile},
 		},
@@ -194,8 +194,33 @@ func TestUnitBundleErrors(t *testing.T) {
 		},
 		{
 			"invalid operation",
+			map[string]string{"paths-x.yaml": strings.ReplaceAll(okPath, "/gadgets", "/gadgets/{undeclared}")},
+			ErrInvalid,
+			[]string{"undeclared"},
+		},
+		{
+			"operation without answers",
 			map[string]string{"paths-x.yaml": "paths:\n  /gadgets:\n    get:\n      operationId: g\n"},
-			ErrInvalid, nil,
+			ErrNoResponses,
+			[]string{"paths-x.yaml", "operation g"},
+		},
+		{
+			"nullable",
+			map[string]string{"paths-x.yaml": "components:\n  schemas:\n    Gadget:\n      type: string\n      nullable: true\n"},
+			ErrOldKeyword,
+			[]string{"paths-x.yaml:5", "nullable"},
+		},
+		{
+			"base64 as a format",
+			map[string]string{"paths-x.yaml": "components:\n  schemas:\n    Gadget: {type: array, items: {type: string, format: byte}}\n"},
+			ErrOldKeyword,
+			[]string{"paths-x.yaml:3", "contentEncoding"},
+		},
+		{
+			"binary as a format",
+			map[string]string{"paths-x.yaml": "components:\n  schemas:\n    Gadget: {type: string, format: binary}\n"},
+			ErrOldKeyword,
+			[]string{"paths-x.yaml:3", "binary"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,7 +251,7 @@ func TestUnitBundleUnreadable(t *testing.T) {
 		t.Errorf("an empty fragment is allowed: %v", err)
 	}
 	noComponents := copyFixture(t, map[string]string{
-		InfoFile:                 "openapi: 3.0.3\ninfo: {title: t, version: '1'}\n",
+		InfoFile:                 "openapi: 3.1.0\ninfo: {title: t, version: '1'}\n",
 		"components-common.yaml": "",
 		"paths-zeta.yaml":        "",
 		"paths-alpha.yaml":       okPath,
@@ -237,5 +262,21 @@ func TestUnitBundleUnreadable(t *testing.T) {
 	}
 	if strings.Contains(string(got), "components:") {
 		t.Errorf("a bundle without components must not emit the key:\n%s", got)
+	}
+}
+
+// TestUnitBundleNames checks that a property may be called what an OpenAPI 3.0
+// keyword is called, and that a type may be null.
+func TestUnitBundleNames(t *testing.T) {
+	_, err := Bundle(copyFixture(t, map[string]string{"paths-x.yaml": `components:
+  schemas:
+    Column:
+      type: object
+      properties:
+        nullable: {type: boolean}
+        format: {type: [string, 'null']}
+`}))
+	if err != nil {
+		t.Error(err)
 	}
 }
