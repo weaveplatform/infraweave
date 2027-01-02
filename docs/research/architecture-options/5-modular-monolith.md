@@ -1392,8 +1392,8 @@ func Scheduler(ctx context.Context, cfg config.Settings) error {
 ```
 
 Wiring order at the end of P27, from `domains.go`, is the declared graph's
-order (see [Tests and enforcement](#tests-and-enforcement)): features,
-access, workers, vendors, stacks, configuration, policies, cloud, runs, state,
+order but for `cloud` (see [Tests and enforcement](#tests-and-enforcement)): features,
+access, workers, vendors, stacks, configuration, policies, runs, state, cloud,
 registry, vcs, schedules, events, templates, resources, intelligence, flows. A
 domain's `Deps` takes only `api` values of domains built before it. What a later
 domain supplies, a back edge, is an interface of the earlier domain's own `api`
@@ -1402,9 +1402,9 @@ or of one built before it, set by a `Bind…` call after construction:
 `workersapi.Reports`, `policies` implements `accessapi.LoginEvaluator`, and
 `runs` asks for sources and state versions through interfaces `vcs` and `state`
 satisfy. They add no edge to the declared graph. The same step binds `platform/httpkit/dispatch` to the
-composed router for `flows` and `intelligence`. The same order registers the migration
-streams, so a stream always runs after the streams of the domains it
-imports. The function stays a linear list of about 270 lines.
+composed router for `flows` and `intelligence`. The migration streams are registered in the
+declared graph's order, `cloud` before `runs`, so a stream always runs after
+the streams of the domains it imports. The function stays a linear list of about 270 lines.
 
 The process modes map onto Spacelift's processes: `serve` is its server and
 its VCS and Flows gateways, `scheduler` its drain with cron folded in, and

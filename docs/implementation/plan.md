@@ -2638,10 +2638,11 @@ and shows the subject template's default
    `stackIntegrationAwsCreate` and `stackIntegrationAwsDelete` served and
    deprecated. STS fake in `internal/cloud/adapters/aws/awsfake`.
 3. Wiring ([domain wiring](#adding-a-domain)): `cloud`'s
-   place before `runs` in `domains.go` and the migration order, and its edges
-   to `features`, `access`, `stacks` and `workers`; attachments hold their stacks through
+   place after `state` in `domains.go` and before `runs` in the migration
+   order, and its edges to `features`, `access`, `stacks` and `workers`; attachments hold their stacks through
    `stacksapi`, with a stack guard and a purge.
-   `runs` imports `cloudapi` and reads a run's credentials at handover
+   `internal/app` hands `runs` the `cloudapi.Credentials` it reads at handover
+   after construction
    ([declared graph](repo-layout.md#declared-graph)).
 4. Azure and GCP: `azureIntegrations`, `azureIntegration`,
    `azureIntegrationByName`, `azureIntegrationCreate`,

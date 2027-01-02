@@ -654,27 +654,27 @@ fires, on the module in `test/bannedcalls`.
 
 ### Declared graph
 
-`internal/layout/graph.go` declares which domain may import whose `api`, in
-construction order here; `internal/app/domains.go` constructs the domains and
-the migration streams run in that order
+`internal/layout/graph.go` declares which domain may import whose `api`
 ([0004](../research/decisions/0004-repository-architecture.md)). Each domain
-imports only domains earlier in the order, so the graph is acyclic, and its
-tables reference no other domain's: `TestAccSchemaDependencies` holds the
-schema to the same graph. A back edge is a call to a domain constructed later,
-bound after construction; it adds no import.
+imports only domains above it in this table, so the graph is acyclic, and the
+migration streams run in the table's order. A domain's tables reference no
+other domain's: `TestAccSchemaDependencies` holds the schema to the same graph.
+`internal/app/domains.go` constructs the domains in that order too, except
+that `cloud` comes after `state`. A back edge is a call to a domain
+constructed later, bound after construction; it adds no import.
 
 | Domain | Imports the `api` of | Is handed, after construction |
 |---|---|---|
 | `features` | none | |
-| `access` | features | login policies by `policies`; run access and usage by `runs` |
+| `access` | features, and `iac` | login policies by `policies`; run access and usage by `runs` |
 | `workers` | features, access | scheduling, reports, liveness, signals and queues by `runs`; the users of a pool by `stacks`; the spaces of stacks and modules by `stacks` and `registry`; notification counts by `events` |
 | `vendors` | features, access, and `iac` | |
 | `stacks` | features, access, vendors, workers, and `iac` | its configuration by `configuration`; its policies by `policies`; its status and its destroy run by `runs`; managed state and rollbacks by `state`; attachments and credentials by `cloud`; the versions, IDs, stars and pool use of modules by `registry`; sources, integrations, tags and pull requests by `vcs`; schedules by `schedules`; webhooks, integrations and notification counts by `events` |
 | `configuration` | features, access, stacks, and `iac` | a module's attachments by `registry` |
 | `policies` | features, access, stacks | a module's attachments by `registry`; notification counts by `events` |
+| `cloud` | features, access, stacks, workers | a module's attachments by `registry`; notification counts by `events` |
 | `runs` | features, access, stacks, configuration, cloud, policies, workers, vendors, and `iac` | state versions by `state`; credentials by `cloud`; a module's runs, owners, releases and test and parse hooks by `registry`; sources by `vcs`; drift hooks by `schedules` |
 | `state` | features, access, stacks, runs | |
-| `cloud` | features, access, stacks, workers | a module's attachments by `registry`; notification counts by `events` |
 | `registry` | features, access, workers, stacks, configuration, policies, runs, cloud, and `iac` | sources, integrations, tags and pull requests by `vcs`; webhooks and integrations by `events` |
 | `vcs` | features, access, stacks, configuration, workers, runs, registry, policies | |
 | `schedules` | features, access, stacks, runs | |

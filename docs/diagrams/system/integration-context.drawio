@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="integration-context" name="System context">
-    <mxGraphModel dx="4075" dy="2670" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1482" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -568,7 +568,7 @@
             <mxPoint x="2490" y="1720" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ai-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Anthropic, OpenAI, Google, Bedrock&lt;br&gt;from: &lt;font color=&quot;#9aa0b4&quot;&gt;serve, through internal/ai&lt;/font&gt;" vertex="1">
+        <mxCell id="ai-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Anthropic, OpenAI, Google, Bedrock&lt;br&gt;from: &lt;font color=&quot;#9aa0b4&quot;&gt;serve, through internal/intelligence&lt;/font&gt;" vertex="1">
           <mxGeometry height="28" width="316" x="2174" y="1726" as="geometry" />
         </mxCell>
         <mxCell id="e-rel" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.7913;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="rel" value="hourly vendors.refresh">

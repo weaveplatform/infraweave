@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="domain-map" name="Domain map">
-    <mxGraphModel dx="4075" dy="2670" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2980" pageHeight="1800" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1482" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2980" pageHeight="1800" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -31,7 +31,7 @@
             <mxPoint x="1130" y="199" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="app-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="builds: &lt;font color=&quot;#9aa0b4&quot;&gt;features → access → workers → vendors → stacks → configuration → policies → runs → state → cloud → registry → vcs → schedules → events → expressions&lt;/font&gt;&lt;br&gt;binds: &lt;font color=&quot;#9aa0b4&quot;&gt;the ports a later domain implements for an earlier one (back edges), then subscribes every event consumer&lt;/font&gt;&lt;br&gt;purges: &lt;font color=&quot;#9aa0b4&quot;&gt;each domain&#39;s rows when access publishes account.deleted&lt;/font&gt;&lt;br&gt;modes: &lt;font color=&quot;#9aa0b4&quot;&gt;serve, scheduler and all; the one place that sees every domain&lt;/font&gt;" vertex="1">
+        <mxCell id="app-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="builds: &lt;font color=&quot;#9aa0b4&quot;&gt;features → access → workers → vendors → stacks → configuration → policies → runs → state → cloud → registry → vcs → schedules → events, then gateway/expressions&lt;/font&gt;&lt;br&gt;binds: &lt;font color=&quot;#9aa0b4&quot;&gt;the ports a later domain implements for an earlier one (back edges), then subscribes every event consumer&lt;/font&gt;&lt;br&gt;purges: &lt;font color=&quot;#9aa0b4&quot;&gt;each domain&#39;s rows when access publishes account.deleted&lt;/font&gt;&lt;br&gt;modes: &lt;font color=&quot;#9aa0b4&quot;&gt;serve, scheduler and all; the one place that sees every domain&lt;/font&gt;" vertex="1">
           <mxGeometry height="92" width="1036" x="94" y="205" as="geometry" />
         </mxCell>
         <mxCell id="ctl" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#fb923c;strokeWidth=1.5;" value="" vertex="1">
@@ -73,7 +73,7 @@
         <mxCell id="z-dom" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;html=1;fillColor=#1b1e2b;strokeColor=#94a3b8;strokeWidth=1.2;whiteSpace=wrap;" value="" vertex="1">
           <mxGeometry height="1370" width="2880" x="50" y="420" as="geometry" />
         </mxCell>
-        <mxCell id="z-dom-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#94a3b8;align=center;verticalAlign=middle;" value="Domains · internal/&amp;lt;domain&amp;gt;, each with api/, assembly/ and internal/" vertex="1">
+        <mxCell id="z-dom-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#94a3b8;align=center;verticalAlign=middle;" value="Domains · internal/&amp;lt;domain&amp;gt;, each with api/, core/ and adapters/" vertex="1">
           <mxGeometry height="22" width="472" x="68" y="409" as="geometry" />
         </mxCell>
         <mxCell id="features" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#94a3b8;strokeWidth=1.5;" value="" vertex="1">
@@ -154,7 +154,7 @@
         <mxCell id="expressions-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtemFwIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM5NGEzYjgiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNNCAxNGExIDEgMCAwIDEtLjc4LTEuNjNsOS45LTEwLjJhLjUuNSAwIDAgMSAuODYuNDZsLTEuOTIgNi4wMkExIDEgMCAwIDAgMTMgMTBoN2ExIDEgMCAwIDEgLjc4IDEuNjNsLTkuOSAxMC4yYS41LjUgMCAwIDEtLjg2LS40NmwxLjkyLTYuMDJBMSAxIDAgMCAwIDExIDE0eiIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="18" width="18" x="2412" y="470" as="geometry" />
         </mxCell>
-        <mxCell id="expressions-n" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="expressions" vertex="1">
+        <mxCell id="expressions-n" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="gateway/expressions" vertex="1">
           <mxGeometry height="18" width="450" x="2438" y="471" as="geometry" />
         </mxCell>
         <mxCell id="expressions-hr" edge="1" parent="1" style="endArrow=none;html=1;strokeColor=#3a3f55;strokeWidth=1;" value="">
@@ -163,7 +163,7 @@
             <mxPoint x="2890" y="494" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="expressions-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="editor endpoints that check, complete and evaluate expressions over other domains&#39; surfaces&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;nothing; app hands it the registry of surfaces&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;kernel&lt;/font&gt;&lt;br&gt;built last" vertex="1">
+        <mxCell id="expressions-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="no domain: editor endpoints that check, complete and evaluate expressions over the domains&#39; surfaces&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;nothing; app hands it the registry of surfaces&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;kernel&lt;/font&gt;&lt;br&gt;built last" vertex="1">
           <mxGeometry height="202" width="476" x="2414" y="500" as="geometry" />
         </mxCell>
         <mxCell id="configuration" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#2ee6c5;strokeWidth=1.5;" value="" vertex="1">
@@ -325,7 +325,7 @@
             <mxPoint x="2890" y="834" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="how-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="ports: &lt;font color=&quot;#9aa0b4&quot;&gt;a domain&#39;s api package declares the interfaces it offers and the ones it needs; another domain imports only api packages, never internal/&lt;/font&gt;&lt;br&gt;back edges: &lt;font color=&quot;#9aa0b4&quot;&gt;when a domain needs one built after it (workers needs runs), app binds the later domain&#39;s implementation into the earlier one&lt;/font&gt;&lt;br&gt;domain events: &lt;font color=&quot;#9aa0b4&quot;&gt;a domain appends an event to the outbox in the same transaction as its change; events.fanout and events.consume deliver it to each subscribed consumer, retried until it succeeds&lt;/font&gt;&lt;br&gt;account.deleted: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain&#39;s purge consumes it&lt;/font&gt;&lt;br&gt;data boundary: &lt;font color=&quot;#9aa0b4&quot;&gt;almost every table is keyed (account_id, id); a domain stores another&#39;s ID, never its row&lt;/font&gt;" vertex="1">
+        <mxCell id="how-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="ports: &lt;font color=&quot;#9aa0b4&quot;&gt;a domain&#39;s api package declares the interfaces it offers and the ones it needs; another domain imports only api packages, never core/ or adapters/&lt;/font&gt;&lt;br&gt;back edges: &lt;font color=&quot;#9aa0b4&quot;&gt;when a domain needs one built after it (workers needs runs), app binds the later domain&#39;s implementation into the earlier one&lt;/font&gt;&lt;br&gt;domain events: &lt;font color=&quot;#9aa0b4&quot;&gt;a domain appends an event to the outbox in the same transaction as its change; events.fanout and events.consume deliver it to each subscribed consumer, retried until it succeeds&lt;/font&gt;&lt;br&gt;account.deleted: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain&#39;s purge consumes it&lt;/font&gt;&lt;br&gt;data boundary: &lt;font color=&quot;#9aa0b4&quot;&gt;almost every table is keyed (account_id, id); a domain stores another&#39;s ID, never its row&lt;/font&gt;" vertex="1">
           <mxGeometry height="542" width="476" x="2414" y="840" as="geometry" />
         </mxCell>
         <mxCell id="ev-st-cf" edge="1" parent="1" source="stacks" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.3000;entryX=1;entryY=0.3000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="configuration" value="stack.changed">

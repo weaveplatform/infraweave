@@ -105,7 +105,7 @@ linters:
       # errors and return stub errors as they come. Everything under test/
       # is test code, though the step and harness packages are not
       # _test.go files.
-      - path: (_test\.go$|^test/)
+      - path: (_test\.go$|^test/|^internal/platform/testkit/)
         linters:
           - gocyclo
           - errcheck
@@ -123,12 +123,12 @@ linters:
       # only run “forbidigo” on test code and test support: _test.go
       # files, every package under test/, and every package whose
       # directory, and so whose name, ends in test
-      - path-except: (_test\.go$|^test/|(^|/)[^/]*test/[^/]+\.go$)
+      - path-except: (_test\.go$|^test/|^internal/platform/testkit/|(^|/)[^/]*test/[^/]+\.go$)
         linters:
           - forbidigo
 
       # the time.Sleep ban leaves the *test packages outside test/ alone
-      - path-except: (_test\.go$|^test/)
+      - path-except: (_test\.go$|^test/|^internal/platform/testkit/)
         text: tests wait on a channel or an injected clock
         linters:
           - forbidigo

@@ -197,3 +197,91 @@ func TestUnitGuideNamesThePackagesDetects(t *testing.T) {
 		t.Errorf("without a guide, a plan and the root: %q", got)
 	}
 }
+
+// graphRow is a row of the guide's declared graph: a domain and what it
+// imports.
+var graphRow = regexp.MustCompile("(?m)^\\| `(\\w+)` \\| ([^|]*) \\|")
+
+// guideGraphProblems names each domain whose row in the guide's declared graph
+// differs from g, or comes before a domain it imports.
+func guideGraphProblems(guide string, g map[string]Imports) []string {
+	_, section, ok := strings.Cut(guide, "\n### Declared graph\n")
+	if !ok {
+		return []string{"has no section Declared graph"}
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	var out []string
+	rows := map[string]bool{}
+	for _, m := range graphRow.FindAllStringSubmatch(section, -1) {
+		domain := m[1]
+		want, ok := g[domain]
+		if !ok {
+			out = append(out, domain+" is no domain of the declared graph")
+			continue
+		}
+		var got []string
+		if m[2] != "none" {
+			got = regexp.MustCompile(`\w+`).FindAllString(strings.ReplaceAll(m[2], "and ", ""), -1)
+		}
+		declared := slices.Clone(want.APIs)
+		if want.IaC {
+			declared = append(declared, "iac")
+		}
+		slices.Sort(got)
+		slices.Sort(declared)
+		if !slices.Equal(got, declared) {
+			out = append(out, fmt.Sprintf("%s imports %v, and the graph declares %v", domain, got, declared))
+		}
+		for _, d := range want.APIs {
+			if !rows[d] {
+				out = append(out, domain+" stands above "+d+", which it imports")
+			}
+		}
+		rows[domain] = true
+	}
+	for d := range g {
+		if !rows[d] {
+			out = append(out, d+" has no row")
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestUnitGuideGraph(t *testing.T) {
+	b, err := fs.ReadFile(repofiles.FS(t, "."), guideFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range guideGraphProblems(string(b), graph) {
+		t.Errorf("%s: %s", guideFile, p)
+	}
+}
+
+func TestUnitGuideGraphDetects(t *testing.T) {
+	g := map[string]Imports{
+		"a": {}, "b": {APIs: []string{"a"}, IaC: true}, "c": {APIs: []string{"a", "b"}}, "d": {},
+	}
+	const head = "\n### Declared graph\n\n| Domain | Imports | Is handed |\n|---|---|---|\n"
+	tests := map[string]struct {
+		guide string
+		want  []string
+	}{
+		"equal": {guide: head + "| `a` | none | |\n| `b` | a, and `iac` | |\n| `c` | a, b | x by `b` |\n| `d` | none | |\n"},
+		"differs": {
+			guide: head + "| `c` | a, b | |\n| `a` | none | |\n| `b` | a | |\n| `e` | none | |\n\n## Next\n\n| `d` | none | |\n",
+			want: []string{
+				"b imports [a], and the graph declares [a iac]", "c stands above a, which it imports",
+				"c stands above b, which it imports", "d has no row", "e is no domain of the declared graph",
+			},
+		},
+		"no section": {guide: "# Guide\n", want: []string{"has no section Declared graph"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := guideGraphProblems(tc.guide, g); !slices.Equal(got, tc.want) {
+				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}

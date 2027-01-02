@@ -14,9 +14,8 @@ type Imports struct {
 	IaC bool
 }
 
-// graph is the declared graph, written only here. internal/app constructs the
-// domains in an order the graph allows, so an entry that closes a cycle fails
-// internal/app's TestAccSchemaDependencies.
+// graph is the declared graph, written only here; an entry that closes a
+// cycle fails internal/app's TestAccSchemaDependencies.
 //
 // ref: decision 0004
 var graph = map[string]Imports{
