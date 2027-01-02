@@ -1865,6 +1865,8 @@ components:
           type: string
         details:
           $ref: '#/components/schemas/VCSIntegrationDetails'
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: |-
             The ID of the integration, unique per account and VCS type. This
@@ -1895,6 +1897,7 @@ components:
       required:
         - createdAt
         - description
+        - health
         - id
         - isDefault
         - labels

@@ -10,7 +10,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apihealth"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
 
 // Slack is what the Slack operations call; *connecting.Service is one.
@@ -108,7 +110,12 @@ func (s Server) SlackIntegration(ctx context.Context, _ api.SlackIntegrationRequ
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
+	kept, err := s.health.Of(ctx, p.AccountID, internalerror.SlackIntegration, p.AccountID.ULID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the read
+	}
 	return api.SlackIntegration200JSONResponse{Body: api.SlackIntegration{
+		Health: apihealth.View(kept[p.AccountID.ULID]),
 		TeamID: w.TeamID, TeamName: w.TeamName, SlackEnvironment: api.SlackEnvironment(w.Environment),
 	}}, nil
 }

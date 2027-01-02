@@ -59,7 +59,7 @@ func (p *Provider) Test(ctx context.Context, in port.Integration) ([]port.Check,
 	if err != nil {
 		return failed(err.Error()), nil
 	}
-	ga, _, err := client(a.host, a.tr).Apps.Get(ctx, "")
+	ga, _, err := a.client().Apps.Get(ctx, "")
 	if err != nil {
 		return failed(classify(err, "App").Error()), nil
 	}
@@ -108,7 +108,7 @@ func (p *Provider) App(ctx context.Context, in port.Integration) port.App {
 	if err != nil {
 		return port.App{Status: port.AppCouldNotDecode}
 	}
-	c := client(a.host, a.tr)
+	c := a.client()
 	ga, _, err := c.Apps.Get(ctx, "")
 	if err != nil {
 		if errors.Is(classify(err, ""), port.ErrNotFound) ||

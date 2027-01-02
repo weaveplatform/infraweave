@@ -45,7 +45,7 @@ type Client struct {
 
 // New calls the Slack environments at hosts.
 func New(hosts Hosts) *Client {
-	c := outbound.Client(outbound.New(outbound.Slack, nil))
+	c := outbound.Client(outbound.Refusing(outbound.Slack, refusal))
 	c.Timeout = timeout
 	// A redirect would send the token to an address no setting names.
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -88,6 +88,27 @@ const formType = "application/x-www-form-urlencoded"
 
 // passing are the refusals of Slack's that may be gone the next time.
 var passing = []string{"ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout"}
+
+// unauthorized are the refusals of the app's token, or of what it may do, which
+// Slack answers with the status of a success.
+//
+// ref: https://docs.slack.dev/reference/methods/auth.test#errors
+var unauthorized = []string{
+	"access_denied", "account_inactive", "invalid_auth", "missing_scope", "not_allowed_token_type",
+	"not_authed", "team_access_not_granted", "token_expired", "token_revoked",
+}
+
+// refusal is the error of an answer that refuses the app, empty for any other.
+func refusal(raw []byte) string {
+	var answer struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &answer) != nil || answer.OK || !slices.Contains(unauthorized, answer.Error) {
+		return ""
+	}
+	return answer.Error
+}
 
 // call asks method of e with body and decodes what Slack answers into out.
 func (c *Client) call(ctx context.Context, e connecting.Environment, method, contentType string, body []byte, out any, sign func(*http.Request)) error {

@@ -22,4 +22,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	metrics.register(sc)
 	(&traceSteps{metricSteps: metrics}).register(sc)
 	(&usageSteps{w: w}).register(sc)
+	(&healthSteps{w: w}).register(sc)
 }

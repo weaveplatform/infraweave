@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -81,7 +82,7 @@ func (p *Provider) checkPost(ctx context.Context, in port.Integration, rel strin
 	if err != nil {
 		return fmt.Errorf("bitbucketcloud: encode commit status: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.api+rel, bytes.NewReader(encoded))
+	req, err := http.NewRequestWithContext(outbound.About(ctx, in.Subject()), http.MethodPost, p.api+rel, bytes.NewReader(encoded))
 	if err != nil {
 		return fmt.Errorf("bitbucketcloud: commit status request: %w", err)
 	}

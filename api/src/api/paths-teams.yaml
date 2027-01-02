@@ -99,12 +99,15 @@ components:
     TeamsIntegration:
       description: The teams an account is connected to.
       properties:
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         teams:
           description: The teams, by name.
           items:
             $ref: '#/components/schemas/TeamsTeam'
           type: array
       required:
+        - health
         - teams
       type: object
     TeamsConnectCode:

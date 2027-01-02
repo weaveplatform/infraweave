@@ -16,6 +16,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/audit"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 )
 
@@ -271,10 +273,11 @@ func (s *Service) Read(ctx context.Context, key Key) ([]Channel, error) {
 		if err != nil || !ok {
 			return err
 		}
-		if t.Name, err = s.d.Microsoft.TeamName(ctx, app, t.Address, t.ID); err != nil {
+		asking := outbound.About(ctx, outbound.Subject{Account: t.Account, Kind: internalerror.TeamsIntegration, ID: t.Account.ULID})
+		if t.Name, err = s.d.Microsoft.TeamName(asking, app, t.Address, t.ID); err != nil {
 			return fmt.Errorf("read a team from Microsoft: %w", err)
 		}
-		if channels, err = s.d.Microsoft.Channels(ctx, app, t.Address, t.ID); err != nil {
+		if channels, err = s.d.Microsoft.Channels(asking, app, t.Address, t.ID); err != nil {
 			return fmt.Errorf("read the channels of a team from Microsoft: %w", err)
 		}
 		return s.d.Store.DescribeTeam(ctx, t, channels) //nolint:wrapcheck // the store names the write

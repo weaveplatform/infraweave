@@ -11,6 +11,7 @@ import (
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -155,7 +156,7 @@ func (s *Service) phase(ctx context.Context, r cloudapi.PhaseRequest) (cloudapi.
 			Region: a.Region, Tags: a.Tags,
 		}}}, nil
 	}
-	session, err := s.roles.Assume(ctx, a)
+	session, err := s.roles.Assume(outbound.About(ctx, i.subject()), a)
 	if err != nil {
 		return cloudapi.Phase{}, &refusal{
 			err: assumeFailed(i, err), code: "cloud.aws_role", text: "The AWS role of a run could not be assumed.",
@@ -168,6 +169,11 @@ func (s *Service) phase(ctx context.Context, r cloudapi.PhaseRequest) (cloudapi.
 		cloudapi.Variable{Name: cloudapi.AWSSecurityToken, Value: session.SessionToken, Secret: true},
 		cloudapi.Variable{Name: cloudapi.AWSSessionToken, Value: session.SessionToken, Secret: true},
 	)}, nil
+}
+
+// subject is what a call made for i is made for.
+func (i Integration) subject() outbound.Subject {
+	return outbound.Subject{Account: i.Account, Kind: internalerror.AWSIntegration, ID: i.ID}
 }
 
 // PhaseAssumption is the assumption of i's role for run's phase on side

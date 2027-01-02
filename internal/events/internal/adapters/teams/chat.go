@@ -12,6 +12,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Connections finds the bot and the team by which an account reaches a
@@ -36,6 +38,11 @@ func NewChat(c *Client, of Connections, keys Keys) *Chat {
 	return &Chat{client: c, of: of, keys: keys}
 }
 
+// about is ctx for calls that tell whether account's integration works.
+func about(ctx context.Context, account kernel.AccountID) context.Context {
+	return outbound.About(ctx, outbound.Subject{Account: account, Kind: internalerror.TeamsIntegration, ID: account.ULID})
+}
+
 func (c *Chat) reach(ctx context.Context, account kernel.AccountID, channel string) (joining.App, string, error) {
 	app, team, ok, err := c.of.Reach(ctx, account, channel)
 	if err == nil && !ok {
@@ -50,11 +57,11 @@ func (c *Chat) Post(ctx context.Context, to posting.Destination, content posting
 	if err != nil {
 		return "", err
 	}
-	m, err := c.lay(ctx, app, address, to, content)
+	m, err := c.lay(about(ctx, to.Account), app, address, to, content)
 	if err != nil {
 		return "", err
 	}
-	return c.client.post(ctx, app, address, to.Channel, to.Thread, m)
+	return c.client.post(about(ctx, to.Account), app, address, to.Channel, to.Thread, m)
 }
 
 // Edit implements posting.Chat.
@@ -63,11 +70,11 @@ func (c *Chat) Edit(ctx context.Context, to posting.Destination, id string, cont
 	if err != nil {
 		return err
 	}
-	m, err := c.lay(ctx, app, address, to, content)
+	m, err := c.lay(about(ctx, to.Account), app, address, to, content)
 	if err != nil {
 		return err
 	}
-	err = c.client.call(ctx, app, address, request{
+	err = c.client.call(about(ctx, to.Account), app, address, request{
 		name: "a change of a message", method: http.MethodPut,
 		path: "conversations/" + url.PathEscape(to.Channel) + "/activities/" + url.PathEscape(id), body: m,
 	}, nil)

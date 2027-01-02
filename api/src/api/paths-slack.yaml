@@ -55,6 +55,8 @@ components:
     SlackIntegration:
       description: The Slack workspace an account is connected to.
       properties:
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         slackEnvironment:
           $ref: '#/components/schemas/SlackEnvironment'
         teamID:
@@ -64,6 +66,7 @@ components:
           description: Name of the Slack workspace
           type: string
       required:
+        - health
         - slackEnvironment
         - teamID
         - teamName

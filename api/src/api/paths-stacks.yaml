@@ -276,6 +276,8 @@ components:
         hasAttachedStacks:
           description: Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
           type: boolean
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: The unique ID for managing the integration.
           type: string
@@ -326,6 +328,7 @@ components:
         - generateCredentialsInWorker
         - hasAttachedScans
         - hasAttachedStacks
+        - health
         - id
         - kind
         - labels
@@ -447,6 +450,8 @@ components:
         hasAttachedStacks:
           description: Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
           type: boolean
+        health:
+          $ref: '#/components/schemas/IntegrationHealth'
         id:
           description: The unique ID for managing the integration.
           type: string
@@ -490,6 +495,7 @@ components:
         - credentialType
         - displayName
         - hasAttachedStacks
+        - health
         - id
         - labels
         - name

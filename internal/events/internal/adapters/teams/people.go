@@ -79,7 +79,7 @@ func (c *Chat) Person(ctx context.Context, r accessapi.ChatRequest) (accessapi.C
 	if !ok {
 		return accessapi.ChatUser{}, chatting.ErrNoChannel
 	}
-	m, err := c.client.person(ctx, app, team.Address, r.Channel.ID, r.User.ID)
+	m, err := c.client.person(about(ctx, r.Account), app, team.Address, r.Channel.ID, r.User.ID)
 	if refusal, ok := errors.AsType[*port.ChatError](err); ok && away[refusal.Code] {
 		return accessapi.ChatUser{}, chatting.ErrNoChannel
 	}
@@ -131,7 +131,7 @@ func (c *Chat) Answer(ctx context.Context, account kernel.AccountID, address str
 	if err != nil {
 		return err
 	}
-	return c.client.answer(ctx, app, at, to, a)
+	return c.client.answer(about(ctx, account), app, at, to, a)
 }
 
 // answer says a in the thread, to the person alone unless it is public. Where

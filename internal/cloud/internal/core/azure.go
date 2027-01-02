@@ -397,7 +397,7 @@ const abandonTimeout = 30 * time.Second
 func (s *Service) abandon(ctx context.Context, i AzureIntegration) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
 	defer cancel()
-	_ = s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID) // the create's own error is the answer
+	_ = s.appsOf(i).Delete(ctx, i.ObjectID) // the create's own error is the answer
 }
 
 // UpdateAzure replaces the fields of p's account's Azure integration id
@@ -465,7 +465,7 @@ func (s *Service) DeleteAzure(ctx context.Context, p kernel.Principal, id string
 	if s.apps == nil {
 		return AzureIntegration{}, ErrAzureUnsupported
 	}
-	if err := s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID); err != nil {
+	if err := s.appsOf(i).Delete(ctx, i.ObjectID); err != nil {
 		return AzureIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -583,7 +583,7 @@ func (s *Service) PurgeAzure(ctx context.Context, acct kernel.AccountID, batch i
 	}
 	for _, i := range all {
 		if s.apps != nil {
-			if err := s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID); err != nil {
+			if err := s.appsOf(i).Delete(ctx, i.ObjectID); err != nil {
 				return false, err //nolint:wrapcheck // the adapter's errors are the answers
 			}
 		}

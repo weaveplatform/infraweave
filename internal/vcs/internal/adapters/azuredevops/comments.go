@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -136,7 +137,12 @@ func (p *Provider) commentSend(ctx context.Context, in port.Integration, method,
 			return fmt.Errorf("azuredevops: encode comment: %w", err)
 		}
 	}
-	req, err := http.NewRequestWithContext(context.WithValue(ctx, baseKey{}, o.base), method, o.api+path+"?"+url.Values{"api-version": {APIVersion}}.Encode(), &payload)
+	req, err := http.NewRequestWithContext(
+		context.WithValue(outbound.About(ctx, in.Subject()), baseKey{}, o.base),
+		method,
+		o.api+path+"?"+url.Values{"api-version": {APIVersion}}.Encode(),
+		&payload,
+	)
 	if err != nil {
 		return fmt.Errorf("azuredevops: comment request: %w", err)
 	}

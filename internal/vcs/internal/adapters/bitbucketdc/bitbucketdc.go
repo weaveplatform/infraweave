@@ -215,7 +215,7 @@ func (p *Provider) send(ctx context.Context, in port.Integration, method, rel st
 		}
 		r = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, raw, r)
+	req, err := http.NewRequestWithContext(outbound.About(ctx, in.Subject()), method, raw, r)
 	if err != nil {
 		return nil, fmt.Errorf("bitbucketdc: %s: %w", what, err)
 	}

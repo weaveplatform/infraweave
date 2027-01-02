@@ -15,6 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -315,7 +317,7 @@ func (s *Store) Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 	if err != nil {
 		return fmt.Errorf("vcs: delete integration %s: %w", id, sql.Unavailable(err))
 	}
-	return nil
+	return health.Delete(ctx, s.db, acct, internalerror.VCSIntegration, id) //nolint:wrapcheck // names the write
 }
 
 // InSpace reports whether an integration of acct lives in space.

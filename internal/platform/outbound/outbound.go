@@ -116,6 +116,9 @@ func outcome(status int) string {
 type transport struct {
 	dependency Dependency
 	next       http.RoundTripper
+	// refusal is the error by which a successful answer refuses the
+	// credential, empty for none; nil when the system uses statuses.
+	refusal func(answer []byte) string
 }
 
 // Transport measures the calls to d that next sends; a nil next is New's. It
@@ -128,7 +131,13 @@ func Transport(d Dependency, next http.RoundTripper) http.RoundTripper {
 	if next == nil {
 		next = base(nil)
 	}
-	return transport{d, next}
+	return transport{dependency: d, next: next}
+}
+
+// Refusing is New for a system that answers a refused credential with a
+// successful status. refusal finds the error in such an answer.
+func Refusing(d Dependency, refusal func(answer []byte) string) http.RoundTripper {
+	return transport{dependency: d, next: base(nil), refusal: refusal}
 }
 
 // New is a measured transport to d with the standard library's settings and
@@ -177,12 +186,20 @@ func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	resp, err := t.next.RoundTrip(r.WithContext(ctx))
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
+		t.record(r, resp, err, ended, "")
 		return resp, err //nolint:wrapcheck // the caller's client names the request
 	}
 	ended = outcome(resp.StatusCode)
+	refused := ""
+	if t.refusal != nil && ended == outcomeOK {
+		if refused = t.refusal(peek(resp)); refused != "" {
+			ended = outcomeUnauthorized
+		}
+	}
+	t.record(r, resp, nil, ended, refused)
 	span.SetAttributes(attribute.Int("http.response.status_code", resp.StatusCode))
-	if resp.StatusCode >= http.StatusBadRequest {
-		span.SetStatus(codes.Error, "")
+	if resp.StatusCode >= http.StatusBadRequest || refused != "" {
+		span.SetStatus(codes.Error, refused)
 	}
 	return resp, nil
 }

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
 
@@ -100,13 +102,19 @@ type Settings struct {
 // its credential and webhook secret opened. Nothing but the provider's
 // client sees them.
 type Integration struct {
-	// ID names the account's stored integration.
+	// Account and ID name the account's stored integration.
+	Account       kernel.AccountID
 	ID            kernel.ULID
 	Provider      string
 	Settings      Settings
 	Credential    []byte
 	WebhookSecret []byte
 	Checks        CheckPolicy
+}
+
+// Subject is what a request made for the integration is made for.
+func (in Integration) Subject() outbound.Subject {
+	return outbound.Subject{Account: in.Account, Kind: internalerror.VCSIntegration, ID: in.ID}
 }
 
 // The kinds of check a Tester runs.

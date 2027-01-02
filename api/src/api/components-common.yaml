@@ -5,6 +5,51 @@
 # ones that record lists.
 components:
   schemas:
+    IntegrationHealth:
+      description: Whether an integration works, from how the calls made with it have ended.
+      type: object
+      required: [lastError, lastFailureAt, lastSuccessAt, status]
+      properties:
+        lastError:
+          $ref: '#/components/schemas/IntegrationError'
+        lastFailureAt:
+          description: Unix timestamp (in seconds) of the last failed call, null before the first one.
+          format: int32
+          nullable: true
+          type: integer
+        lastSuccessAt:
+          description: >-
+            Unix timestamp (in seconds) of the last successful call, null before
+            the first one. It can be up to a minute behind.
+          format: int32
+          nullable: true
+          type: integer
+        status:
+          $ref: '#/components/schemas/IntegrationHealthStatus'
+    IntegrationHealthStatus:
+      description: >-
+        Whether an integration works. It is UNKNOWN before the first call,
+        HEALTHY after a successful one, and FAILING after three failed calls in
+        a row.
+      type: string
+      enum: [FAILING, HEALTHY, UNKNOWN]
+    IntegrationError:
+      description: Why the last failed call of an integration failed, null before the first one.
+      type: object
+      nullable: true
+      required: [code, message]
+      properties:
+        code:
+          description: >-
+            The HTTP status of the answer, or the provider's own error where it
+            answers a refusal with a successful status, or unreachable when no
+            answer came.
+          type: string
+        message:
+          description: >-
+            The start of the provider's answer, without any value the request
+            was sent with.
+          type: string
     Problem:
       description: >-
         An RFC 9457 problem detail. Every error response uses the status code

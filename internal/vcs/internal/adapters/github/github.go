@@ -121,11 +121,15 @@ func or(a, b string) string {
 // app is an integration's App: its host, ID, key and the transport that
 // signs its JWTs.
 type app struct {
-	host host
-	id   int64
-	key  [32]byte
-	tr   *ghinstallation.AppsTransport
+	about outbound.Subject
+	host  host
+	id    int64
+	key   [32]byte
+	tr    *ghinstallation.AppsTransport
 }
+
+// client is a client acting as the App itself.
+func (a app) client() *github.Client { return client(a.host, outbound.For(a.about, a.tr)) }
 
 // app is in's App; ErrCredential when its ID or key does not parse.
 func (p *Provider) app(in port.Integration) (app, error) {
@@ -142,7 +146,7 @@ func (p *Provider) app(in port.Integration) (app, error) {
 		return app{}, fmt.Errorf("%w: private key: %w", ErrCredential, err)
 	}
 	tr.BaseURL = strings.TrimSuffix(h.api, "/")
-	return app{host: h, id: id, key: sha256.Sum256(in.Credential), tr: tr}, nil
+	return app{about: in.Subject(), host: h, id: id, key: sha256.Sum256(in.Credential), tr: tr}, nil
 }
 
 // client is a client of h sending through rt.
@@ -186,7 +190,7 @@ func (p *Provider) installationFor(a app, id int64, purpose RoutePurpose) *githu
 		p.tokens[k] = tr
 	}
 	p.mu.Unlock()
-	return clientFor(a.host, tr, purpose)
+	return clientFor(a.host, outbound.For(a.about, tr), purpose)
 }
 
 // repo is a client acting as the installation of repo's App that reaches
@@ -209,10 +213,7 @@ func (p *Provider) installationOf(ctx context.Context, repo port.Repository) (ap
 	if err != nil {
 		return app{}, 0, err
 	}
-	in, _, err := client(
-		a.host,
-		a.tr,
-	).Apps.GetRepositoryInstallation(
+	in, _, err := a.client().Apps.GetRepositoryInstallation(
 		ctx,
 		repo.Namespace,
 		repo.Name,
@@ -237,7 +238,7 @@ func (p *Provider) GitCredential(ctx context.Context, repo port.Repository) (por
 	if err != nil {
 		return port.Credential{}, err
 	}
-	tok, _, err := client(a.host, a.tr).Apps.CreateInstallationToken(ctx, id,
+	tok, _, err := a.client().Apps.CreateInstallationToken(ctx, id,
 		&github.InstallationTokenOptions{
 			Repositories: []string{repo.Name},
 			Permissions:  &github.InstallationPermissions{Contents: new("read")},
@@ -400,7 +401,7 @@ func (p *Provider) Repositories(ctx context.Context, in port.Integration) ([]por
 	if err != nil {
 		return nil, err
 	}
-	installs, err := installations(ctx, client(a.host, a.tr))
+	installs, err := installations(ctx, a.client())
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -72,6 +73,7 @@ func (s *Service) build(ctx context.Context, src port.Source, repo port.Reposito
 		f.WholeHistory = wh.WholeHistory()
 	}
 	if repo.Integration != nil {
+		ctx = outbound.About(ctx, repo.Integration.Subject())
 		cred, err := s.fetchCredential(ctx, src, repo, owner)
 		if err != nil {
 			return err

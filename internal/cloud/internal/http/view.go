@@ -8,7 +8,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apihealth"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -57,6 +59,10 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 	if err != nil {
 		return nil, fmt.Errorf("count open notifications: %w", err)
 	}
+	kept, err := s.health.Of(ctx, acct, internalerror.AWSIntegration, ids...)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the read
+	}
 	out := make([]api.AwsIntegration, len(all))
 	for n, i := range all {
 		with := api.AwsIntegrationWorkerAssumeWith(i.AssumeWith)
@@ -68,6 +74,7 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 			Labels: labelsOf(i.Labels), AutoattachEnabled: i.Autoattach,
 			TagAssumeRole: i.TagSession, Legacy: i.Legacy, WorkerAssumeWith: with,
 			NotificationCount: notifications[i.ID],
+			Health:            apihealth.View(kept[i.ID]),
 			AttachedScans:     []api.AwsIntegrationScanAttachment{},
 			AttachedStacks:    []api.AwsIntegrationStackAttachment{},
 		}
@@ -182,6 +189,14 @@ func (s Server) azureViews(ctx context.Context, acct kernel.AccountID, all ...co
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the stacks or the registry names the read
 	}
+	ids := make([]kernel.ULID, len(all))
+	for n, i := range all {
+		ids[n] = i.ID
+	}
+	kept, err := s.health.Of(ctx, acct, internalerror.AzureIntegration, ids...)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the read
+	}
 	out := make([]api.AzureIntegration, len(all))
 	for n, i := range all {
 		v := api.AzureIntegration{
@@ -195,6 +210,7 @@ func (s Server) azureViews(ctx context.Context, acct kernel.AccountID, all ...co
 			AutoattachEnabled: i.Autoattach, CreatedAt: unix(i.CreatedAt), UpdatedAt: unix(i.UpdatedAt),
 			AttachedStacks: []api.AzureIntegrationStackAttachment{},
 			CredentialType: api.AzureIntegrationCredentialType(i.Credential),
+			Health:         apihealth.View(kept[i.ID]),
 		}
 		for _, a := range attached[n] {
 			st, ok := stacks[a.Stack]

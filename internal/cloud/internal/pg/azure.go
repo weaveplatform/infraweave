@@ -11,6 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
@@ -380,7 +382,7 @@ func (s *AzureStore) Delete(ctx context.Context, acct kernel.AccountID, id kerne
 	if err != nil {
 		return fmt.Errorf("cloud: delete Azure integration %s: %w", id, sql.Unavailable(err))
 	}
-	return nil
+	return health.Delete(ctx, s.db, acct, internalerror.AzureIntegration, id) //nolint:wrapcheck // names the write
 }
 
 // azureAttachmentColumns are an Azure attachment's columns as

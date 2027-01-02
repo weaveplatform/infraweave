@@ -329,10 +329,17 @@ automatic disabling of
 nothing here.
 
 - **Where.** Each VCS, AWS and Azure integration, the account's Slack
-  integration and its Teams integration carry `health`: `status` (`UNKNOWN`, `HEALTHY` or `FAILING`), `lastSuccessAt`,
-  `lastFailureAt` and `lastError`. Its `code` is the HTTP status or
-  `unreachable`, and its `message` the first 512 characters of the
-  provider's answer, less any credential the request carried.
+  integration and its Teams integration carry `health`: `status`
+  (`UNKNOWN`, `HEALTHY` or `FAILING`), `lastSuccessAt`, `lastFailureAt` and
+  `lastError`. Its `code` is the HTTP status or `unreachable`, and its
+  `message` the first 512 characters of the provider's answer, less any
+  credential the request carried.
+- **Slack** answers most refusals with 200 and an error of its own. An error
+  about the app's token or its scopes is `unauthorized`, and the `code` is
+  Slack's error.
+- **A young Azure application's** refusals don't count. Microsoft Entra
+  refuses a new application until it has reached every directory server,
+  and infraweave waits for that.
 - **Rule.** `unauthorized`, `server_error` and `unreachable` are failures.
   `throttled` and `client_error` are neither a failure nor a success: the
   provider answered, and the request may have been at fault. Three failures

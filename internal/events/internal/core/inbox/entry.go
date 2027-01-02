@@ -142,7 +142,7 @@ func run(m port.Message) (Entry, error) {
 }
 
 // types are the entry types of an internal error's components. The API has
-// none for an Azure integration.
+// one for an AWS integration alone.
 var types = map[string]Type{
 	internalerror.Account:          Account,
 	internalerror.Stack:            Stack,
@@ -150,6 +150,9 @@ var types = map[string]Type{
 	internalerror.WorkerPool:       WorkerPool,
 	internalerror.AWSIntegration:   AWSIntegration,
 	internalerror.AzureIntegration: Account,
+	internalerror.VCSIntegration:   Account,
+	internalerror.SlackIntegration: Account,
+	internalerror.TeamsIntegration: Account,
 	internalerror.PolicyComponent:  Policy,
 }
 

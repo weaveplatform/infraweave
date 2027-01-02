@@ -20,7 +20,7 @@ func (p *Provider) ReadInstallations(ctx context.Context, in port.Integration) (
 	if err != nil {
 		return nil, err
 	}
-	list, err := installations(ctx, client(app.host, app.tr))
+	list, err := installations(ctx, app.client())
 	if err != nil {
 		return nil, err
 	}

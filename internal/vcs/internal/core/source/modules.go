@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -86,6 +87,7 @@ func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.
 		f.WholeHistory = wh.WholeHistory()
 	}
 	if repo.Integration != nil {
+		ctx = outbound.About(ctx, repo.Integration.Subject())
 		cred, err := m.fetchCredential(ctx, src, repo, "module "+module.String())
 		if err != nil {
 			return nil, err

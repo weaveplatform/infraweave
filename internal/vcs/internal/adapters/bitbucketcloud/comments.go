@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -106,7 +107,7 @@ func (p *Provider) commentSend(ctx context.Context, in port.Integration, method,
 			return fmt.Errorf("bitbucketcloud: encode comment: %w", err)
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, p.api+path, &payload)
+	req, err := http.NewRequestWithContext(outbound.About(ctx, in.Subject()), method, p.api+path, &payload)
 	if err != nil {
 		return fmt.Errorf("bitbucketcloud: comment request: %w", err)
 	}

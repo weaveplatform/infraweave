@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -28,6 +29,7 @@ type Server struct {
 	spaces accessapi.Spaces
 	stacks stacksapi.Stacks
 	edges  *edges
+	health *health.Store
 }
 
 // edges is what a domain constructed after this one reads for the server,
@@ -43,6 +45,12 @@ func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.co
 // and stacks through stacks.
 func New(svc *core.Service, spaces accessapi.Spaces, stacks stacksapi.Stacks) Server {
 	return Server{svc: svc, spaces: spaces, stacks: stacks, edges: &edges{}}
+}
+
+// WithHealth is s answering the health each integration has in kept.
+func (s Server) WithHealth(kept *health.Store) Server {
+	s.health = kept
+	return s
 }
 
 func principal(ctx context.Context) (kernel.Principal, error) {

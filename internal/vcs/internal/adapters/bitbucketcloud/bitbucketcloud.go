@@ -178,7 +178,7 @@ func (p *Provider) get(ctx context.Context, in port.Integration, rawURL, what st
 	if in.Settings.Email == "" || tok == "" {
 		return nil, fmt.Errorf("%w: no e-mail or API token", ErrCredential)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(outbound.About(ctx, in.Subject()), http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("bitbucketcloud: %s: %w", what, err)
 	}

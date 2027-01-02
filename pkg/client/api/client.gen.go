@@ -2738,6 +2738,27 @@ func (e IdentityProvider) Valid() bool {
 	}
 }
 
+// Defines values for IntegrationHealthStatus.
+const (
+	IntegrationHealthStatusFAILING IntegrationHealthStatus = "FAILING"
+	IntegrationHealthStatusHEALTHY IntegrationHealthStatus = "HEALTHY"
+	IntegrationHealthStatusUNKNOWN IntegrationHealthStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the IntegrationHealthStatus enum.
+func (e IntegrationHealthStatus) Valid() bool {
+	switch e {
+	case IntegrationHealthStatusFAILING:
+		return true
+	case IntegrationHealthStatusHEALTHY:
+		return true
+	case IntegrationHealthStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KubernetesResourceKind.
 const (
 	KubernetesResourceKindKubernetesResource KubernetesResourceKind = "KubernetesResource"
@@ -6358,6 +6379,9 @@ type AwsIntegration struct {
 	// HasAttachedStacks Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
 	HasAttachedStacks bool `json:"hasAttachedStacks"`
 
+	// Health Whether an integration works, from how the calls made with it have ended.
+	Health IntegrationHealth `json:"health"`
+
 	// Id The unique ID for managing the integration.
 	Id string `json:"id"`
 
@@ -6608,6 +6632,9 @@ type AzureIntegration struct {
 
 	// HasAttachedStacks Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
 	HasAttachedStacks bool `json:"hasAttachedStacks"`
+
+	// Health Whether an integration works, from how the calls made with it have ended.
+	Health IntegrationHealth `json:"health"`
 
 	// Id The unique ID for managing the integration.
 	Id string `json:"id"`
@@ -8613,6 +8640,33 @@ type IdentityFederation struct {
 
 // IdentityProvider defines model for IdentityProvider.
 type IdentityProvider string
+
+// IntegrationError Why the last failed call of an integration failed, null before the first one.
+type IntegrationError struct {
+	// Code The HTTP status of the answer, or the provider's own error where it answers a refusal with a successful status, or unreachable when no answer came.
+	Code string `json:"code"`
+
+	// Message The start of the provider's answer, without any value the request was sent with.
+	Message string `json:"message"`
+}
+
+// IntegrationHealth Whether an integration works, from how the calls made with it have ended.
+type IntegrationHealth struct {
+	// LastError Why the last failed call of an integration failed, null before the first one.
+	LastError *IntegrationError `json:"lastError"`
+
+	// LastFailureAt Unix timestamp (in seconds) of the last failed call, null before the first one.
+	LastFailureAt *int32 `json:"lastFailureAt"`
+
+	// LastSuccessAt Unix timestamp (in seconds) of the last successful call, null before the first one. It can be up to a minute behind.
+	LastSuccessAt *int32 `json:"lastSuccessAt"`
+
+	// Status Whether an integration works. It is UNKNOWN before the first call, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+	Status IntegrationHealthStatus `json:"status"`
+}
+
+// IntegrationHealthStatus Whether an integration works. It is UNKNOWN before the first call, HEALTHY after a successful one, and FAILING after three failed calls in a row.
+type IntegrationHealthStatus string
 
 // IntegrationsCount defines model for IntegrationsCount.
 type IntegrationsCount struct {
@@ -13232,6 +13286,9 @@ type SlackEnvironment string
 
 // SlackIntegration The Slack workspace an account is connected to.
 type SlackIntegration struct {
+	// Health Whether an integration works, from how the calls made with it have ended.
+	Health IntegrationHealth `json:"health"`
+
 	// SlackEnvironment Which Slack a workspace is in, commercial Slack or GovSlack.
 	SlackEnvironment SlackEnvironment `json:"slackEnvironment"`
 
@@ -15019,6 +15076,9 @@ type TeamsConnectCode struct {
 
 // TeamsIntegration The teams an account is connected to.
 type TeamsIntegration struct {
+	// Health Whether an integration works, from how the calls made with it have ended.
+	Health IntegrationHealth `json:"health"`
+
 	// Teams The teams, by name.
 	Teams []TeamsTeam `json:"teams"`
 }
@@ -15821,6 +15881,9 @@ type VCSIntegration struct {
 	// Description Free-form description of the integration.
 	Description string                 `json:"description"`
 	Details     *VCSIntegrationDetails `json:"details,omitempty"`
+
+	// Health Whether an integration works, from how the calls made with it have ended.
+	Health IntegrationHealth `json:"health"`
 
 	// Id The ID of the integration, unique per account and VCS type. This
 	// field will not be populated for the managed GitHub provider (`GITHUB`), but will

@@ -11,8 +11,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apihealth"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
@@ -37,6 +40,7 @@ type Server struct {
 	deliveries *intake.Service
 	ignored    *ignored.Service
 	modules    registryapi.Modules
+	health     *health.Store
 }
 
 // WithIgnored binds the VCS-owned search without putting VCS business logic in
@@ -47,6 +51,12 @@ func (s Server) WithIgnored(service *ignored.Service) Server { s.ignored = servi
 // spaces, with each provider's details by its served VCSProvider value.
 func New(svc *integration.Service, spaces accessapi.Spaces, describe map[string]Describe, limits *push.Limits) Server {
 	return Server{svc: svc, spaces: spaces, describe: describe, limits: limits}
+}
+
+// WithHealth is s answering the health each integration has in kept.
+func (s Server) WithHealth(kept *health.Store) Server {
+	s.health = kept
+	return s
 }
 
 // VcsIntegrations lists the integrations of the caller's account in the
@@ -146,7 +156,11 @@ func (s Server) VcsIntegration(ctx context.Context, req api.VcsIntegrationReques
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
-	v := viewOf(in, slugs)
+	kept, err := s.health.Of(ctx, p.AccountID, internalerror.VCSIntegration, in.ID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the read
+	}
+	v := viewOf(in, slugs, kept)
 	if admin {
 		if v.Details, err = s.details(ctx, p, in, slugs); err != nil {
 			return nil, err
@@ -243,8 +257,8 @@ func testResult(checks []port.Check) api.VCSIntegrationTestResult {
 }
 
 // viewOf is in as the API answers it to any reader of its space, its
-// space named by its slug in slugs.
-func viewOf(in integration.Integration, slugs map[kernel.ULID]string) api.VCSIntegration {
+// space named by its slug in slugs, with its health in kept.
+func viewOf(in integration.Integration, slugs map[kernel.ULID]string, kept map[kernel.ULID]health.Health) api.VCSIntegration {
 	labels := in.Labels
 	if labels == nil {
 		labels = []string{}
@@ -253,6 +267,7 @@ func viewOf(in integration.Integration, slugs map[kernel.ULID]string) api.VCSInt
 		Id: in.ID.String(), Name: in.Name, Description: in.Description, Labels: labels,
 		IsDefault: in.IsDefault, Provider: api.VCSProvider(in.Provider),
 		Space:     api.SpaceRef{Id: slugs[in.Space]},
+		Health:    apihealth.View(kept[in.ID]),
 		CreatedAt: int32(in.CreatedAt.Unix()), //nolint:gosec // the API's seconds are int32
 		UpdatedAt: int32(in.UpdatedAt.Unix()), //nolint:gosec // as above
 	}
@@ -273,9 +288,17 @@ func (s Server) page(ctx context.Context, p kernel.Principal, res search.Result[
 	if err != nil {
 		return api.VCSIntegrationPage{}, err //nolint:wrapcheck // the access domain names the read
 	}
+	ids := make([]kernel.ULID, len(res.Edges))
+	for i, e := range res.Edges {
+		ids[i] = e.Node.ID
+	}
+	kept, err := s.health.Of(ctx, p.AccountID, internalerror.VCSIntegration, ids...)
+	if err != nil {
+		return api.VCSIntegrationPage{}, err //nolint:wrapcheck // names the read
+	}
 	out := api.VCSIntegrationPage{Items: make([]api.VCSIntegration, 0, len(res.Edges))}
 	for _, e := range res.Edges {
-		out.Items = append(out.Items, viewOf(e.Node, slugs))
+		out.Items = append(out.Items, viewOf(e.Node, slugs, kept))
 	}
 	if res.HasNext {
 		out.NextCursor = &res.End

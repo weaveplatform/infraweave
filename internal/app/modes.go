@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
@@ -173,6 +174,8 @@ func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	outbound.Keep(domains.Health)
+	wg.Go(func() { domains.Health.Run(background) })
 	figures, err := measure(meters, domains, queue.New(db.Primary()), db)
 	if err != nil {
 		return err

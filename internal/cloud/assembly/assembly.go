@@ -28,6 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound/health"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -120,6 +121,8 @@ type Deps struct {
 	Log          *slog.Logger
 	// Events takes the reports of the clouds' refusals.
 	Events internalerror.Outbox
+	// Health answers whether each integration works.
+	Health *health.Store
 }
 
 // Domain is the cloud domain, constructed once per process.
@@ -177,7 +180,7 @@ func New(d Deps) (*Domain, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cloud: %s: %w", FailingMetric, err)
 	}
-	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks), failing: failing, host: host}, nil
+	return &Domain{svc: svc, store: store, api: http.New(svc, d.Spaces, d.Stacks).WithHealth(d.Health), failing: failing, host: host}, nil
 }
 
 // serviceAccounts is the installation's Google Cloud identity in cloud.gcp's

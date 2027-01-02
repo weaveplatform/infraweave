@@ -182,7 +182,7 @@ func (p *Provider) get(ctx context.Context, in port.Integration, rel string, q u
 		q = url.Values{}
 	}
 	q.Set("api-version", APIVersion)
-	req, err := http.NewRequestWithContext(context.WithValue(ctx, baseKey{}, o.base),
+	req, err := http.NewRequestWithContext(context.WithValue(outbound.About(ctx, in.Subject()), baseKey{}, o.base),
 		http.MethodGet, o.api+rel+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("azuredevops: %s: %w", what, err)

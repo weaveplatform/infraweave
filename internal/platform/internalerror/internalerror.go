@@ -63,7 +63,7 @@ type Component struct {
 }
 
 // The kinds of component. Account is for an error that concerns none of
-// the others.
+// the others. Slack and Teams integrations have their account's ID.
 const (
 	Account          = "account"
 	Stack            = "stack"
@@ -71,6 +71,9 @@ const (
 	WorkerPool       = "worker_pool"
 	AWSIntegration   = "aws_integration"
 	AzureIntegration = "azure_integration"
+	VCSIntegration   = "vcs_integration"
+	SlackIntegration = "slack_integration"
+	TeamsIntegration = "teams_integration"
 	PolicyComponent  = "policy"
 )
 
@@ -101,7 +104,8 @@ var Schema = []byte(`{
 		"component": {
 			"type": "object", "additionalProperties": false, "required": ["kind", "id"],
 			"properties": {
-				"kind": {"enum": ["account", "stack", "module", "worker_pool", "aws_integration", "azure_integration", "policy"]},
+				"kind": {"enum": ["account", "stack", "module", "worker_pool", "aws_integration", "azure_integration", "vcs_integration",
+					"slack_integration", "teams_integration", "policy"]},
 				"id": {"type": "string", "minLength": 26, "maxLength": 26}
 			}
 		},

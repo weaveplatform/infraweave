@@ -136,7 +136,7 @@ func (v *Receiver) look(ctx context.Context, p chatting.Pressed, channel string)
 	if err != nil {
 		return card{}, err
 	}
-	m, err := v.d.Chat.lay(ctx, app, address, posting.Destination{Account: p.Account, Channel: channel}, c)
+	m, err := v.d.Chat.lay(about(ctx, p.Account), app, address, posting.Destination{Account: p.Account, Channel: channel}, c)
 	if err != nil {
 		return card{}, err
 	}
