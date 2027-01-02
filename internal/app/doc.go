@@ -143,5 +143,5 @@
 // platform/buildinfo for the version; pkg/sdk and pkg/client/operator
 // for the operator API Uninstall calls;
 // chi for routing and kin-openapi for the spec. Only cmd/ imports it; no
-// package under platform, kernel or agent may (repo layout, depguard rules).
+// package under platform, kernel or agent may (internal/layout).
 package app

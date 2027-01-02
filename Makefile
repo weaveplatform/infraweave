@@ -62,20 +62,15 @@ sig-check:
 sig-join:
 	$(GO) run ./tools/sigcheck -w .
 
-# The compiler's internal/ rule stops type-checking, and golangci-lint then
-# reports nothing else, so the package that breaks it is linted on its own.
-DEPGUARD_FIXTURES := test/depguard
-FIXTURE_LINT = $(GOLANGCI_LINT) run --config $(CURDIR)/.golangci.yml --fix=false --issues-exit-code=0 \
-	--show-stats=false --output.text.path=stdout --output.text.colors=false \
-	--output.text.print-issued-lines=false --output.sarif.path=/dev/null
+BANNED_CALLS := test/bannedcalls
 
-## lint-fixtures: prove each depguard rule, the time.Sleep ban and the read ban fire, on the test/depguard module
+## lint-fixtures: prove the bans of .golangci.yml on time.Sleep, direct file reads and changes of directory fire, on the test/bannedcalls module
 lint-fixtures:
-	@cd $(DEPGUARD_FIXTURES) && { \
-		$(FIXTURE_LINT) $$($(GO) list -e ./... | grep -v '/leak$$' | sed 's|^$(MODULE)|.|'); \
-		$(FIXTURE_LINT) ./internal/stacks/leak; \
-	} 2>&1 | grep -v '^level=' | sed -E -f normalize.sed | sort | diff -u expected.txt - \
-		&& echo "lint-fixtures: every rule fired as expected.txt says"
+	@cd $(BANNED_CALLS) && $(GOLANGCI_LINT) run --config $(CURDIR)/.golangci.yml --fix=false --issues-exit-code=0 \
+		--show-stats=false --output.text.path=stdout --output.text.colors=false \
+		--output.text.print-issued-lines=false --output.sarif.path=/dev/null 2>&1 \
+		| grep -v '^level=' | sed -E -f normalize.sed | sort | diff -u expected.txt - \
+		&& echo "lint-fixtures: every ban fired as expected.txt says"
 
 ## vet: go vet
 vet:

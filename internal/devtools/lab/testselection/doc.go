@@ -103,8 +103,8 @@
 // when an input of it changed: the tests, in the mode above, for a path in
 // a package's directory or one a package of the tree read, as the read map
 // records;
-// the build for a package's source; the lint for a Go file, the depguard
-// fixtures, a provisioned test infrastructure root or the pinned linter version or its
+// the build for a package's source; the lint for a Go file, the banned
+// calls, a provisioned test infrastructure root or the pinned linter version or its
 // configuration. The workflow lint runs for
 // a change under .github/workflows or .github/actions. The reference check
 // (make verify-reference) runs for a change to a reference, a spec it

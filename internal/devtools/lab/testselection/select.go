@@ -54,12 +54,12 @@ const (
 
 // What the Go jobs read beyond the main module's packages.
 var (
-	// lintDirs are the lint job's other inputs: the depguard fixtures, a
+	// lintDirs are the lint job's other inputs: the banned calls, a
 	// module of their own that make lint-fixtures lints, the provisioned
 	// test infrastructure roots
 	// make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers validate,
 	// and the product modules make terraform-test-deploy-modules tests.
-	lintDirs = []string{"deploy/terraform", "test/depguard", "test/terraform"}
+	lintDirs = []string{"deploy/terraform", "test/bannedcalls", "test/terraform"}
 	// lintFiles are the version of the golangci-lint the lint job
 	// installs and its configuration.
 	lintFiles = []string{".github/golangci-lint-version", ".golangci.yml"}

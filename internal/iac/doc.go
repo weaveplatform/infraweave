@@ -24,7 +24,7 @@
 //
 // It imports the standard library, internal/kernel, iac/version, iac/plan
 // and the vendor packages it registers, terraform, opentofu and
-// terragrunt. depguard's iac-pure rule keeps every package under
+// terragrunt. internal/layout keeps every package under
 // internal/iac to those and its own tree, so the agent can link it
 // without a domain or a database driver.
 package iac
