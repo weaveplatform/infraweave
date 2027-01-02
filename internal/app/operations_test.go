@@ -845,6 +845,43 @@ func TestUnitPatchBodies(t *testing.T) {
 	}
 }
 
+// TestUnitNullBodies checks that a served operation takes null where its
+// document allows it, and refuses it elsewhere as a wrong type.
+func TestUnitNullBodies(t *testing.T) {
+	schema := apiOperations()["PUT "+BaseURL+"/stacks/{stackId}"].Body.Content.Get(jsonType).Schema.Value
+	for _, field := range []string{"autodeploy", "description", "additionalProjectGlobs"} {
+		if err := schema.Properties[field].Value.VisitJSON(nil); err != nil {
+			t.Errorf("%s refuses null: %v", field, err)
+		}
+	}
+	for _, field := range []string{"name", "branch"} {
+		err := schema.Properties[field].Value.VisitJSON(nil)
+		if fe, ok := refusedField(err, "/"+field); !ok || fe.Reason != kernel.ReasonType {
+			t.Errorf("%s with null: %v, refused as %+v", field, err, fe)
+		}
+	}
+}
+
+// TestUnitReferenceOptionGates checks that an option mark beside a reference
+// gates its property: without the gate, a paid option is open to every tier.
+func TestUnitReferenceOptionGates(t *testing.T) {
+	var got []string
+	for _, g := range apiOperations()["POST "+BaseURL+"/stacks"].Gate.Options {
+		if g.Value == "" {
+			got = append(got, g.Pointer+" "+g.Feature)
+		}
+	}
+	for _, want := range []string{
+		"/input/vendorConfig/opentofu vendor-opentofu",
+		"/input/vendorConfig/terraform vendor-terraform",
+		"/input/vendorConfig/terragrunt vendor-terragrunt",
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("no gate %q among %v", want, got)
+		}
+	}
+}
+
 // TestUnitSignedURLRoutes checks that the fs driver's routes take no
 // bearer credential: with every credential refused, a token that does not
 // verify reaches the driver and answers its 403, while a route the API

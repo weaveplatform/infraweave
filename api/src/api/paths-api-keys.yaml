@@ -66,14 +66,12 @@ components:
         disabledAt:
           description: When the API key was disabled. Null while the key is active.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         disabledReason:
           $ref: '#/components/schemas/ApiKeyDisabledReason'
         expiresAt:
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         id:
           description: Globally unique ID of the API key.
           type: string
@@ -86,8 +84,7 @@ components:
         lastUsedAt:
           description: Last usage (token generation) timestamp, if any.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         name:
           description: Human-readable name of this API key.
           type: string
@@ -95,14 +92,12 @@ components:
           $ref: '#/components/schemas/ApiKeyOIDCSettings'
         owner:
           description: Login of the user who owns the API key. Null for organization-level keys.
-          nullable: true
-          type: string
+          type: [string, 'null']
         secret:
           description: |-
             The secret, answered only by create and reset. infraweave stores only its
             SHA-256, so save it.
-          nullable: true
-          type: string
+          type: [string, 'null']
         spaceCount:
           description: Number of spaces api key was explicitly given permissions to.
           format: int32
@@ -177,21 +172,17 @@ components:
           description: Access rules for api key.
           items:
             $ref: '#/components/schemas/SpaceAccessRuleInput'
-          nullable: true
-          type: array
+          type: [array, 'null']
         description:
           description: Description of the API key
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_api_key.description
         expiresAt:
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         machine:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         name:
           description: Name of the API key
           type: string
@@ -205,8 +196,7 @@ components:
         roleBindings:
           items:
             $ref: '#/components/schemas/RoleBindingInput'
-          nullable: true
-          type: array
+          type: [array, 'null']
         teams:
           items:
             type: string
@@ -256,18 +246,15 @@ components:
       additionalProperties: false
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         name:
-          nullable: true
-          type: string
+          type: [string, 'null']
         oidcClaimMappings:
           $ref: '#/components/schemas/ClaimMappingInput'
         teams:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
       type: object
       x-graphql-type: ApiKeyUpdateInput
     ClaimMapping:

@@ -10,8 +10,7 @@ components:
           description: Restrict the integration to specific Azure DevOps projects. Leave empty to allow all projects in the organization.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_azure_devops_integration.accessible_projects
         customInput:
@@ -27,8 +26,7 @@ components:
             - spacelift_azure_devops_integration.personal_access_token_wo
         userFacingHost:
           description: User facing host URL. Defaults to the organization URL if not set. Set this when using VCS agents.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_azure_devops_integration.user_facing_host
       required:
@@ -43,19 +41,16 @@ components:
         accessibleProjects:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         organizationURL:
           type: string
         personalAccessToken:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
         userFacingHost:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - customInput
         - organizationURL
@@ -81,8 +76,7 @@ components:
       properties:
         apiToken:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         email:
@@ -118,8 +112,7 @@ components:
             - spacelift_bitbucket_datacenter_integration.user_facing_host
         username:
           description: Username which will be used to authenticate requests for cloning repositories
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_bitbucket_datacenter_integration.username
       required:
@@ -134,8 +127,7 @@ components:
       properties:
         accessToken:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
         apiHost:
           type: string
         customInput:
@@ -143,8 +135,7 @@ components:
         userFacingHost:
           type: string
         username:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - apiHost
         - customInput
@@ -169,16 +160,14 @@ components:
       properties:
         description:
           description: Free-form description of the integration.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_azure_devops_integration.description
             - spacelift_bitbucket_datacenter_integration.description
             - spacelift_gitlab_integration.description
         isDefault:
           description: Whether this integration is its provider's default in the top space. Omitted defaults to false. Creating a non-default integration requires the multiple-vcs-integrations option; existing integrations remain usable after an entitlement change.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-infraweave-feature:
             feature: multiple-vcs-integrations
             value: 'false'
@@ -190,8 +179,7 @@ components:
           description: Labels for the integration.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_azure_devops_integration.labels
             - spacelift_bitbucket_datacenter_integration.labels
@@ -212,8 +200,7 @@ components:
             - spacelift_gitlab_integration.space_id
         useGitCheckout:
           description: Indicates whether the integration should use git checkout. If false source code will be downloaded using the VCS API.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_azure_devops_integration.use_git_checkout
             - spacelift_bitbucket_datacenter_integration.use_git_checkout
@@ -241,14 +228,12 @@ components:
       properties:
         description:
           description: Free-form description of the integration.
-          nullable: true
-          type: string
+          type: [string, 'null']
         labels:
           description: Labels for the integration.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         space:
           description: |-
             The slug of the space that the integration will belong to after
@@ -256,8 +241,7 @@ components:
           type: string
         useGitCheckout:
           description: Indicates whether the integration should use git checkout. If false source code will be downloaded using the VCS API.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         vcsCheckOptions:
           $ref: '#/components/schemas/VCSCheckOptionsInput'
         vcsChecks:
@@ -289,16 +273,13 @@ components:
       properties:
         apiHost:
           description: The API host of the App's host; https://api.github.com when left out.
-          nullable: true
-          type: string
+          type: [string, 'null']
         host:
           description: The host the App is created on; https://github.com when left out.
-          nullable: true
-          type: string
+          type: [string, 'null']
         ownerName:
           description: The organization that owns the App; left out for the user who creates it.
-          nullable: true
-          type: string
+          type: [string, 'null']
         ownerType:
           $ref: '#/components/schemas/AccountType'
       required:
@@ -323,8 +304,7 @@ components:
             Whether a push of several commits starts a run for each of them rather
             than one for the last. It is off when
             omitted.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - code
         - state
@@ -348,15 +328,12 @@ components:
             Whether a push of several commits starts a run for each of them rather
             than one for the last. It is off when
             omitted.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         userFacingHost:
-          nullable: true
-          type: string
+          type: [string, 'null']
         webhookSecret:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - apiHost
         - appID
@@ -373,18 +350,15 @@ components:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateKey:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
         triggerRunPerCommit:
           description: >-
             Whether a push of several commits starts a run for each of them rather
             than one for the last. The current
             setting is kept when omitted.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         userFacingHost:
-          nullable: true
-          type: string
+          type: [string, 'null']
         webhookSecret:
           type: string
           writeOnly: true
@@ -414,8 +388,7 @@ components:
             - spacelift_gitlab_integration.private_token_wo
         userFacingHost:
           description: User facing host URL.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_gitlab_integration.user_facing_host
       required:
@@ -428,17 +401,14 @@ components:
       description: The arguments of gitlabIntegrationUpdate not carried in the path.
       properties:
         apiHost:
-          nullable: true
-          type: string
+          type: [string, 'null']
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateToken:
           writeOnly: true
-          nullable: true
-          type: string
+          type: [string, 'null']
         userFacingHost:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - customInput
       type: object
@@ -502,12 +472,10 @@ components:
       properties:
         individualFailuresOnly:
           description: When true, individual check runs are only sent when a run reaches a non-success terminal state.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         individualSkipUnchanged:
           description: When true, individual check runs are only sent for runs that plan changes; runs with no changes are skipped (failures are still sent).
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       type: object
       x-graphql-type: VCSCheckOptionsInput
     VCSIntegrationCheck:
@@ -549,8 +517,7 @@ components:
             type: string
           type: array
         reason:
-          nullable: true
-          type: string
+          type: [string, 'null']
         webHooks:
           $ref: '#/components/schemas/VCSIntegrationTestResultMetadataWebhooks'
       required:
@@ -665,12 +632,10 @@ components:
       additionalProperties: false
       properties:
         first:
-          type: integer
+          type: [integer, 'null']
           format: int32
-          nullable: true
         after:
-          type: string
-          nullable: true
+          type: [string, 'null']
         requestedPage:
           $ref: '#/components/schemas/SearchQueryRequestedPage'
     VCSDeliveryConnection:

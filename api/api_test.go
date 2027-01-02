@@ -476,7 +476,7 @@ func renameViolations(names []servedName, rows []renamed) []string {
 // fails both checks rather than passing because a walker never reached its
 // names or its prose. The x-terraform value is the reference's own name and
 // must pass.
-const servedNamesFixture = `openapi: 3.0.3
+const servedNamesFixture = `openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths: {}
 components:

@@ -489,8 +489,7 @@ components:
           type: boolean
         description:
           description: Description of the integration
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Unique identifier for the integration
           type: string
@@ -650,13 +649,11 @@ components:
         accountName:
           type: string
         accountType:
-          nullable: true
-          type: string
+          type: [string, 'null']
         installationId:
           type: string
         installationUrl:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - accountName
         - installationId
@@ -813,8 +810,7 @@ components:
           type: integer
         timezone:
           description: Timezone, e.g. "Europe/Warsaw" or "America/New_York". Defaults to UTC.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - endTime
         - startTime
@@ -828,8 +824,7 @@ components:
       properties:
         installationTarget:
           description: Slug of the Origin namespace (owner) the app is installed on. Null when unknown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         kind:
           description: The concrete type, for union and interface responses.
           enum:
@@ -837,8 +832,7 @@ components:
           type: string
         repoSelectionMode:
           description: Repository selection mode granted at install time ("all" or "selected").
-          nullable: true
-          type: string
+          type: [string, 'null']
         scopes:
           description: Scopes granted to the Origin app installation.
           items:
@@ -998,8 +992,7 @@ components:
           description: Optional actions parameter filters spaces where the user can perform ALL specified actions.
           items:
             $ref: '#/components/schemas/Action'
-          nullable: true
-          type: array
+          type: [array, 'null']
       type: object
       x-graphql-type: SearchSpacesInput
     SearchSpacesOutput:
@@ -1077,8 +1070,7 @@ components:
           type: string
         parentSpace:
           description: The slug of the parent space; null for the top space.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - accessLevel
         - allowedActions
@@ -1224,8 +1216,7 @@ components:
           description: The space's labels; null or absent clears them.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_space.labels
         name:

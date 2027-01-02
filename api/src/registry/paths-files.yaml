@@ -35,14 +35,8 @@ paths:
             The file's bytes: a module's archive as gzip, and a provider's
             archive, SHA256SUMS file or signature as an octet stream.
           content:
-            application/gzip:
-              schema:
-                type: string
-                format: binary
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
+            application/gzip: {}
+            application/octet-stream: {}
         '403':
           description: The token is expired, altered or foreign, or the name is not the one the token serves.
           content:

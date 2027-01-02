@@ -10,8 +10,7 @@ components:
           description: |-
             Whether to ignore stack state when running drift detection.
             If False, drift detection only runs on green finished stacks.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_drift_detection.ignore_state
         reconcile:
@@ -28,8 +27,7 @@ components:
             - spacelift_drift_detection.schedule
         timezone:
           description: Cron schedule expressions will apply for this timezone. Defaults to UTC.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_drift_detection.timezone
       required:

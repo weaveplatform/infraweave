@@ -28,12 +28,10 @@ components:
             elements with one ID are refused.
           items:
             $ref: '#/components/schemas/ConfigInput'
-          nullable: true
-          type: array
+          type: [array, 'null']
         description:
           description: Free-form context description for users
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_context.description
         hooks:
@@ -42,8 +40,7 @@ components:
           description: 'The labels of the context. To leverage the `autoattach` magic label, ensure your label follows the naming convention: `autoattach:<your-label-name>`'
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_context.labels
         name:
@@ -53,8 +50,7 @@ components:
             - spacelift_context.name
         space:
           description: ID (slug) of the space the context is in
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_context.space_id
         stackAttachments:
@@ -64,8 +60,7 @@ components:
             contextDetach change an existing context's attachments.
           items:
             $ref: '#/components/schemas/ContextStackAttachmentInput'
-          nullable: true
-          type: array
+          type: [array, 'null']
       required:
         - name
       type: object
@@ -93,8 +88,7 @@ components:
           description: >-
             Whether input.configAttachments replaces the context's config
             elements. Absent or false leaves them as they are.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - input
       type: object
@@ -181,12 +175,10 @@ components:
       properties:
         description:
           description: Description of the config element.
-          nullable: true
-          type: string
+          type: [string, 'null']
         fileMode:
           description: File mode (user, group and other) of a file mount, in octal.
-          nullable: true
-          type: string
+          type: [string, 'null']
         type:
           $ref: '#/components/schemas/ConfigType'
         value:

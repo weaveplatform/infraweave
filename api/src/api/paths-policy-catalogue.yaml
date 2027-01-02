@@ -10,8 +10,7 @@ components:
                     type: string
                 description:
                     description: Description of the policy template.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                 id:
                     description: Unique ID of the policy template.
                     type: string

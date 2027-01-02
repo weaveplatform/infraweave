@@ -57,7 +57,7 @@ func projectReferences(t *testing.T, document []byte) []string {
 
 // proseFixture cites a decision in a description and a divergence ID in
 // an extension, which must pass.
-const proseFixture = `openapi: 3.0.3
+const proseFixture = `openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths: {}
 components:

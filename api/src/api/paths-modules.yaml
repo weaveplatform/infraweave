@@ -12,8 +12,7 @@ components:
           description: |-
             API host, useful for building links in the GUI. It may be empty if the
             Module's original VCS provider has been removed.
-          nullable: true
-          type: string
+          type: [string, 'null']
         attachedAwsIntegrations:
           description: The AWS integrations attached to the module.
           items:
@@ -56,16 +55,14 @@ components:
           $ref: '#/components/schemas/Version'
         description:
           description: Free-form module description for the users, supports Markdown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         gitSparseCheckoutPaths:
           description: |-
             The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
             It applies only when the repository is checked out with git.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         githubActionDeploy:
           description: Indicates whether the GitHub Checks "Deploy" action is enabled.
           type: boolean
@@ -89,8 +86,7 @@ components:
             public modules this timestamp reflects usage across all consumers, not just the
             requesting account.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         latest:
           $ref: '#/components/schemas/Version'
         localPreviewEnabled:
@@ -120,8 +116,7 @@ components:
           description: |-
             Project root is the optional directory relative to the workspace root
             containing the root directory of the module.
-          nullable: true
-          type: string
+          type: [string, 'null']
         protectFromDeletion:
           description: Indicates whether deletion protection is currently "on" for the stack.
           type: boolean
@@ -149,12 +144,10 @@ components:
           type: array
         repositoryURL:
           description: Git repository URL tracked by this Module.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runnerImage:
           description: Optional runner image used to process the module metadata during parsing Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runtimeConfig:
           description: |-
             Calculated runtime config containing elements coming from contexts,
@@ -264,16 +257,14 @@ components:
       properties:
         name:
           description: Module name.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.name
         namespace:
           description: |-
             Namespace is the optional namespace which the repository belongs to. If not
             provided, the name of the linked GitHub account is used.
-          nullable: true
-          type: string
+          type: [string, 'null']
         provider:
           $ref: '#/components/schemas/VCSProvider'
         repository:
@@ -283,18 +274,15 @@ components:
             - spacelift_module.repository
         repositoryURL:
           description: URL of the repository to track.
-          nullable: true
-          type: string
+          type: [string, 'null']
         space:
           description: ID of the Space this Stack should be in.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.space_id
         terraformProvider:
           description: Terraform provider for which this module is meant.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.terraform_provider
         updateInput:
@@ -303,8 +291,7 @@ components:
           description: |-
             The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
             integration is not being used (i.e. a space-level integration is being used).
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           allOf:
             - $ref: '#/components/schemas/TerraformWorkflowTool'
@@ -376,8 +363,7 @@ components:
         current:
           $ref: '#/components/schemas/SharedVersion'
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           type: string
         labels:
@@ -433,8 +419,7 @@ components:
         name:
           type: string
         parentSpace:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - name
@@ -446,73 +431,59 @@ components:
       properties:
         administrative:
           description: Administrative stacks can manage other Stacks at runtime.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         branch:
           description: Name of the branch to track.
           type: string
         description:
           description: Optional free-form description of the Module.
-          nullable: true
-          type: string
+          type: [string, 'null']
         gitSparseCheckoutPaths:
           description: |-
             The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
             It applies only when the repository is checked out with git.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         githubActionDeploy:
           description: 'When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).'
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         isDisabled:
           description: When set to true, the module will not be able to create runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         labels:
           description: Optional list of Module labels.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         localPreviewEnabled:
           description: Whether triggering local workspace based Versions on this Module is enabled
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         projectRoot:
           description: |-
             Project root is the optional directory relative to the workspace root
             containing the root directory of the module.
-          nullable: true
-          type: string
+          type: [string, 'null']
         protectFromDeletion:
           description: Indicates whether deletion protection is currently "on" for the module.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         runnerImage:
           description: Optional runner image used to process the module metadata during parsing Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
         sharedAccounts:
           description: Optional list of the accounts (subdomains) which have access to the Module.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         space:
           description: ID of the Space this Stack should be in.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workerPool:
           description: ID of the worker pool for the Module to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - branch
       type: object
@@ -523,8 +494,7 @@ components:
       properties:
         administrative:
           description: Administrative stacks can manage other Stacks at runtime.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_module.administrative
         branch:
@@ -534,8 +504,7 @@ components:
             - spacelift_module.branch
         description:
           description: Optional free-form description of the Module.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.description
         gitSparseCheckoutPaths:
@@ -544,46 +513,39 @@ components:
             It applies only when the repository is checked out with git.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_module.git_sparse_checkout_paths
         githubActionDeploy:
           description: 'When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).'
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         labels:
           description: Optional list of Module labels.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_module.labels
         localPreviewEnabled:
           description: Whether triggering local workspace based Versions on this Module is enabled.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_module.enable_local_preview
         namespace:
           description: |-
             Namespace is the optional namespace which the repository belongs to. If not
             provided, the name of the linked GitHub account is used.
-          nullable: true
-          type: string
+          type: [string, 'null']
         projectRoot:
           description: |-
             Project root is the optional directory relative to the workspace root
             containing the root directory of the module.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.project_root
         protectFromDeletion:
           description: Indicates whether deletion protection is currently "on" for the module.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_module.protect_from_deletion
         provider:
@@ -593,40 +555,33 @@ components:
           type: string
         repositoryURL:
           description: Optional URL of the repository to track.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runnerImage:
           description: Optional runner image used to process the module metadata during parsing Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.runner_image
         sharedAccounts:
           description: Optional list of the accounts (subdomains) which have access to the Module.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_module.shared_accounts
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         space:
           description: ID of the Space this Stack should be in.
-          nullable: true
-          type: string
+          type: [string, 'null']
         vcsIntegrationId:
           description: |-
             The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
             integration is not being used (i.e. a space-level integration is being used).
-          nullable: true
-          type: string
+          type: [string, 'null']
         workerPool:
           description: ID of the worker pool for the Module to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_module.worker_pool_id
         workflowTool:
@@ -657,8 +612,7 @@ components:
         input:
           $ref: '#/components/schemas/SearchInput'
         returnModuleSharing:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - input
       type: object
@@ -670,8 +624,7 @@ components:
         input:
           $ref: '#/components/schemas/SearchSuggestionsInput'
         returnModuleSharing:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - input
       type: object
@@ -701,8 +654,7 @@ components:
           $ref: '#/components/schemas/ModuleRepositoryMetadata'
         notes:
           description: User-provided notes associated with the version.
-          nullable: true
-          type: string
+          type: [string, 'null']
         number:
           description: |-
             Number of the version conforming to the semantic versioning scheme
@@ -712,15 +664,13 @@ components:
           $ref: '#/components/schemas/VersionState'
         yankNote:
           description: Note associated with the version when it was marked as "bad", if it has
-          nullable: true
-          type: string
+          type: [string, 'null']
         yanked:
           description: Indicates whether the version has been marked as "bad".
           type: boolean
         yankedBy:
           description: Login of the user who marked the version as "bad", if it has been marked
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - number
@@ -733,8 +683,7 @@ components:
       description: The arguments of versionAnnotate not carried in the path.
       properties:
         notes:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: versionAnnotate
     VersionCreateRequest:
@@ -743,13 +692,11 @@ components:
       properties:
         commitSha:
           description: The commit SHA for which to trigger a version.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_version.commit_sha
         version:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: versionCreate
     VersionPage:
@@ -772,8 +719,7 @@ components:
         testIds:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         workspace:
           type: string
       required:
@@ -804,8 +750,7 @@ components:
       description: The arguments of versionYank not carried in the path.
       properties:
         note:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: versionYank
     VersionsConnection:

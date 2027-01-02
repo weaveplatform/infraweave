@@ -33,8 +33,7 @@ components:
       description: The arguments of accountSetOIDCSubjectTemplate not carried in the path.
       properties:
         template:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: accountSetOIDCSubjectTemplate
     AccountSetPersonalApiKeysEnabledRequest:
@@ -42,8 +41,7 @@ components:
       description: The arguments of accountSetPersonalApiKeysEnabled not carried in the path.
       properties:
         disableExistingKeys:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         enabled:
           type: boolean
       required:
@@ -55,11 +53,9 @@ components:
       description: The arguments of accountToggleDeletionMark not carried in the path.
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         reason:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: accountToggleDeletionMark
     AccountUpdateAwarenessSourceSurveyRequest:
@@ -69,8 +65,7 @@ components:
         completed:
           type: boolean
         response:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - completed
       type: object
@@ -84,25 +79,21 @@ components:
             The image a run on a private worker pool uses when neither its
             runtime configuration nor its stack names one. Null or empty
             takes the launcher's default.
-          nullable: true
-          type: string
+          type: [string, 'null']
         publicWorkerPoolRunnerImage:
           description: >-
             The image a run on the public worker pool uses when neither its
             runtime configuration nor its stack names one. Null or empty
             takes the launcher's default.
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: accountUpdateDefaultWorkerPoolRunnerImages
     AccountUpdateDefaultWorkerPoolRunnerImagesResult:
       properties:
         privateWorkerPoolRunnerImage:
-          nullable: true
-          type: string
+          type: [string, 'null']
         publicWorkerPoolRunnerImage:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: AccountUpdateDefaultWorkerPoolRunnerImagesResult
     AccountUpdateSecurityEmailRequest:
@@ -186,8 +177,7 @@ components:
           type: string
         imageUrl:
           description: A screenshot of the feature, when it has one.
-          nullable: true
-          type: string
+          type: [string, 'null']
         key:
           description: The feature's name in the feature catalogue.
           type: string
@@ -262,8 +252,7 @@ components:
         completed:
           type: boolean
         response:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - completed
       type: object

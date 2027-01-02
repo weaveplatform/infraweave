@@ -340,8 +340,7 @@ components:
             Unix timestamp (in seconds) of the last delivery that the endpoint
             accepted, null before the first one.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         pauseError:
           $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
         pauseReason:
@@ -374,8 +373,7 @@ components:
           format: int32
           maximum: 1000
           minimum: 1
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         endpoint:
           description: URL of the OTLP logs endpoint that the audit events are sent to.
           type: string
@@ -393,8 +391,7 @@ components:
         httpStatus:
           description: HTTP status that the endpoint answered with, null when no answer came.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         message:
           description: What the endpoint answered, or what went wrong when no answer came.
           type: string
@@ -457,21 +454,18 @@ components:
           format: int32
           maximum: 1000
           minimum: 1
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         endpoint:
           description: |-
             New URL of the endpoint. The destination keeps its endpoint when this is
             null. Moving to another scheme, host or port requires every header that
             the destination keeps to be given again in setHeaders.
-          nullable: true
-          type: string
+          type: [string, 'null']
         removeHeaderNames:
           description: Names of the headers to remove. A name that is also in setHeaders is set.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         setHeaders:
           $ref: '#/components/schemas/StringMapInput'
       type: object
@@ -498,8 +492,7 @@ components:
           $ref: '#/components/schemas/AuditTrailResource'
         body:
           description: Body of the event
-          nullable: true
-          type: string
+          type: [string, 'null']
         createdAt:
           description: CreatedAt is unix timestamp (in seconds) at which the entry was created
           format: int32
@@ -511,28 +504,23 @@ components:
           type: string
         identityUlid:
           description: IdentityULID is the ULID of the identity that performed the action, if one is associated with it.
-          nullable: true
-          type: string
+          type: [string, 'null']
         oauthScopes:
           description: OAuthScopes are the scopes granted to the OAuth session that performed the action, null for every other session.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         ownerLogin:
           description: OwnerLogin is the username of the person behind a personal API key session, null for every other actor.
-          nullable: true
-          type: string
+          type: [string, 'null']
         relatedResource:
           $ref: '#/components/schemas/AuditTrailResource'
         remoteIP:
           description: RemoteIP is the IP address of the user who triggered the event
-          nullable: true
-          type: string
+          type: [string, 'null']
         sessionId:
           description: SessionId is the ID of the session that performed the action, null when no session did.
-          nullable: true
-          type: string
+          type: [string, 'null']
         surface:
           $ref: '#/components/schemas/AuditTrailSurface'
         updatedAt:
@@ -730,8 +718,7 @@ components:
             - AuditTrailIntentChatConversationMetadata
           type: string
         name:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - kind
@@ -747,8 +734,7 @@ components:
             - AuditTrailIntentProjectMetadata
           type: string
         name:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - kind
@@ -902,8 +888,7 @@ components:
           description: What the resource's type adds to its ID. A NOTIFICATION has none.
         resourceId:
           description: The ID of the resource, or null if the event affected multiple resources.
-          nullable: true
-          type: string
+          type: [string, 'null']
         resourceType:
           $ref: '#/components/schemas/AuditTrailResourceType'
       required:
@@ -1660,21 +1645,18 @@ components:
           description: |-
             Controls whether the global webhooks should also receive run state change
             notifications.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_audit_trail_webhook.include_runs
         retryOnFailure:
           description: whether to retry the webhook in case of failure. Defaults to `false`.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_audit_trail_webhook.retry_on_failure
         secret:
           writeOnly: true
           description: Secret used to validate incoming webhook.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_audit_trail_webhook.secret
             - spacelift_audit_trail_webhook.secret_wo
@@ -1695,12 +1677,10 @@ components:
           type: string
         moduleId:
           description: The ID of the module. Only populated for webhooks defined on modules.
-          nullable: true
-          type: string
+          type: [string, 'null']
         stackId:
           description: The ID of the stack. Only populated for webhooks defined on stacks.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - kind

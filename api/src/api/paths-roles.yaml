@@ -125,8 +125,7 @@ components:
             - spacelift_role.actions
         description:
           description: Human-readable, free-form description.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_role.description
         name:
@@ -159,16 +158,13 @@ components:
           description: Permissions associated with the role.
           items:
             $ref: '#/components/schemas/Action'
-          nullable: true
-          type: array
+          type: [array, 'null']
         description:
           description: Human-readable, free-form description.
-          nullable: true
-          type: string
+          type: [string, 'null']
         name:
           description: Human-readable, free-form name.
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: RoleUpdateInput
     StackRoleBindingBatchInput:
