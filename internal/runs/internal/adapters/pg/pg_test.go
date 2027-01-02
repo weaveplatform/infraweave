@@ -271,27 +271,28 @@ func TestAccStoreUnavailable(t *testing.T) {
 	}
 }
 
-// TestUnitHeld declares a held stack column for each table that names a
-// stack, the runs' account, organization and module, and the runs' key.
+// TestUnitHeld declares a held column for each table that names another
+// domain's row, and the runs' key.
 func TestUnitHeld(t *testing.T) {
 	held := pg.Held()
-	if len(held) != 9 || held[0].Entity != "account" || held[0].Table != "runs" {
-		t.Fatalf("Held = %+v", held)
+	got := make([]string, 0, len(held))
+	for _, h := range held {
+		got = append(got, h.Entity+" "+h.String())
 	}
-	if h := held[1]; h.Entity != "organization" || h.Table != "runs" || len(h.Columns) != 1 || h.Columns[0] != "organization_id" {
-		t.Fatalf("held organization = %+v", h)
-	}
-	if h := held[3]; h.Entity != "module" || h.Table != "runs" || len(h.Columns) != 2 || h.Columns[1] != "module_id" {
-		t.Fatalf("held module = %+v", h)
-	}
-	stacks := slices.Concat(held[2:3], held[4:])
-	for i, table := range []string{
-		"runs", "stack_run_locks", "stack_run_state", "stack_outputs", "stack_drift",
-		"stack_drifted_resources",
-	} {
-		if h := stacks[i]; h.Entity != "stack" || h.Table != table {
-			t.Errorf("held %d = %+v, want the stack of %s", i+1, h, table)
-		}
+	if want := []string{
+		"account runs(account_id)",
+		"organization runs(organization_id)",
+		"stack runs(account_id, stack_id)",
+		"module runs(account_id, module_id)",
+		"account external_dependencies(account_id)",
+		"stack stack_run_locks(account_id, stack_id)",
+		"module module_run_locks(account_id, module_id)",
+		"stack stack_run_state(account_id, stack_id)",
+		"stack stack_outputs(account_id, stack_id)",
+		"stack stack_drift(account_id, stack_id)",
+		"stack stack_drifted_resources(account_id, stack_id)",
+	}; !slices.Equal(got, want) {
+		t.Errorf("Held = %q, want %q", got, want)
 	}
 	if pg.Stream().Name != pg.StreamName {
 		t.Errorf("the stream is named %q", pg.Stream().Name)

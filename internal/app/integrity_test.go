@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
@@ -423,5 +424,86 @@ func TestAccOrphans(t *testing.T) {
 	db.Close()
 	if err := orphansTask(q, discard(), orphans).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")
+	}
+}
+
+// uncounted are the ID columns that name another domain's row and are
+// deliberately not declared in held, by why a missing row is no orphan.
+var uncounted = map[string][]string{
+	"history that outlives the row it names": {
+		"audit_trail_entries.account_id", "organization_audit_trail_entries.organization_id",
+		"event_deliveries.policy_id", "policy_evaluations.policy_id", "policy_evaluations.run_id",
+		"policy_evaluations.space_id", "run_flags.policy_id", "run_policy_receipts.policy_id",
+		"runs.public_worker_pool_id", "runs.worker_pool_id", "slack_messages.run_id",
+		"teams_messages.run_id", "vcs_check_action_effects.stack_id", "vcs_check_bindings.run_id",
+		"vcs_deliveries.integration_id", "vcs_deployment_resources.run_id",
+		"vcs_deployment_runs.run_id", "vcs_deployment_states.run_id",
+		"vcs_pr_comments.integration_id", "vcs_pr_comments.run_id", "vcs_pr_comments.stack_id",
+		"worker_pool_samples.worker_pool_id",
+	},
+	"a run that no longer exists has ended": {"drift_detection.run_id", "sessions.run_id"},
+	"the access domain's own account or organization, in a row that expires": {
+		"oauth_requests.account_id", "oauth_requests.organization_id",
+		"terraform_login_codes.account_id", "terraform_login_codes.organization_id",
+	},
+	"a platform table, whose rows of no account have the zero or no ID": {
+		"events.account_id", "integration_health.account_id", "jobs.account_id",
+	},
+}
+
+// TestAccHeldColumnsAreDeclared fails on a column that holds another
+// domain's ID with neither a foreign key, a declaration in held nor a
+// reason in uncounted: integrity.orphans would never look at it, and its
+// orphans would go unseen.
+func TestAccHeldColumnsAreDeclared(t *testing.T) {
+	known := map[string]string{}
+	for _, h := range held() {
+		known[h.Table+"."+h.Columns[len(h.Columns)-1]] = "declared"
+	}
+	for why, columns := range uncounted {
+		for _, c := range columns {
+			if known[c] != "" {
+				t.Errorf("%s is both %s and uncounted", c, known[c])
+			}
+			known[c] = why
+		}
+	}
+	// A bare integration_id names one without its kind.
+	owned := keys()
+	names := make([]string, 0, len(owned)+1)
+	names = append(names, "integration_id")
+	for _, k := range owned {
+		names = append(names, k.Entity+"_id")
+	}
+	rows, err := sqltest.Open(t).Primary().Query(t.Context(), `
+		SELECT c.relname || '.' || a.attname
+		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+		  AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped
+		  AND a.atttypid = 'uuid'::regtype
+		  AND EXISTS (SELECT 1 FROM unnest($1::text[]) n
+		    WHERE a.attname = n OR a.attname LIKE '%\_' || n)
+		  AND NOT EXISTS (SELECT 1 FROM pg_constraint k
+		    WHERE k.conrelid = c.oid AND k.contype = 'f' AND a.attnum = ANY (k.conkey))
+		ORDER BY 1`, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range columns {
+		if known[c] == "" {
+			t.Errorf("%s names another domain's row: declare it in its domain's Held, "+
+				"or say in uncounted why a missing row is no orphan", c)
+		}
+	}
+	for why, excused := range uncounted {
+		for _, c := range excused {
+			if !slices.Contains(columns, c) {
+				t.Errorf("%s (%s) is no such column; drop it from uncounted", c, why)
+			}
+		}
 	}
 }
