@@ -9,8 +9,7 @@ components:
         limit:
           description: A value from 1 through the operator ceiling, or null to clear the account limit.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       type: object
       x-graphql-args-of: accountUpdateVCSEventTriggeredRunsLimit
 paths:
@@ -41,8 +40,7 @@ paths:
             application/json:
               schema:
                 format: int32
-                nullable: true
-                type: integer
+                type: [integer, 'null']
                 x-go-type: '*int32'
           description: The accountUpdateVCSEventTriggeredRunsLimit result.
           headers:
@@ -92,8 +90,7 @@ paths:
             application/json:
               schema:
                 format: int32
-                nullable: true
-                type: integer
+                type: [integer, 'null']
                 x-go-type: '*int32'
           description: The vcsEventTriggeredRunsLimit result.
           headers:

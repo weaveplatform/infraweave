@@ -13,8 +13,7 @@ components:
           type: string
         description:
           description: Optional, human-readable description of the GPG key.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Globally unique key identifier.
           type: string
@@ -24,12 +23,10 @@ components:
         revokedAt:
           description: Timestamp of when the key was revoked, if it has been revoked.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         revokedBy:
           description: Login of the user who revoked the key, if it has been revoked.
-          nullable: true
-          type: string
+          type: [string, 'null']
         updatedAt:
           description: Timestamp of when the key was last updated.
           format: int32
@@ -62,8 +59,7 @@ components:
         asciiArmor:
           type: string
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         name:
           type: string
       required:
@@ -76,8 +72,7 @@ components:
       description: The arguments of gpgKeyUpdate not carried in the path.
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: gpgKeyUpdate
 paths:

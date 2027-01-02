@@ -35,7 +35,7 @@ const referenceAPI = "api/reference/spacelift/spacelift.openapi.yaml"
 
 // spec is a reference spec with two tags; the capabilities register must
 // hold both.
-const spec = "openapi: 3.0.3\ntags:\n  - name: Stacks\n    description: Stack management.\n  - name: Runs\n"
+const spec = "openapi: 3.1.0\ntags:\n  - name: Stacks\n    description: Stack management.\n  - name: Runs\n"
 
 // anySchema accepts any register; the phase and tag checks read records
 // whatever their schema says.
@@ -651,7 +651,7 @@ func TestUnitCheckProductTags(t *testing.T) {
 		}
 		m[capsReg] = file(caps)
 		m[referenceAPI] = file(spec)
-		m[flowsAPI] = file("openapi: 3.0.3\ntags:\n  - name: Flows Projects\n")
+		m[flowsAPI] = file("openapi: 3.1.0\ntags:\n  - name: Flows Projects\n")
 	}
 	for _, tc := range []struct {
 		name string
@@ -844,7 +844,7 @@ func TestUnitCheckSupersededOperations(t *testing.T) {
 		},
 		{"another product's operation", func(m fstest.MapFS) {
 			withOps(m, `"flows:stacks"`)
-			m[flowsAPI] = file("openapi: 3.0.3\npaths: {}\n")
+			m[flowsAPI] = file("openapi: 3.1.0\npaths: {}\n")
 		}, []string{"docs/data/supersessions.json:2: SUP-01 lists flows:stacks, which is no operation of the flows reference"}},
 		{
 			"no such product", func(m fstest.MapFS) { withOps(m, `"intent:stacks"`) },
@@ -943,7 +943,7 @@ func TestUnitCheckSupersededMembers(t *testing.T) {
 // tag and a reference tag need none; without the served spec nothing is
 // checked.
 func TestUnitCheckOwnTags(t *testing.T) {
-	const served = "openapi: 3.0.3\ntags:\n  - name: handwritten\n    description: Marker tag. Built by hand.\n" +
+	const served = "openapi: 3.1.0\ntags:\n  - name: handwritten\n    description: Marker tag. Built by hand.\n" +
 		"paths:\n  /stacks:\n    get:\n      tags: [Stacks]\n    post:\n      tags: [Stacks, handwritten]\n" +
 		"  /expressions/check:\n    post:\n      tags: [Expressions]\n  /expressions/evaluate:\n    post:\n      tags: [Expressions]\n"
 	const own = `{"id": "tag:Expressions", "product": "infraweave", "ops": 2, "infraweave": {"phase": "P0"}}`

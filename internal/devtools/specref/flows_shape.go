@@ -72,7 +72,7 @@ func (s *Shape) isScalar() bool {
 	return false
 }
 
-// schema converts a shape to OpenAPI 3.0, a Ref becoming a component
+// schema converts a shape to an OpenAPI schema, a Ref becoming a component
 // reference.
 func (s *Shape) schema() *openapi3.SchemaRef {
 	if s.Ref != "" {
@@ -80,12 +80,9 @@ func (s *Shape) schema() *openapi3.SchemaRef {
 		if !s.Nullable {
 			return ref
 		}
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{
-			Nullable: true,
-			AllOf:    openapi3.SchemaRefs{ref},
-		}}
+		return refgen.OrNull(ref)
 	}
-	out := &openapi3.Schema{Format: s.Format, Nullable: s.Nullable}
+	out := &openapi3.Schema{Format: s.Format}
 	if s.YAMLSchema != "" {
 		out.Description = "YAML following the " + s.YAMLSchema + " schema."
 		out.Extensions = map[string]any{"x-yaml-schema": refgen.ComponentRef(s.YAMLSchema).Ref}
@@ -108,6 +105,9 @@ func (s *Shape) schema() *openapi3.SchemaRef {
 			out.Properties[name] = p.schema()
 		}
 		out.Required = append([]string(nil), s.Required...)
+	}
+	if s.Nullable {
+		return refgen.OrNull(out.NewRef())
 	}
 	return out.NewRef()
 }

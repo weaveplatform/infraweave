@@ -88,7 +88,7 @@ func (s *referenceSteps) upToDate(ctx context.Context) error {
 }
 
 func (s *referenceSteps) validates(ctx context.Context) error {
-	if s.doc.OpenAPI != "3.0.3" {
+	if s.doc.OpenAPI != "3.1.0" {
 		return fmt.Errorf("%w: openapi = %s", harness.ErrStep, s.doc.OpenAPI)
 	}
 	return s.doc.Validate(ctx, openapi3.DisableExamplesValidation())

@@ -166,8 +166,7 @@ components:
           type: string
         externalUsername:
           description: The login the identity provider asserted at the identity's first sign-in, if it asserted one.
-          nullable: true
-          type: string
+          type: [string, 'null']
         provider:
           $ref: '#/components/schemas/FederationProvider'
       required:
@@ -409,8 +408,7 @@ components:
         since:
           description: Timestamp of the first login, only populated for human users.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         teams:
           description: Team names which the user has access to.
           items:

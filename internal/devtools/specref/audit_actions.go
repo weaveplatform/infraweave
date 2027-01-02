@@ -40,7 +40,6 @@ var actionName = regexp.MustCompile(`^[a-z]+(_[a-z]+)*\.[a-z]+(_[a-z]+)*$`)
 // are.
 type auditSchema struct {
 	Ref                  string                 `yaml:"$ref"`
-	Type                 string                 `yaml:"type"`
 	WriteOnly            bool                   `yaml:"writeOnly"`
 	Properties           map[string]auditSchema `yaml:"properties"`
 	Items                *auditSchema           `yaml:"items"`

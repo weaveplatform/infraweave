@@ -136,7 +136,7 @@ func TestUnitAPIAuthorization(t *testing.T) {
 // authorizationFixture has one operation of each violation, and one
 // operation that holds.
 const authorizationFixture = `
-openapi: 3.0.3
+openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths:
   /fine/{id}:

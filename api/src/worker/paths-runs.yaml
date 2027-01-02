@@ -155,7 +155,7 @@ components:
           $ref: '#/components/schemas/RunSpecGcpExchange'
         sealed:
           type: string
-          format: byte
+          contentEncoding: base64
           description: >-
             RunSpecSecrets as JSON, sealed to the pool's P-256 public key: the
             byte 0x01, an ephemeral P-256 public key (65 bytes, uncompressed),
@@ -662,7 +662,7 @@ components:
           description: The SHA-256 of the content, in hex.
         content:
           type: string
-          format: byte
+          contentEncoding: base64
           description: The file's content. Absent when the file is write-only.
     RunSpecSecrets:
       description: >-
@@ -680,7 +680,7 @@ components:
           type: object
           additionalProperties:
             type: string
-            format: byte
+            contentEncoding: base64
           description: Each write-only file's content, by path.
         apiToken:
           type: string
@@ -707,7 +707,7 @@ components:
             with oidcToken.
         artifactKey:
           type: string
-          format: byte
+          contentEncoding: base64
           description: >-
             The run's 256-bit artifact key, the same on every fetch of the
             run's specification, which the runner seals the run's artifacts

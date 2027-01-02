@@ -29,8 +29,7 @@ components:
           description: >-
             The OAuth2 client secret, answered once, when the client is created or reset; null on every
             other answer, as only its SHA-256 is kept.
-          nullable: true
-          type: string
+          type: [string, 'null']
         connnectorBaseURL:
           description: The SCIM v2 service provider's base URL.
           type: string
@@ -47,8 +46,7 @@ components:
             The login of the first sign-in through the provider, which enabled it and always holds the
             organization role, so settings that break sign-in cannot lock the organization out. Null until
             that sign-in succeeds.
-          nullable: true
-          type: string
+          type: [string, 'null']
         claimMapping:
           $ref: '#/components/schemas/ClaimMapping'
         clientId:
@@ -116,18 +114,15 @@ components:
             The login of the first sign-in through the provider, which enabled it and always holds the
             organization role, so settings that break sign-in cannot lock the organization out. Null until
             that sign-in succeeds.
-          nullable: true
-          type: string
+          type: [string, 'null']
         claimMapping:
           $ref: '#/components/schemas/ClaimMapping'
         idpMetadata:
           description: The identity provider's metadata XML, when it was given in place of a URL.
-          nullable: true
-          type: string
+          type: [string, 'null']
         idpMetadataURL:
           description: The https URL the identity provider's metadata is read from, when it was given.
-          nullable: true
-          type: string
+          type: [string, 'null']
         nameIDFormat:
           $ref: '#/components/schemas/SAMLNameIDFormat'
       required:

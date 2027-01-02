@@ -130,7 +130,7 @@ func ReadFlowsSources(dir string) (*FlowsSources, error) {
 	return src, nil
 }
 
-// ParseFlowsOverlay loads schemas.yaml, a map of schema name to OpenAPI 3.0
+// ParseFlowsOverlay loads schemas.yaml, a map of schema name to OpenAPI
 // schema, and validates it as the components of a document.
 func ParseFlowsOverlay(ctx context.Context, data []byte) (openapi3.Schemas, error) {
 	var schemas map[string]any
@@ -138,7 +138,7 @@ func ParseFlowsOverlay(ctx context.Context, data []byte) (openapi3.Schemas, erro
 		return nil, fmt.Errorf("%s: %w", FileFlowsOverlay, err)
 	}
 	wrapper, err := json.Marshal(map[string]any{
-		"openapi":    "3.0.3",
+		"openapi":    refgen.OpenAPIVersion,
 		"info":       map[string]string{"title": FileFlowsOverlay, "version": "0"},
 		"paths":      map[string]any{},
 		"components": map[string]any{"schemas": schemas},
@@ -352,7 +352,7 @@ func untyped(s *Shape, prefix string) []string {
 
 func buildFlowsDoc(src *FlowsSources, ops []*flowsOperation) (*openapi3.T, error) {
 	doc := &openapi3.T{
-		OpenAPI: "3.0.3",
+		OpenAPI: refgen.OpenAPIVersion,
 		Info: &openapi3.Info{
 			Title:   "Spacelift Flows API reference (REST projection)",
 			Version: src.Lock.version(),

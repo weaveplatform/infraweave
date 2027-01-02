@@ -47,8 +47,7 @@ components:
           description: |-
             Human-readable description of the provider, if set by the user. Supports
             Markdown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Immutable ID of the provider, unique within the scope of a single account.
           type: string
@@ -59,8 +58,7 @@ components:
           type: array
         latestVersionNumber:
           description: The semver number of the last version of the provider that was published.
-          nullable: true
-          type: string
+          type: [string, 'null']
         public:
           description: Whether the provider can be consumed outside of this account.
           type: boolean
@@ -99,15 +97,13 @@ components:
       properties:
         description:
           description: Free-form description for human users, supports Markdown
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_terraform_provider.description
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_terraform_provider.labels
         space:
@@ -222,13 +218,11 @@ components:
       description: The arguments of terraformProviderUpdate not carried in the path.
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         space:
           type: string
       required:
@@ -260,8 +254,7 @@ components:
             Free-form, human-readable description of the provider version. Supports
             Markdown. Can be used for info like release notes, changelog, warnings or
             deprecations.
-          nullable: true
-          type: string
+          type: [string, 'null']
         docs:
           $ref: '#/components/schemas/TerraformProviderDocs'
         id:
@@ -296,15 +289,13 @@ components:
             Failure message from the last failed verification attempt.
             Null means no verification has been attempted yet, or the last attempt succeeded
             (if verifiedAt is set).
-          nullable: true
-          type: string
+          type: [string, 'null']
         verifiedAt:
           description: |-
             Timestamp at which the artifacts were verified (GPG signature + checksums).
             Null means the version has not been verified yet.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       required:
         - allowedActions
         - artifacts

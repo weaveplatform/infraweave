@@ -39,8 +39,7 @@ components:
             is off. Zero means no public run can start. It is a quota, not a count of free
             slots or of registered workers.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         pendingRuns:
           description: |-
             Number of this account's runs waiting for a public worker, among the runs of
@@ -99,8 +98,7 @@ components:
         stackName:
           type: string
         version:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - isModule
         - position
@@ -316,22 +314,19 @@ components:
             - spacelift_worker_pool.csr
         description:
           description: description of the worker pool
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_worker_pool.description
         driftDetectionRunLimit:
           description: Limit of how many concurrent drift detection runs are allowed per worker pool
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
           x-terraform:
             - spacelift_worker_pool.drift_detection_run_limit
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_worker_pool.labels
         name:
@@ -341,12 +336,10 @@ components:
             - spacelift_worker_pool.name
         preparingTimeoutSeconds:
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         space:
           description: ID (slug) of the space the worker pool is in
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_worker_pool.space_id
       required:
@@ -377,26 +370,21 @@ components:
         identity:
           $ref: '#/components/schemas/WorkerPoolIdentity'
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         driftDetectionRunLimit:
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         labels:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         name:
           type: string
         preparingTimeoutSeconds:
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         space:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - name
       type: object
@@ -426,8 +414,7 @@ components:
             Concurrency at the percentile the contract bills on (contractedPercentile).
             Null when the contract has no percentile, matching contractedPercentile.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         contractedLimit:
           description: |-
             The account's private worker limit: the lower of the organization's
@@ -435,15 +422,13 @@ components:
             bounds it, including while billing is off. Past cycles also use this
             current value, which may differ from the limit in effect during that cycle.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         contractedPercentile:
           description: |-
             Billed percentile in the current contract, such as 95. Null, since the
             private-workers entitlement bills no percentile.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         cycle:
           $ref: '#/components/schemas/WorkerUsageCycle'
         multiAccountContract:
@@ -522,13 +507,11 @@ components:
         burstMinutesUsed:
           description: Null, since the private-workers entitlement bills no percentile and so has no burst budget.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         concurrencyAtContractedPercentileToDate:
           description: Null, since the private-workers entitlement bills no percentile.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         concurrencyAtPercentilesToDate:
           description: The concurrency at each percentile asked for, over the cycle's minutes up to the end of the day.
           items:
@@ -562,8 +545,7 @@ components:
             A value that is not the `cyclesAgo` of one of `selectableCycles` is
             refused.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       type: object
       x-graphql-type: WorkerUsageInput
     WorkerUsagePercentile:

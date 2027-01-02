@@ -9,7 +9,7 @@
 // every GraphQL root field to a REST route by the GraphQL-to-REST mapping
 // rules and rest-mapping.yaml (BuildPlan), renders the routes and the types
 // they reach as a document (BuildOpenAPI) described from the Bruno docs and
-// the Terraform attributes, validates it as OpenAPI 3.0.3, and reports in
+// the Terraform attributes, validates it as OpenAPI 3.1.0, and reports in
 // coverage.md how every root field and Terraform resource landed (Report).
 // CheckDir fails with ErrDrift when the committed spacelift.openapi.yaml or
 // coverage.md is not what the sources beside them generate, and CheckFiles

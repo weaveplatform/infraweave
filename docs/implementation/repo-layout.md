@@ -672,7 +672,9 @@ and `components-*.yaml` and `paths-<family>.yaml` with only `paths` and
 - `info.yaml` is missing, or holds keys other than its own;
 - a fragment holds anything besides `paths` and `components`;
 - a path, `operationId` or component is defined twice, and the error names both files;
-- the result is not valid OpenAPI 3.0.3.
+- a fragment uses a schema keyword that only OpenAPI 3.0 has, such as `nullable`;
+- an operation describes no responses;
+- the result is not valid OpenAPI 3.1.0.
 
 One generated `StrictServerInterface` spans many domains. `internal/app`
 composes it by embedding, and each domain's `assembly/` package re-exports its

@@ -254,6 +254,12 @@ func applyConventions(method, path string, op, refComps, added ymap) error {
 	return nil
 }
 
+// isArray reports whether schema is a list, or a list that may be null.
+func isArray(schema ymap) bool {
+	types, many := schema["type"].([]any)
+	return schema["type"] == "array" || many && slices.Contains(types, any("array"))
+}
+
 // paginate turns a GET whose 200 response is a JSON array into a cursor-paged
 // one: the array becomes the items of a <Type>Page envelope, and the
 // operation gains the cursor and limit parameters. It reports whether the
@@ -263,7 +269,7 @@ func paginate(op, responses, refComps, added ymap) (bool, error) {
 	content, _ := ok200["content"].(ymap)
 	media, _ := content["application/json"].(ymap)
 	schema, _ := media["schema"].(ymap)
-	if schema["type"] != "array" {
+	if !isArray(schema) {
 		return false, nil
 	}
 	items := schema["items"]

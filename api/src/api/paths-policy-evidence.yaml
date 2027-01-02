@@ -66,8 +66,7 @@ components:
                     type: string
                 input:
                     description: The input as a JSON document. Null when a newer capture replaced it in the meantime.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                 kind:
                     $ref: '#/components/schemas/PolicyInputCaptureKind'
             required:

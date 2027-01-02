@@ -15,15 +15,13 @@ components:
         lastFailureAt:
           description: Unix timestamp (in seconds) of the last failed call, null before the first one.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         lastSuccessAt:
           description: >-
             Unix timestamp (in seconds) of the last successful call, null before
             the first one. It can be up to a minute behind.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         status:
           $ref: '#/components/schemas/IntegrationHealthStatus'
     IntegrationHealthStatus:
@@ -35,8 +33,7 @@ components:
       enum: [FAILING, HEALTHY, UNKNOWN]
     IntegrationError:
       description: Why the last failed call of an integration failed, null before the first one.
-      type: object
-      nullable: true
+      type: [object, 'null']
       required: [code, message]
       properties:
         code:

@@ -262,8 +262,7 @@ components:
         durationSeconds:
           description: Duration in seconds for which the assumed role credentials should be valid.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         externalId:
           description: AWS external ID (only valid when generating credentials in private workers).
           type: string
@@ -305,8 +304,7 @@ components:
           type: integer
         region:
           description: AWS region.
-          nullable: true
-          type: string
+          type: [string, 'null']
         roleArn:
           description: AWS IAM role to assume.
           type: string
@@ -440,8 +438,7 @@ components:
           $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           description: The default subscription ID to use, if one isn't specified at the stack level.
-          nullable: true
-          type: string
+          type: [string, 'null']
         displayName:
           description: |-
             The display name for the application in Azure. This is automatically generated when the
@@ -471,8 +468,7 @@ components:
             The Object ID of the service principal in the customer's Azure AD tenant. This is only
             populated after admin consent has been granted. Returns null if admin consent has not been
             provided or if the service principal cannot be found.
-          nullable: true
-          type: string
+          type: [string, 'null']
         space:
           description: ID of the space this AzureIntegration belongs to.
           type: string
@@ -548,8 +544,7 @@ components:
           description: |-
             Contains the Azure subscription ID to use with this Stack. Overrides the defaultSubscriptionId
             set at the account level.
-          nullable: true
-          type: string
+          type: [string, 'null']
         write:
           description: True if this attachment is used for write operations.
           type: boolean
@@ -590,12 +585,10 @@ components:
       properties:
         description:
           description: User-provided description of the output.
-          nullable: true
-          type: string
+          type: [string, 'null']
         export:
           description: Optional exported name used for cross-stack references.
-          nullable: true
-          type: string
+          type: [string, 'null']
         kind:
           description: The concrete type, for union and interface responses.
           enum:
@@ -638,8 +631,7 @@ components:
       properties:
         authorLogin:
           description: GitHub username of the Commit author (optional).
-          nullable: true
-          type: string
+          type: [string, 'null']
         authorName:
           description: Name of the Commit author (required).
           type: string
@@ -685,15 +677,13 @@ components:
             Note that config elements are considered immutable, so this value is reset
             when the value changes.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         description:
           description: Description of the config element.
           type: string
         fileMode:
           description: File mode (user/group/other) for the file mount.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Environment variable name or file mount relative path.
           type: string
@@ -709,8 +699,7 @@ components:
           description: |-
             Environment variable value, only exposed if the variable is not
             marked as write-only.
-          nullable: true
-          type: string
+          type: [string, 'null']
         writeOnly:
           description: |-
             When a variable is marked as write-only, its value is only accessible
@@ -753,14 +742,12 @@ components:
       properties:
         description:
           description: Description of the environment variable
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_environment_variable.description
             - spacelift_mounted_file.description
         fileMode:
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           type: string
         type:
@@ -817,8 +804,7 @@ components:
           type: integer
         description:
           description: Free-form context description for the users, supports Markdown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         hasAttachedStacks:
           description: Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
           type: boolean
@@ -1013,8 +999,7 @@ components:
             When the next detection run will be scheduled.
             Null if detection or reconciliation is in progress.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         reconcile:
           description: Whether to schedule a reconciliation run when drift has been detected.
           type: boolean
@@ -1044,16 +1029,14 @@ components:
             terraformVersion, else its Terragrunt settings' terraformVersion,
             allows, or the newest it lists when neither is set. Null when the
             catalogue lists none the constraint allows.
-          nullable: true
-          type: string
+          type: [string, 'null']
         effectiveTerragruntVersion:
           description: >-
             The Terragrunt release the stack's runs use: the newest stable
             release the version catalogue lists that terragruntVersion allows,
             or the newest it lists when it is not set. Null when the catalogue
             lists none the constraint allows.
-          nullable: true
-          type: string
+          type: [string, 'null']
         tool:
           $ref: '#/components/schemas/TerragruntTool'
       required:
@@ -1381,8 +1364,7 @@ components:
           type: boolean
         url:
           description: Pre-signed URL to download the compacted logs.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - deleted
         - expired
@@ -1549,8 +1531,7 @@ components:
         drifted:
           description: Unix timestamp of when drift was detected on this entity, if ever.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         id:
           description: ID of the ManagedEntity.
           type: string
@@ -1570,8 +1551,7 @@ components:
           $ref: '#/components/schemas/StackVendor'
         thirdPartyMetadata:
           description: Custom metadata attached to the entity by a third-party integration.
-          nullable: true
-          type: string
+          type: [string, 'null']
         type:
           description: ManagedEntity Type.
           type: string
@@ -1608,12 +1588,10 @@ components:
         importedTimestamp:
           description: Unix timestamp of the import, for an imported version and for a rollback to one
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         importedUsername:
           description: The username that initiated the import, for an imported version and for a rollback to one
-          nullable: true
-          type: string
+          type: [string, 'null']
         lastModified:
           description: Unix timestamp of when the version was written
           format: int32
@@ -1623,8 +1601,7 @@ components:
           type: boolean
         rollbackUsername:
           description: The username that initiated the rollback
-          nullable: true
-          type: string
+          type: [string, 'null']
         run:
           $ref: '#/components/schemas/RunRef'
         size:
@@ -1846,8 +1823,7 @@ components:
           $ref: '#/components/schemas/OpenTofuFeature'
         requiredVersion:
           description: The minimum OpenTofu version required for this feature. Null when supported.
-          nullable: true
-          type: string
+          type: [string, 'null']
         supported:
           description: Whether the feature is supported.
           type: boolean
@@ -1884,8 +1860,7 @@ components:
           description: |-
             The version of OpenTofu used.
             If the tool is CUSTOM, it's not defined.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/OpenTofuWorkflowTool'
       required:
@@ -2006,8 +1981,7 @@ components:
           type: integer
         description:
           description: Description of the policy.
-          nullable: true
-          type: string
+          type: [string, 'null']
         engineType:
           $ref: '#/components/schemas/PolicyEngineType'
         evaluationRecords:
@@ -2235,8 +2209,7 @@ components:
       description: The arguments of proposeWithOverrides not carried in the path.
       properties:
         commitSha:
-          nullable: true
-          type: string
+          type: [string, 'null']
         environmentVarsOverrides:
           description: >-
             Environment variables the run sets over the stack's, for this run
@@ -2247,8 +2220,7 @@ components:
             overrides are kept sealed, and no answer returns them.
           items:
             $ref: '#/components/schemas/EnvironmentVariable'
-          nullable: true
-          type: array
+          type: [array, 'null']
       type: object
       x-graphql-args-of: proposeWithOverrides
     PullRequest:
@@ -2341,8 +2313,7 @@ components:
           type: boolean
         value:
           description: Value of the output. Only available if it's not marked as sensitive, we don't store it otherwise.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - hash
         - kind
@@ -2447,8 +2418,7 @@ components:
           type: boolean
         command:
           description: Command - only useful for Tasks.
-          nullable: true
-          type: string
+          type: [string, 'null']
         comments:
           description: Comments on the Run, if any.
           items:
@@ -2465,8 +2435,7 @@ components:
           type: array
         confirmBlocker:
           description: Returns a message explaining why a run cannot be confirmed.
-          nullable: true
-          type: string
+          type: [string, 'null']
         createdAt:
           description: Unix timestamp representing Run creation.
           format: int32
@@ -2488,8 +2457,7 @@ components:
           description: |-
             If the run is a module test case, is the test case expected to fail? This
             field will be null for non-module runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         expired:
           description: |-
             Expired run is one that's been waiting for user approval for long enough to
@@ -2560,14 +2528,12 @@ components:
           $ref: '#/components/schemas/RunPriorityPreset'
         promoteBlocker:
           description: Reason why the run cannot be promoted, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         retryBlocker:
           description: |-
             Why the run cannot retry, including a run in FINISHED or a
             tracked run no longer on its stack's tracked commit.
-          nullable: true
-          type: string
+          type: [string, 'null']
         reviews:
           description: List of reviews for this run.
           items:
@@ -2589,8 +2555,7 @@ components:
           type: string
         triggeredBy:
           description: The user who manually triggered this Run, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         triggeredRuns:
           description: |-
             Runs on dependent stacks that were triggered as a result of this run finishing.
@@ -2714,8 +2679,7 @@ components:
         completedAt:
           description: when the dependency has been marked as completed.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         createdAt:
           description: when the dependency has been created.
           format: int32
@@ -2767,8 +2731,7 @@ components:
         policy:
           $ref: '#/components/schemas/PolicyRef'
         policyName:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: RunIgnoredTriggerPolicyAttachments
     RunIgnoredTriggerReasonType:
@@ -2871,8 +2834,7 @@ components:
           type: string
         policySlug:
           description: Slug of the policy that affected the Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
         policyType:
           $ref: '#/components/schemas/PolicyType'
         sampleExpired:
@@ -2960,8 +2922,7 @@ components:
           type: string
         note:
           description: Optional note, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         state:
           $ref: '#/components/schemas/RunState'
         stateVersion:
@@ -3055,8 +3016,7 @@ components:
           type: boolean
         note:
           description: Optional note about the state transition.
-          nullable: true
-          type: string
+          type: [string, 'null']
         state:
           $ref: '#/components/schemas/RunState'
         stateVersion:
@@ -3065,8 +3025,7 @@ components:
             Old runs are not guaranteed to have this value set,
             but backend will accept `null` as input where this value is needed.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         terminal:
           description: Whether the transition finishes the run.
           type: boolean
@@ -3077,12 +3036,10 @@ components:
         until:
           description: Unix timestamp of the subsequent state transition, if any.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         username:
           description: GitHub username of the individual who caused the change, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - hasLogs
         - state
@@ -3096,8 +3053,7 @@ components:
       properties:
         commitSha:
           description: The commit SHA for which to trigger a run.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_run.commit_sha
         forceApply:
@@ -3137,11 +3093,9 @@ components:
     RunWorkerFinding:
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         recommendation:
-          nullable: true
-          type: string
+          type: [string, 'null']
         severity:
           $ref: '#/components/schemas/RunObservabilitySeverity'
         title:
@@ -3173,8 +3127,7 @@ components:
             guaranteed.
           items:
             $ref: '#/components/schemas/RunWorkerFinding'
-          nullable: true
-          type: array
+          type: [array, 'null']
         outcome:
           $ref: '#/components/schemas/RunWorkerOutcome'
       type: object
@@ -3187,8 +3140,7 @@ components:
           description: |-
             The note on the run's final state transition, such as the reason it
             failed. Null when there is no note.
-          nullable: true
-          type: string
+          type: [string, 'null']
         title:
           description: |-
             How the run ended, in a few words: "Finished", "Stopped", "Failed
@@ -3349,94 +3301,78 @@ components:
           description: List of after-apply scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         afterDestroy:
           description: List of after-destroy scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         afterInit:
           description: List of after-init scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         afterPerform:
           description: List of after-perform scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         afterPlan:
           description: List of after-plan scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         afterRun:
           description: List of after-run scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         beforeApply:
           description: List of before-apply scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         beforeDestroy:
           description: List of before-destroy scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         beforeInit:
           description: List of before-init scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         beforePerform:
           description: List of before-perform scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         beforePlan:
           description: List of before-plan scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         environment:
           description: Environment variables
           items:
             $ref: '#/components/schemas/EnvVarInput'
-          nullable: true
-          type: array
+          type: [array, 'null']
         gitSparseCheckoutPaths:
           description: List of paths for git sparse checkout. An empty list uses the stack's paths.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         projectRoot:
           description: Indicates where the root of the Terraform project is.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runnerImage:
           description: Name of the Docker image used to process the Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
         yaml:
           description: |-
             One stack's settings in runtime configuration YAML format.
             The yaml property, or the other properties must be set, but not both.
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: RuntimeConfigInput
     ScheduledDelete:
@@ -3447,8 +3383,7 @@ components:
             Either timestampSchedule or cronSchedule must not be empty.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         id:
           description: Globally unique schedule identifier.
           type: string
@@ -3457,8 +3392,7 @@ components:
             When the next detection run will be scheduled.
             Null if done or is in progress.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         shouldDeleteResources:
           description: Indicates whether this job should delete stack resources as well
           type: boolean
@@ -3469,12 +3403,10 @@ components:
           description: |-
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
-          nullable: true
-          type: number
+          type: [number, 'null']
         timezone:
           description: Cron schedule expressions will apply for this timezone.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - shouldDeleteResources
@@ -3487,8 +3419,7 @@ components:
         cronSchedule:
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         shouldDeleteResources:
           description: Indicates whether this job should delete stack resources as well
           type: boolean
@@ -3497,11 +3428,9 @@ components:
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         timezone:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - shouldDeleteResources
       type: object
@@ -3514,8 +3443,7 @@ components:
             Either timestampSchedule or cronSchedule must not be empty.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         customRuntimeConfig:
           $ref: '#/components/schemas/RuntimeConfig'
         id:
@@ -3529,18 +3457,15 @@ components:
             When the next detection run will be scheduled.
             Null if done or is in progress.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         timestampSchedule:
           description: |-
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
-          nullable: true
-          type: number
+          type: [number, 'null']
         timezone:
           description: Cron schedule expressions will apply for this timezone.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - name
@@ -3556,8 +3481,7 @@ components:
             Either timestampSchedule or cronSchedule must not be empty.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         name:
           description: Name of the scheduled run
           type: string
@@ -3570,12 +3494,10 @@ components:
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         timezone:
           description: Cron schedule expressions will apply for this timezone.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_scheduled_run.timezone
       required:
@@ -3593,8 +3515,7 @@ components:
             Either timestampSchedule or cronSchedule must not be empty.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         id:
           description: Globally unique schedule identifier.
           type: string
@@ -3603,8 +3524,7 @@ components:
             When the next detection run will be scheduled.
             Null if done or is in progress.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         stack:
           description: Stack that the schedule will be run against
           type: string
@@ -3612,12 +3532,10 @@ components:
           description: |-
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
-          nullable: true
-          type: number
+          type: [number, 'null']
         timezone:
           description: Cron schedule expressions will apply for this timezone.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - command
         - id
@@ -3638,19 +3556,16 @@ components:
             Either timestampSchedule or cronSchedule must not be empty.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         timestampSchedule:
           description: |-
             Apply will be scheduled at this timestamp specified.
             Either timestampSchedule or cronSchedule must not be empty.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         timezone:
           description: Cron schedule expressions will apply for this timezone.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_scheduled_task.timezone
       required:
@@ -3664,29 +3579,24 @@ components:
           description: |-
             List the entity changes after this ID
             When paginating the PageInfo.endCursor returned contains the next cursor value
-          nullable: true
-          type: string
+          type: [string, 'null']
         first:
           description: List the first * items
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         fullTextSearch:
           description: A full text search phrase.
-          nullable: true
-          type: string
+          type: [string, 'null']
         orderBy:
           description: Ordering is unimplemented right now.
           items:
             $ref: '#/components/schemas/SearchQueryOrder'
-          nullable: true
-          type: array
+          type: [array, 'null']
         predicates:
           description: The list of field predicates to match.
           items:
             $ref: '#/components/schemas/SearchQueryPredicate'
-          nullable: true
-          type: array
+          type: [array, 'null']
         requestedPage:
           $ref: '#/components/schemas/SearchQueryRequestedPage'
       type: object
@@ -3751,14 +3661,12 @@ components:
           description: booleanEquals constraints the field to be equal to one of the given values.
           items:
             type: boolean
-          nullable: true
-          type: array
+          type: [array, 'null']
         enumEquals:
           description: enumEquals constraints the field to be equal to one of the given values.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         hierarchyNode:
           $ref: '#/components/schemas/SearchQueryFieldConstraintHierarchyNodeList'
         hierarchyNodeValueEquals:
@@ -3767,8 +3675,7 @@ components:
             ID fields of SearchSuggestionsPossibleValuesHierarchyNode's are expected here
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         stringEquals:
           description: |-
             stringEquals constraints the field to be exactly equal to one of the given values.
@@ -3776,16 +3683,14 @@ components:
             on the field, so prefer it whenever an exact value is known (e.g. a slug picked from suggestions).
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         stringMatches:
           description: |-
             stringMatches constraints the field to match one of the given values.
             '*' wildcards can be used in the values to indicate arbitrary numbers of arbitrary characters.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         timeInLast:
           $ref: '#/components/schemas/SearchQueryFieldConstraintTimeInLast'
         timeInRange:
@@ -3835,13 +3740,11 @@ components:
         end:
           description: End of the time range.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         start:
           description: Start of the time range.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       type: object
       x-graphql-type: SearchQueryFieldConstraintTimeInRange
     SearchQueryOrder:
@@ -3872,8 +3775,7 @@ components:
           $ref: '#/components/schemas/SearchQueryFieldConstraint'
         exclude:
           description: exclude indicates whether the predicate should exclude fields values matching the constraint.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         field:
           description: field is the field name to constraint.
           type: string
@@ -3943,8 +3845,7 @@ components:
         possibleValuesString:
           $ref: '#/components/schemas/SearchSuggestionsPossibleValuesString'
         possibleValuesTime:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         type:
           $ref: '#/components/schemas/SearchSuggestionsFieldType'
       required:
@@ -3971,18 +3872,15 @@ components:
             If a specified field doesn't exist, it will be ignored.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         fullTextSearch:
           description: A full text search phrase.
-          nullable: true
-          type: string
+          type: [string, 'null']
         predicates:
           description: The list of field predicates to match.
           items:
             $ref: '#/components/schemas/SearchQueryPredicate'
-          nullable: true
-          type: array
+          type: [array, 'null']
       type: object
       x-graphql-type: SearchSuggestionsInput
     SearchSuggestionsOutput:
@@ -4014,8 +3912,7 @@ components:
           items:
             format: int32
             type: integer
-          nullable: true
-          type: array
+          type: [array, 'null']
         values:
           description: values are the possible values of the field.
           items:
@@ -4040,8 +3937,7 @@ components:
           items:
             format: int32
             type: integer
-          nullable: true
-          type: array
+          type: [array, 'null']
         values:
           description: values are the possible values of the field.
           items:
@@ -4073,8 +3969,7 @@ components:
           items:
             format: int32
             type: integer
-          nullable: true
-          type: array
+          type: [array, 'null']
         values:
           description: values are the possible values of the field.
           items:
@@ -4095,8 +3990,7 @@ components:
           type: string
         parentId:
           description: ID of the parent; null for the root node
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - displayValue
         - id
@@ -4116,8 +4010,7 @@ components:
           items:
             format: int32
             type: integer
-          nullable: true
-          type: array
+          type: [array, 'null']
         values:
           description: values are the possible values of the field.
           items:
@@ -4163,8 +4056,7 @@ components:
           description: |-
             API host, useful for building links in the GUI. It may be empty if the
             Stack's original VCS provider has been removed.
-          nullable: true
-          type: string
+          type: [string, 'null']
         attachedAwsIntegrations:
           description: Any AWS integrations attached to this stack.
           items:
@@ -4238,23 +4130,20 @@ components:
           type: array
         description:
           description: Free-form stack description for the users, supports Markdown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         destroyedByRun:
           $ref: '#/components/schemas/RunRef'
         driftDetectedBy:
           description: |-
             ULID of the run that detected drift on this stack.
             Only set when isDrifted is true. Returns null otherwise.
-          nullable: true
-          type: string
+          type: [string, 'null']
         effectiveTerraformVersion:
           description: |-
             When the Terraform version is a version range, this is the highest version
             in the range that will be used for the next run. If the version is not a
             range, or is not set, this field will be nil.
-          nullable: true
-          type: string
+          type: [string, 'null']
         enableSensitiveOutputUpload:
           description: Indicates whether uploading sensitive outputs is enabled for this stack.
           type: boolean
@@ -4278,8 +4167,7 @@ components:
             Note: this field is only used if git checkout is enabled.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         githubActionDeploy:
           description: Indicates whether the GitHub Checks "Deploy" action is enabled.
           type: boolean
@@ -4320,24 +4208,20 @@ components:
         lastApplyAt:
           description: Timestamp of when the last 'apply' state started.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         localPreviewEnabled:
           description: Whether triggering local workspace based Runs on this Stack is enabled.
           type: boolean
         lockNote:
           description: Note associated with the lock, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         lockedAt:
           description: Timestamp of the time when the stack was locked, if it is locked.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         lockedBy:
           description: Username of the person who locked the Stack for their exclusive use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         managesStateFile:
           description: Is infraweave responsible for managing the Terraform state file.
           type: boolean
@@ -4376,8 +4260,7 @@ components:
           description: |-
             Project root is the optional directory relative to the workspace root
             containing the entrypoint to the Stack.
-          nullable: true
-          type: string
+          type: [string, 'null']
         protectFromDeletion:
           description: Indicates whether deletion protection is currently "on" for the stack.
           type: boolean
@@ -4402,12 +4285,10 @@ components:
           type: array
         repositoryURL:
           description: Git repository URL tracked by this stack.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runnerImage:
           description: Optional runner image used to process the Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runtimeConfig:
           description: |-
             Resolved environment configuration for runs of this stack, one element
@@ -4452,20 +4333,17 @@ components:
         stateSetAt:
           description: Timestamp of the last change to the Stack state.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         stateSetBy:
           description: ID of the last run that changed the Stack state.
-          nullable: true
-          type: string
+          type: [string, 'null']
         templateDeployment:
           $ref: '#/components/schemas/TemplateDeploymentRef'
         terraformVersion:
           description: |-
             Terraform version set by the admin (can be a version range) or last used to
             apply changes (always a version).
-          nullable: true
-          type: string
+          type: [string, 'null']
         trackedBranchHead:
           $ref: '#/components/schemas/Commit'
         trackedCommit:
@@ -4655,8 +4533,7 @@ components:
       properties:
         defaultSubscriptionId:
           description: The default Azure subscription to use if none has been specified at the Stack level.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Globally unique attachment identifier.
           type: string
@@ -4682,8 +4559,7 @@ components:
           type: boolean
         subscriptionId:
           description: The Azure subscription Id to use for this stack. Overrides the defaultSubscriptionId.
-          nullable: true
-          type: string
+          type: [string, 'null']
         write:
           description: Whether the integration is used for write operations.
           type: boolean
@@ -4856,8 +4732,7 @@ components:
       properties:
         kubectlVersion:
           description: The version of kubectl to be used.
-          nullable: true
-          type: string
+          type: [string, 'null']
         kubernetesWorkflowTool:
           $ref: '#/components/schemas/KubernetesWorkflowTool'
         namespace:
@@ -4881,8 +4756,7 @@ components:
             When the version is a version range, this is the highest supported
             version in the range that will be used for the next run. If the version
             is not a range, or is not set, this field will be null.
-          nullable: true
-          type: string
+          type: [string, 'null']
         enableCPUProfiling:
           description: |-
             When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
@@ -4914,14 +4788,12 @@ components:
           type: boolean
         version:
           description: OpenTofu version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/OpenTofuWorkflowTool'
         workspace:
           description: OpenTofu workspace to select (not compatible with some backends).
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - concise
         - enableCPUProfiling
@@ -4943,42 +4815,35 @@ components:
             A version constraint that admits a release below 1.7.0 cannot enable it.
             A custom workflow reads the same choice as the concisePlan and conciseApply template parameters.
             When unset, it is off.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         enableCPUProfiling:
           description: |-
             When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
             Requires OpenTofu 1.11+ at runtime; silently omitted on older versions.
             When unset on create, defaults to true on OpenTofu 1.11+ and to false on older versions.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         externalStateAccessEnabled:
           description: Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         lockfileReadonly:
           description: >-
             When enabled, the built-in workflow passes -lockfile=readonly to tofu
             init, which then leaves the dependency lock file as it is and fails
             when the file does not lock a provider the configuration needs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         useSmartSanitization:
           description: |-
             If Smart sanitization should be used for sanitizing plans and resources.
             Smart sanitization will only sanitize values that have been marked as sensitive.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         version:
           description: OpenTofu version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/OpenTofuWorkflowTool'
         workspace:
           description: OpenTofu workspace to select (not compatible with some backends).
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: StackConfigVendorOpenTofuInput
     StackConfigVendorPulumi:
@@ -5034,14 +4899,12 @@ components:
           type: boolean
         version:
           description: Terraform version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/TerraformWorkflowTool'
         workspace:
           description: Terraform workspace to select (not compatible with some backends).
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - externalStateAccessEnabled
         - kind
@@ -5055,24 +4918,20 @@ components:
       properties:
         externalStateAccessEnabled:
           description: Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         useSmartSanitization:
           description: |-
             If Smart sanitization should be used for sanitizing terraform plans and resources.
             Smart sanitization will only sanitize values that terraform has marked as sensitive.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         version:
           description: Terraform version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/TerraformWorkflowTool'
         workspace:
           description: Terraform workspace to select (not compatible with some backends).
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: StackConfigVendorTerraformInput
     StackConfigVendorTerragrunt:
@@ -5089,8 +4948,7 @@ components:
           description: |-
             Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
             Has no effect when useRunAll is enabled (always prefixes in that case).
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         skipReplan:
           description: |-
             If set to true, the apply phase will reuse the plan from the planning phase instead of
@@ -5102,12 +4960,10 @@ components:
           type: boolean
         terraformVersion:
           description: Terraform version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         terragruntVersion:
           description: Terragrunt version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         tool:
           $ref: '#/components/schemas/TerragruntTool'
         useRunAll:
@@ -5145,8 +5001,7 @@ components:
           description: |-
             Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
             Has no effect when useRunAll is enabled (always prefixes in that case).
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         skipReplan:
           description: |-
             Whether to skip re-planning during apply by reusing the saved plan. Successor of
@@ -5155,8 +5010,7 @@ components:
             WARNING: this means any mocked_outputs referenced during planning will be applied as-is.
             Do not enable this together with mocked_outputs unless you fully understand the implications —
             your apply may execute against mocked values rather than real ones.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         skipReplanWhenRunAll:
           description: |-
             Whether to skip re-planning during apply by reusing the saved plan. Only applies with useRunAll.
@@ -5167,16 +5021,13 @@ components:
             your apply may execute against mocked values rather than real ones.
 
             DEPRECATED: use skipReplan instead, which works for both run-all and non-run-all stacks.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         terraformVersion:
           description: Terraform version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         terragruntVersion:
           description: Terragrunt version to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
         tool:
           $ref: '#/components/schemas/TerragruntTool'
         useRunAll:
@@ -5195,8 +5046,7 @@ components:
             decides over the create's manageState; when null manageState
             decides. Only a create reads it: a stack keeps the state management
             it was created with.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - useRunAll
         - useSmartSanitization
@@ -5224,8 +5074,7 @@ components:
           type: array
         contextDescription:
           description: Description of the attached context.
-          nullable: true
-          type: string
+          type: [string, 'null']
         contextHooks:
           $ref: '#/components/schemas/Hooks'
         contextId:
@@ -5273,8 +5122,7 @@ components:
             - spacelift_stack.manage_state
         slug:
           description: Allows setting the custom ID (slug) for the stack
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.slug
         stackObjectID:
@@ -5287,8 +5135,7 @@ components:
             100 MiB, or a file that is neither a JSON state of format
             version 4 nor an OpenTofu client-encrypted state answers 422
             pointing here, and no stack is created.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - input
         - manageState
@@ -5407,8 +5254,7 @@ components:
             - spacelift_stack_dependency.stack_id
         triggerAlways:
           description: When enabled, the downstream stack will be triggered even if none of the dependency outputs have changed.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack_dependency.trigger_always
       required:
@@ -5423,8 +5269,7 @@ components:
             A CEL expression whose result the dependant receives in place of the
             output. It reads value, the referenced output, and outputs, the upstream
             stack's outputs by name. Absent, the output is passed as it is.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: ID of the stack dependency reference
           type: string
@@ -5459,8 +5304,7 @@ components:
             output, reading value, the referenced output, and outputs, the upstream
             stack's outputs by name. It is type-checked when saved. Absent or null,
             the output is passed as it is.
-          nullable: true
-          type: string
+          type: [string, 'null']
         inputName:
           description: Name of the input of the stack dependency reference
           type: string
@@ -5473,8 +5317,7 @@ components:
             - spacelift_stack_dependency_reference.output_name
         triggerAlways:
           description: Whether the dependents should be triggered even if the value of the reference did not change.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack_dependency_reference.trigger_always
         type:
@@ -5493,8 +5336,7 @@ components:
             output, reading value, the referenced output, and outputs, the upstream
             stack's outputs by name. It is type-checked when saved. Absent or null,
             the output is passed as it is.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           type: string
         inputName:
@@ -5502,8 +5344,7 @@ components:
         outputName:
           type: string
         triggerAlways:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         type:
           $ref: '#/components/schemas/ConfigType'
       required:
@@ -5521,15 +5362,13 @@ components:
             output, reading value, the referenced output, and outputs, the upstream
             stack's outputs by name. It is type-checked when saved. Absent or null,
             the output is passed as it is.
-          nullable: true
-          type: string
+          type: [string, 'null']
         inputName:
           type: string
         outputName:
           type: string
         triggerAlways:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         type:
           $ref: '#/components/schemas/ConfigType'
       required:
@@ -5560,8 +5399,7 @@ components:
             a list of paths defined using the glob pattern.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.additional_project_globs
         administrative:
@@ -5569,110 +5407,96 @@ components:
           description: >-
             Accepted and ignored: a stack manages other stacks through the
             role bindings its runs act with.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.administrative
         afterApply:
           description: Optional list of after-apply scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_apply
         afterDestroy:
           description: Optional list of after-destroy scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_destroy
         afterInit:
           description: Optional list of after-init scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_init
         afterPerform:
           description: Optional list of after-perform scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_perform
         afterPlan:
           description: Optional list of after-plan scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_plan
         afterRun:
           description: Optional list of after-run scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.after_run
         autodeploy:
           description: |-
             When set to true, stack will automatically deploy successful plans to
             tracked branches.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.autodeploy
         autoretry:
           description: When set to true, stack will automatically retry invalidated Pull Request Runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.autoretry
         beforeApply:
           description: Optional list of before-apply scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.before_apply
         beforeDestroy:
           description: Optional list of before-destroy scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.before_destroy
         beforeInit:
           description: Optional list of before-init scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.before_init
         beforePerform:
           description: Optional list of before-perform scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.before_perform
         beforePlan:
           description: Optional list of before-plan scripts.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.before_plan
         branch:
@@ -5682,20 +5506,17 @@ components:
             - spacelift_stack.branch
         description:
           description: Optional free-form description of the Stack.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.description
         enableSensitiveOutputUpload:
           description: Indicates whether runs on the stack will attempt to upload sensitive output potentially needed for stack dependencies
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.enable_sensitive_outputs_upload
         enableWellKnownSecretMasking:
           description: Indicates whether the masking for secret is enabled for this stack.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.enable_well_known_secret_masking
         gitSparseCheckoutPaths:
@@ -5704,33 +5525,28 @@ components:
             Note: this field is only used if git checkout is enabled.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.git_sparse_checkout_paths
         githubActionDeploy:
           description: 'When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).'
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.allow_run_promotion
             - spacelift_stack.github_action_deploy
         isDisabled:
           description: When set to true, the stack will not be able to create runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         labels:
           description: Optional list of Stack labels.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
           x-terraform:
             - spacelift_stack.labels
         localPreviewEnabled:
           description: Whether triggering local workspace based Runs on this Stack is enabled
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.enable_local_preview
         name:
@@ -5742,8 +5558,7 @@ components:
           description: |-
             Namespace is the optional namespace which the repository belongs to. If not
             provided, the name of the linked GitHub account is used.
-          nullable: true
-          type: string
+          type: [string, 'null']
         oidcAudiences:
           description: >-
             Audiences the OIDC federation tokens of the stack's runs carry
@@ -5754,20 +5569,17 @@ components:
             that omits it names none.
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         projectRoot:
           description: |-
             Project root is the optional directory relative to the workspace root
             containing the entrypoint to the Stack.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.project_root
         protectFromDeletion:
           description: Indicates whether deletion protection is currently "on" for the stack.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_stack.protect_from_deletion
         provider:
@@ -5779,42 +5591,35 @@ components:
             - spacelift_stack.repository
         repositoryURL:
           description: Optional URL of the repository to track.
-          nullable: true
-          type: string
+          type: [string, 'null']
         runnerImage:
           description: Optional runner image used to process the Run.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.runner_image
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         space:
           description: ID of the Space this Stack should be in.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.space_id
         terraformVersion:
           description: 'Terraform version to use. NOTE: this takes precedence over vendorConfig.terraformVersion'
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.terraform_version
         vcsIntegrationId:
           description: |-
             The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
             integration is not being used (i.e. a space-level integration is being used).
-          nullable: true
-          type: string
+          type: [string, 'null']
         vendorConfig:
           $ref: '#/components/schemas/StackConfigVendorInput'
         workerPool:
           description: ID of the worker pool for the Stack to use.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_stack.worker_pool_id
       required:
@@ -5841,24 +5646,20 @@ components:
           type: string
         assumedRoleArn:
           description: AWS IAM role to assume, if set.
-          nullable: true
-          type: string
+          type: [string, 'null']
         durationSeconds:
           description: Duration in seconds for which the assumed role credentials should be valid.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         externalID:
           description: AWS external ID (works only for private workers).
-          nullable: true
-          type: string
+          type: [string, 'null']
         generateCredentialsInWorker:
           description: AWS credentials will be generated in the private worker.
           type: boolean
         region:
           description: AWS region.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - activated
         - assumeRoleLink
@@ -5889,8 +5690,7 @@ components:
             Email of the Google Cloud service account created for this stack, or the
             customer's own service account when generateCredentialsInWorker is
             true. Runs and tasks receive a temporary access token for this account.
-          nullable: true
-          type: string
+          type: [string, 'null']
         tokenScopes:
           description: |-
             The scopes of each run's access token for the service account. It is
@@ -5903,8 +5703,7 @@ components:
             The full resource name of the customer's workload identity pool provider
             the worker exchanges its pool's identity through; null unless
             generateCredentialsInWorker is true.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - activated
         - generateCredentialsInWorker
@@ -5999,8 +5798,7 @@ components:
       description: The arguments of stackLock not carried in the path.
       properties:
         note:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-args-of: stackLock
     StackManagedStateImportRequest:
@@ -6046,8 +5844,7 @@ components:
       properties:
         description:
           description: Brief explanation of output's purpose or value.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: ID (name) of the output.
           type: string
@@ -6060,8 +5857,7 @@ components:
           description: |-
             String representation of the value of the output. If the output is sensitive,
             this field is empty.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - id
         - sensitive
@@ -6112,8 +5908,7 @@ components:
           type: string
         policyTemplateSlug:
           description: Slug of the library template the attached Policy was created from, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         policyType:
           $ref: '#/components/schemas/PolicyType'
       required:
@@ -6246,8 +6041,7 @@ components:
           description: Labels to set on the stack after migration
           items:
             type: string
-          nullable: true
-          type: array
+          type: [array, 'null']
         terragrunt:
           $ref: '#/components/schemas/TerragruntMigrationInput'
       type: object
@@ -6284,8 +6078,7 @@ components:
           description: |-
             Optional version of the state to download. When not provided, downloads
             the latest state. Currently not supported - will return an error if provided.
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-in-path: stackId
       x-graphql-type: StateDownloadUrlInput
@@ -6329,8 +6122,7 @@ components:
           x-terraform:
             - spacelift_task.command
         skipInitialization:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
       required:
         - command
       type: object
@@ -6392,8 +6184,7 @@ components:
           type: boolean
         value:
           description: Value of the output. Only available if it's not marked as sensitive, we don't store it otherwise.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - hash
         - kind
@@ -6442,8 +6233,7 @@ components:
           description: |-
             The version of the tool used (e.g. OpenTofu or Terraform)
             If the tool is CUSTOM, it's not defined.
-          nullable: true
-          type: string
+          type: [string, 'null']
         workflowTool:
           $ref: '#/components/schemas/TerraformWorkflowTool'
       required:
@@ -6466,8 +6256,7 @@ components:
       description: Configuration options specific to Terragrunt vendor migration.
       properties:
         terragruntVersion:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-type: TerragruntMigrationInput
     TerragruntRuntimeConfig:
@@ -6476,12 +6265,10 @@ components:
           description: |-
             Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
             Has no effect when useRunAll is enabled (always prefixes in that case).
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         terraformVersion:
           description: The version of the tool used by Terragrunt (e.g. OpenTofu or Terraform).
-          nullable: true
-          type: string
+          type: [string, 'null']
         terragruntVersion:
           description: The Terragrunt version used.
           type: string
@@ -6579,8 +6366,7 @@ components:
           description: |-
             Link to the source code to download the version. Will only work for ACTIVE
             versions.
-          nullable: true
-          type: string
+          type: [string, 'null']
         id:
           description: Unique ID of the Version.
           type: string
@@ -6590,8 +6376,7 @@ components:
             downloaded. Null if the version has never been pulled. For shared or public modules
             this timestamp reflects usage across all consumers, not just the requesting account.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         metadata:
           $ref: '#/components/schemas/ModuleRepositoryMetadata'
         metadataParsingRun:
@@ -6600,8 +6385,7 @@ components:
           $ref: '#/components/schemas/VersionModuleInfo'
         notes:
           description: User-provided notes associated with the version.
-          nullable: true
-          type: string
+          type: [string, 'null']
         number:
           description: |-
             Number of the version conforming to the semantic versioning scheme
@@ -6619,23 +6403,20 @@ components:
           $ref: '#/components/schemas/VersionState'
         triggeredBy:
           description: The user who manually triggered this Version, if any.
-          nullable: true
-          type: string
+          type: [string, 'null']
         versionCount:
           description: Terraform versions tested for this version.
           format: int32
           type: integer
         yankNote:
           description: Note associated with the version when it was marked as "bad", if it has
-          nullable: true
-          type: string
+          type: [string, 'null']
         yanked:
           description: Indicates whether the version has been marked as "bad".
           type: boolean
         yankedBy:
           description: Login of the user who marked the version as "bad", if it has been marked
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - commit
         - consumerCount
@@ -6729,15 +6510,13 @@ components:
             - spacelift_webhook.endpoint
         retryOnFailure:
           description: whether to retry the webhook in case of failure. Defaults to `false`.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_webhook.retry_on_failure
         secret:
           writeOnly: true
           description: Secret to count SHA1
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_webhook.secret
             - spacelift_webhook.secret_wo
@@ -6757,8 +6536,7 @@ components:
             Unix timestamp when the worker last became available (idle).
             Used by autoscalers to determine idle-time for scale-down decisions.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         busy:
           description: Busy indicates whether the Worker is currently processing work (a run or an Intent task).
           type: boolean
@@ -6778,8 +6556,7 @@ components:
           type: integer
         metadata:
           description: Metadata associated with the worker.
-          nullable: true
-          type: string
+          type: [string, 'null']
         os:
           description: The operating system the launcher runs on, such as `linux`.
           type: string
@@ -6871,15 +6648,13 @@ components:
           type: boolean
         description:
           description: Optional description of the WorkerPool, supports markdown.
-          nullable: true
-          type: string
+          type: [string, 'null']
         driftDetectionRunLimit:
           description: |-
             Maximum number of drift detection runs that can be scheduled on this worker pool.
             If null or set to negative value, there is no limit.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         id:
           description: Globally unique, immutable ID of the WorkerPool.
           type: string
@@ -6935,8 +6710,7 @@ components:
             the launcher's workspace initialization timeout on the pool's workers, otherwise the worker
             stops downloading source before this deadline is reached.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         scans:
           description: List of scans using this WorkerPool.
           items:

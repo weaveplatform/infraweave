@@ -72,8 +72,7 @@ components:
                         - spacelift_policy.body
                 description:
                     description: Description of the policy.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                     x-terraform:
                         - spacelift_policy.description
                 engineType:
@@ -86,8 +85,7 @@ components:
                     description: User-defined labels for the Policy.
                     items:
                         type: string
-                    nullable: true
-                    type: array
+                    type: [array, 'null']
                     x-terraform:
                         - spacelift_policy.labels
                 name:
@@ -97,12 +95,10 @@ components:
                         - spacelift_policy.name
                 policyTemplateULID:
                     description: Optional ULID of a template that is used to create the policy.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                 space:
                     description: ID of the space this Policy will belong to.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                     x-terraform:
                         - spacelift_policy.space_id
                 type:
@@ -129,8 +125,7 @@ components:
                     type: string
                 description:
                     description: Description of the policy.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
                 engineType:
                     allOf:
                         - $ref: '#/components/schemas/PolicyEngineType'
@@ -139,15 +134,13 @@ components:
                     description: User-defined labels for the Policy.
                     items:
                         type: string
-                    nullable: true
-                    type: array
+                    type: [array, 'null']
                 name:
                     description: Name of the policy.
                     type: string
                 space:
                     description: ID of the space this Policy will belong to.
-                    nullable: true
-                    type: string
+                    type: [string, 'null']
             required:
                 - body
                 - name

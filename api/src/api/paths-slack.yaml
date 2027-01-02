@@ -15,8 +15,7 @@ components:
           type: boolean
         clientId:
           description: The client ID of the Slack app, null when there is none.
-          nullable: true
-          type: string
+          type: [string, 'null']
         isGovSlackAvailable:
           deprecated: true
           description: Whether the installation has an app for GovSlack workspaces. Use isGovSlackAvailable.

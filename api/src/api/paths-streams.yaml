@@ -61,8 +61,7 @@ components:
             id:
               type: string
             triggered_by:
-              nullable: true
-              type: string
+              type: [string, 'null']
           required:
             - commit
             - id
@@ -132,10 +131,8 @@ components:
           description: Whether the run belongs to a module, which stack then names.
           type: boolean
         note:
-          nullable: true
-          type: string
+          type: [string, 'null']
         plan_policy_decision:
-          nullable: true
           properties:
             deny:
               items:
@@ -152,7 +149,7 @@ components:
           required:
             - deny
             - warn
-          type: object
+          type: [object, 'null']
         policy_receipts:
           items:
             properties:
@@ -214,8 +211,7 @@ components:
             state:
               type: string
             triggered_by:
-              nullable: true
-              type: string
+              type: [string, 'null']
             type:
               type: string
             updated_at:
@@ -239,8 +235,7 @@ components:
         timer:
           type: string
         username:
-          nullable: true
-          type: string
+          type: [string, 'null']
         worker_pool:
           $ref: '#/components/schemas/EventWorkerPool'
       required:

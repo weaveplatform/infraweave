@@ -304,7 +304,7 @@ func divergence(op ymap) string {
 }
 
 // mini is a reference small enough to state each convention edge inline.
-const mini = `openapi: 3.0.3
+const mini = `openapi: 3.1.0
 info: {title: t, version: schema-mini}
 paths:
   /widgets/search:
@@ -329,7 +329,7 @@ paths:
           description: ok
           content:
             application/json:
-              schema: {type: array, items: {type: string}}
+              schema: {type: [array, 'null'], items: {type: string}}
   /widgets/{id}:
     delete:
       operationId: widgetDelete
@@ -436,7 +436,7 @@ func TestUnitScaffoldFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("info.yaml", "openapi: 3.0.3\n")
+	write("info.yaml", "openapi: 3.1.0\n")
 	write("README.md", "ignored")
 	out := filepath.Join(svc, "paths-stacks.yaml")
 

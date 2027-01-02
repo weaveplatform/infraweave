@@ -7,13 +7,11 @@ components:
       properties:
         description:
           description: Free-form description of the key.
-          nullable: true
-          type: string
+          type: [string, 'null']
         expiresAt:
           description: Unix timestamp after which the key stops working; it must be in the future.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         name:
           description: Human-readable name of the key.
           type: string

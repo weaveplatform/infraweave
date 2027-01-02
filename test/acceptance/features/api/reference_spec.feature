@@ -10,7 +10,7 @@ Feature: Spacelift specification reference
 
   Scenario: The reference is what its sources generate
     Then the committed spec and coverage report are up to date
-    And the spec validates as OpenAPI 3.0.3
+    And the spec validates as OpenAPI 3.1.0
 
   Scenario: No upstream operation is silently dropped
     Then every Spacelift query and mutation is routed or excluded with a reason

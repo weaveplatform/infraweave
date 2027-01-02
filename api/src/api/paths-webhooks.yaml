@@ -141,8 +141,7 @@ components:
         retryOnFailure:
           description: >-
             Send a failed request again, up to 3 times. Defaults to `false`.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_named_webhook.retry_on_failure
         secret:
@@ -150,8 +149,7 @@ components:
           description: >-
             Signs each request's body, with HMAC-SHA256 in `X-Signature-256` and with
             HMAC-SHA1 in `X-Signature`. It is never answered.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_named_webhook.secret
             - spacelift_named_webhook.secret_wo
@@ -197,8 +195,7 @@ components:
           description: |-
             Token to use to fetch the next batch of webhook deliveries. If the token is
             empty, the end of the list has been reached.
-          nullable: true
-          type: string
+          type: [string, 'null']
         nodes:
           description: Next batch of webhook deliveries.
           items:
@@ -246,8 +243,7 @@ components:
           description: |-
             Response error, if any. Response error means that the payload was not
             delivered.
-          nullable: true
-          type: string
+          type: [string, 'null']
         responseHeaders:
           description: A list of headers from the response.
           items:

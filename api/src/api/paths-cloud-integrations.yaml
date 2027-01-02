@@ -41,8 +41,7 @@ components:
       properties:
         autoattachEnabled:
           description: Enables `autoattach:` labels functionality for this integration.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_aws_integration.autoattach_enabled
         durationSeconds:
@@ -51,8 +50,7 @@ components:
             900 to 3600 when the server assumes the role, 900 to 43200 with
             generateCredentialsInWorker. Defaults to 3600.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
           x-terraform:
             - spacelift_aws_integration.duration_seconds
         externalID:
@@ -61,8 +59,7 @@ components:
             accepted only with generateCredentialsInWorker and a
             workerAssumeWith of WORKER_CREDENTIALS. Without one, the
             generated external ID applies.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_aws_integration.external_id
         generateCredentialsInWorker:
@@ -84,8 +81,7 @@ components:
             - spacelift_aws_integration.name
         region:
           description: AWS region to select a regional AWS STS endpoint.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_aws_integration.region
         roleArn:
@@ -95,14 +91,12 @@ components:
             - spacelift_aws_integration.role_arn
         space:
           description: ID (slug) of the space the integration is in; the account's top space when absent.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_aws_integration.space_id
         tagAssumeRole:
           description: Whether role assumption tags the session with the run, the stack and the space. Defaults to `false`.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_aws_integration.tag_assume_role
         workerAssumeWith:
@@ -119,8 +113,7 @@ components:
       description: The arguments of awsIntegrationUpdate not carried in the path.
       properties:
         autoattachEnabled:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         durationSeconds:
           format: int32
           type: integer
@@ -135,16 +128,13 @@ components:
         name:
           type: string
         region:
-          nullable: true
-          type: string
+          type: [string, 'null']
         roleArn:
           type: string
         space:
-          nullable: true
-          type: string
+          type: [string, 'null']
         tagAssumeRole:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         workerAssumeWith:
           $ref: '#/components/schemas/AwsIntegrationWorkerAssumeWith'
       required:
@@ -184,8 +174,7 @@ components:
           description: >-
             The Azure subscription ID the stack's runs use, a GUID; absent, the
             integration's defaultSubscriptionId applies.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_azure_integration_attachment.subscription_id
         write:
@@ -205,8 +194,7 @@ components:
         read:
           type: boolean
         subscriptionId:
-          nullable: true
-          type: string
+          type: [string, 'null']
         write:
           type: boolean
       required:
@@ -232,16 +220,14 @@ components:
           description: >-
             Enables `autoattach:` labels functionality for this integration,
             which needs a defaultSubscriptionId.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_azure_integration.autoattach_enabled
         credentialType:
           $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
           description: The default subscription ID to use, a GUID, if one isn't specified at the stack level.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_azure_integration.default_subscription_id
         labels:
@@ -258,8 +244,7 @@ components:
             - spacelift_azure_integration.name
         space:
           description: ID (slug) of the space the integration is in; the account's top space when absent.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_azure_integration.space_id
         tenantID:
@@ -316,13 +301,11 @@ components:
       description: The arguments of azureIntegrationUpdate not carried in the path.
       properties:
         autoattachEnabled:
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
         credentialType:
           $ref: '#/components/schemas/AzureIntegrationCredentialType'
         defaultSubscriptionId:
-          nullable: true
-          type: string
+          type: [string, 'null']
         labels:
           items:
             type: string
@@ -330,8 +313,7 @@ components:
         name:
           type: string
         space:
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - labels
         - name
@@ -360,26 +342,22 @@ components:
         durationSeconds:
           description: AWS IAM role session duration in seconds
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
           x-terraform:
             - spacelift_aws_role.duration_seconds
         externalID:
           description: Custom external ID (works only for private workers).
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_aws_role.external_id
         generateCredentialsInWorker:
           description: Generate AWS credentials in the private worker. Defaults to `false`.
-          nullable: true
-          type: boolean
+          type: [boolean, 'null']
           x-terraform:
             - spacelift_aws_role.generate_credentials_in_worker
         region:
           description: AWS region to select a regional AWS STS endpoint.
-          nullable: true
-          type: string
+          type: [string, 'null']
           x-terraform:
             - spacelift_aws_role.region
         roleArn:

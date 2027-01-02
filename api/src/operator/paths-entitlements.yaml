@@ -195,9 +195,8 @@ components:
           type: string
           description: The limit's name.
         value:
-          type: integer
+          type: [integer, 'null']
           format: int64
-          nullable: true
           minimum: 0
           description: The organization's value; null lifts the limit.
     TierChoice:
@@ -218,9 +217,8 @@ components:
         - value
       properties:
         value:
-          type: integer
+          type: [integer, 'null']
           format: int64
-          nullable: true
           minimum: 0
           description: The organization's value; null lifts the limit.
 paths:

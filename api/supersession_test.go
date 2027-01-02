@@ -93,7 +93,7 @@ func TestUnitServedDeprecations(t *testing.T) {
 		t.Error(v)
 	}
 
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.0.3
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths:
   /old:
@@ -253,7 +253,7 @@ func TestUnitSupersededEnums(t *testing.T) {
 		t.Error(v)
 	}
 
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.0.3
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths: {}
 components:
@@ -401,7 +401,7 @@ func TestUnitSupersededFields(t *testing.T) {
 		t.Error(v)
 	}
 
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.0.3
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(`openapi: 3.1.0
 info: {title: fixture, version: "1"}
 paths: {}
 components:

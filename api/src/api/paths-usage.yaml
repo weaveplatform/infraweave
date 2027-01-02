@@ -8,8 +8,7 @@ components:
         limit:
           description: 'The cap: baseAllowance + extraAllowance. Null when there is no limit.'
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         limitReached:
           description: True when used >= limit. Always false when there is no limit.
           type: boolean
@@ -55,15 +54,13 @@ components:
         baseAllowance:
           description: Allowance from the plan. Null when there is no limit.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         crossedThreshold:
           description: |-
             Highest configured alert threshold, as a percent of baseAllowance +
             extraAllowance, that current usage is at or above. Null when none.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         daily:
           description: One point per day from the period start through today, zeros included.
           items:
@@ -84,8 +81,7 @@ components:
             Price of one extra unit, in cents. Set if and only if overLimitBehavior
             is BILLED.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         period:
           $ref: '#/components/schemas/BillableUsagePeriod'
         product:
@@ -265,23 +261,19 @@ components:
         allowedMinutes:
           description: Null, since infraweave has no limit on minutes.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         allowedSeats:
           description: The account's seats limit. Null when nothing limits it.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         billingPeriodEnd:
           description: Null, since infraweave has no billing period.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         billingPeriodStart:
           description: Null, since infraweave has no billing period.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         logins:
           description: The users who logged in to the account and whose last login falls in the 30 days, by username.
           items:
@@ -290,23 +282,19 @@ components:
         pricePerRunMinute:
           description: Null, since infraweave sets no price.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         pricePerSeat:
           description: Null, since infraweave sets no price.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         pricePerWorker:
           description: Null, since infraweave sets no price.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         subscriptionPrice:
           description: Null, since infraweave sets no price.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         upcomingInvoiceTotalAmount:
           description: Always 0, since infraweave sends no invoice.
           format: int32

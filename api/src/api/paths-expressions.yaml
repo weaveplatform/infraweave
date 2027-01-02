@@ -193,7 +193,6 @@ components:
           description: >-
             The result as JSON; a template's is its text, unless it is one
             whole expression.
-          nullable: true
         type:
           description: The result's CEL type.
           type: string

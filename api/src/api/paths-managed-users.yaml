@@ -50,13 +50,11 @@ components:
           type: string
         invitationEmail:
           description: Email through which user was invited to given account. Can be empty.
-          nullable: true
-          type: string
+          type: [string, 'null']
         lastLoginTime:
           description: Unix timestamp (in seconds) at which user has last authenticated.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         latestGroups:
           description: Groups in your identity provider that this user was a member of on last login.
           items:
@@ -77,8 +75,7 @@ components:
           $ref: '#/components/schemas/SCIMUserMetadata'
         slackMemberID:
           description: The Slack member ID that acts with this managed user's permissions through the Slack integration.
-          nullable: true
-          type: string
+          type: [string, 'null']
         spaceCount:
           description: Number of spaces user was explicitly given permissions to.
           format: int32
@@ -87,8 +84,7 @@ components:
           $ref: '#/components/schemas/UserStatus'
         teamsUserID:
           description: The Microsoft Teams user, by their Entra object ID, that acts with this managed user's permissions through the Microsoft Teams integration.
-          nullable: true
-          type: string
+          type: [string, 'null']
         username:
           description: Username from account's identity provider.
           type: string
@@ -130,8 +126,7 @@ components:
         lastLoginTime:
           description: Unix timestamp (in seconds) at which user from this group was last authenticated.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         memberCount:
           description: Number of members of this group who logged into this account.
           format: int32
@@ -168,8 +163,7 @@ components:
       additionalProperties: false
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
         groupName:
           type: string
         roleBindings:
@@ -199,12 +193,10 @@ components:
           $ref: '#/components/schemas/ManagedUserGroupIntegrationType'
         slackChannelID:
           description: ID of the Slack channel the integration gives access to; set for type SLACK.
-          nullable: true
-          type: string
+          type: [string, 'null']
         teamsChannelID:
           description: ID of the Microsoft Teams channel the integration gives access to; set for type MICROSOFT_TEAMS.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - accessRules
         - id
@@ -296,8 +288,7 @@ components:
       additionalProperties: false
       properties:
         description:
-          nullable: true
-          type: string
+          type: [string, 'null']
       type: object
       x-graphql-in-path: id
       x-graphql-type: ManagedUserGroupUpdateInputV2
@@ -310,8 +301,7 @@ components:
         sentAt:
           description: Unix timestamp (in seconds) at which the invitation was sent. Can be empty for unsent invitations.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       required:
         - createdAt
       type: object
@@ -321,8 +311,7 @@ components:
       properties:
         invitationEmail:
           description: Email address of the user to invite.
-          nullable: true
-          type: string
+          type: [string, 'null']
         roleBindings:
           description: Access rules for the user.
           items:
@@ -330,12 +319,10 @@ components:
           type: array
         slackMemberID:
           description: new slack member ID
-          nullable: true
-          type: string
+          type: [string, 'null']
         teamsUserID:
           description: The Entra object ID of the managed user in Microsoft Teams.
-          nullable: true
-          type: string
+          type: [string, 'null']
         username:
           description: Unique identifier of a user within an identity provider.
           type: string
@@ -390,12 +377,10 @@ components:
           type: array
         slackMemberID:
           description: new slack member ID
-          nullable: true
-          type: string
+          type: [string, 'null']
         teamsUserID:
           description: The Entra object ID of the managed user in Microsoft Teams.
-          nullable: true
-          type: string
+          type: [string, 'null']
       required:
         - accessRules
       type: object

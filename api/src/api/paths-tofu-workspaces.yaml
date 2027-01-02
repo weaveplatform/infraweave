@@ -37,8 +37,7 @@ components:
             Who triggered the run that holds the workspace's lock, as the
             run's triggeredBy names them; the oldest holder's while planning
             runs share the lock. Null while the workspace is free.
-          nullable: true
-          type: string
+          type: [string, 'null']
         name:
           description: >-
             Name of the workspace; the stack's default workspace is named

@@ -84,12 +84,10 @@ components:
           type: string
         taxIDType:
           description: Tax ID type (e.g., eu_vat, us_ein)
-          nullable: true
-          type: string
+          type: [string, 'null']
         taxIDValue:
           description: Tax ID value
-          nullable: true
-          type: string
+          type: [string, 'null']
         zipCode:
           description: Zip code
           type: string
@@ -146,13 +144,11 @@ components:
         billingAmount:
           description: Price amount for the subscription. In cents.
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         billingCycleStart:
           description: Timestamp of start of the current billing cycle
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         billingInfo:
           $ref: '#/components/schemas/BillingInfo'
         billingInterval:
@@ -160,8 +156,7 @@ components:
         billingRenewalDate:
           description: Timestamp of the renewal date of the subscription
           format: int32
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         isActive:
           description: isActive describes if the account has active (premium) subscription
           type: boolean
@@ -192,8 +187,7 @@ components:
         addons:
           items:
             $ref: '#/components/schemas/BillingAddonType'
-          nullable: true
-          type: array
+          type: [array, 'null']
         input:
           $ref: '#/components/schemas/SubscriptionInput'
         interval:
@@ -317,8 +311,7 @@ components:
           type: string
         companyName:
           description: Company name
-          nullable: true
-          type: string
+          type: [string, 'null']
         country:
           description: ISO-3166-1 alpha-2 code of the country
           type: string
@@ -330,16 +323,13 @@ components:
           type: string
         state:
           description: State name (US-only)
-          nullable: true
-          type: string
+          type: [string, 'null']
         taxIDType:
           description: Tax ID type (e.g., eu_vat, us_ein)
-          nullable: true
-          type: string
+          type: [string, 'null']
         taxIDValue:
           description: Tax ID value
-          nullable: true
-          type: string
+          type: [string, 'null']
         zipCode:
           description: Zip code
           type: string
@@ -359,8 +349,7 @@ components:
           description: addons that the subscription should have (can be ignored because it has not implemented yet).
           items:
             $ref: '#/components/schemas/BillingAddonType'
-          nullable: true
-          type: array
+          type: [array, 'null']
         interval:
           $ref: '#/components/schemas/BillingCycleInterval'
         tier:
@@ -597,9 +586,9 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
+                oneOf:
                   - $ref: '#/components/schemas/BillingSubscription'
-                nullable: true
+                  - type: 'null'
                 x-go-type: '*BillingSubscription'
           description: The billingSubscription result.
           headers:
@@ -883,8 +872,7 @@ paths:
             application/json:
               schema:
                 format: int32
-                nullable: true
-                type: integer
+                type: [integer, 'null']
                 x-go-type: '*int32'
           description: The onTrialUntil result.
           headers:

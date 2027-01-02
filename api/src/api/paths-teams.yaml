@@ -23,16 +23,13 @@ components:
           type: boolean
         tenantID:
           description: The Entra tenant the bot is registered in, null when there is none.
-          nullable: true
-          type: string
+          type: [string, 'null']
         appID:
           description: The ID of the bot's Entra app, null when there is none.
-          nullable: true
-          type: string
+          type: [string, 'null']
         cloud:
           description: Which of Microsoft's clouds the tenant is in, null when there is no bot.
-          nullable: true
-          type: string
+          type: [string, 'null']
         messagingEndpoint:
           description: >-
             The address to register as the messaging endpoint of the account's own bot. It is the account's
@@ -275,10 +272,7 @@ paths:
       responses:
         "200":
           content:
-            application/zip:
-              schema:
-                type: string
-                format: binary
+            application/zip: {}
           description: The app package.
           headers:
             X-RateLimit-Limit:

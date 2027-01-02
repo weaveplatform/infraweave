@@ -26,15 +26,13 @@ components:
             Seconds a browser session of the organization lasts unused, shorter than the installation's;
             null for the installation's.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         sessionMaxAge:
           description: >-
             Seconds a browser session of the organization lasts from its sign-in, shorter than the
             installation's; null for the installation's.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         slug:
           description: The organization's slug, unique across the installation.
           type: string
@@ -61,16 +59,14 @@ components:
             Seconds a browser session lasts unused: positive, at most the installation's, and null for
             the installation's. A session's next use extends it by the shorter limit.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         sessionMaxAge:
           description: >-
             Seconds a browser session lasts from its sign-in: positive, at most the installation's, and
             null for the installation's. It applies to the sessions signed in from then on; a session
             keeps the end it was signed in with.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       type: object
       x-go-type: map[string]any
     OrganizationAccount:
@@ -322,16 +318,14 @@ components:
         expiresAt:
           description: Unix seconds after which the key exchanges for no token, or null for never.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         id:
           description: The key's ID, which POST /auth/token takes with its secret.
           type: string
         lastUsedAt:
           description: Unix seconds of the key's last exchange, to the minute, or null for never.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         name:
           description: The key's name.
           type: string
@@ -364,8 +358,7 @@ components:
         expiresAt:
           description: Unix seconds after which the key exchanges for no token; absent or null for never.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         name:
           description: At most 100 characters, not blank.
           type: string
@@ -378,16 +371,14 @@ components:
         inUse:
           description: How much of the limit is in use, or null for a limit nothing counts yet.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
         name:
           description: The limit's name in the feature catalogue, such as seats.
           type: string
         value:
           description: The limit, or null for none.
           format: int64
-          nullable: true
-          type: integer
+          type: [integer, 'null']
       required:
         - name
       type: object
@@ -456,8 +447,7 @@ components:
       properties:
         adminLogin:
           description: The login of the first sign-in that succeeded through the provider, or null while it is disabled.
-          nullable: true
-          type: string
+          type: [string, 'null']
         createdAt:
           description: Unix seconds of the provider's creation.
           format: int64

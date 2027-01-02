@@ -8,7 +8,7 @@
 // read the same in both repositories: info.yaml holds the document head,
 // every other *.yaml holds only paths and components, and nothing may be
 // defined twice. Bundle merges one service directory, and the result must
-// validate as OpenAPI 3.0.3.
+// validate as OpenAPI 3.1.0.
 //
 // # Input and output
 //

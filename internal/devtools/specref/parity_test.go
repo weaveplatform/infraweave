@@ -12,7 +12,7 @@ import (
 )
 
 // parityReference is a reference with five tags and an untagged operation.
-const parityReference = `openapi: 3.0.3
+const parityReference = `openapi: 3.1.0
 paths:
   /stacks:
     parameters: [{name: search, in: query}]
@@ -44,7 +44,7 @@ paths:
 // stackLock served with a recorded divergence; spaceliftThing renamed;
 // stackOutputs, contexts and sessionDeleteAll missing; policySimulate
 // superseded; and two infraweave-only operations.
-const parityServed = `openapi: 3.0.3
+const parityServed = `openapi: 3.1.0
 components:
   parameters:
     Cursor: {name: cursor, in: query}
@@ -641,7 +641,7 @@ func writeFile(t *testing.T, path, data string) {
 // infraweave-only even at a reference route or under a reference
 // operationId, leaving the reference operation missing.
 func TestUnitParityDesigned(t *testing.T) {
-	served := `openapi: 3.0.3
+	served := `openapi: 3.1.0
 paths:
   /contexts:
     get: {operationId: contextsDesigned, tags: [Contexts], x-upstream: none}
@@ -666,12 +666,12 @@ paths:
 // operations under its own tags, so neither reports the other's as
 // infraweave-only.
 func TestUnitProductParity(t *testing.T) {
-	reference := `openapi: 3.0.3
+	reference := `openapi: 3.1.0
 paths:
   /flows/projects:
     get: {operationId: listProjects, tags: [Flows Projects]}
 `
-	served := `openapi: 3.0.3
+	served := `openapi: 3.1.0
 paths:
   /flows/projects:
     get: {operationId: listProjects, tags: [Flows Projects]}
