@@ -120,6 +120,7 @@ Feature: Events reach the notification policies of their space
       And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
       And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Checks","spaceID":"acme","isDefault":true}}' through A
       And it answers 201
+      And the answer's id names "checks"
       And a certificate signing request for a P-256 key is kept as "csr"
       And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
       And the answer's id names "pool"
@@ -145,10 +146,12 @@ Feature: Events reach the notification policies of their space
       When token "h" sends "POST /api/v1/stacks/infra/runs/{second}/cancel" with '{}' through B
       Then it answers 200
       And token "h" eventually reads that the notification "entry" occurred 2 times through A
-      And "GET /api/v1/notification-count" through B with token "h" answers '1'
+      And token "h" eventually finds 1 open notification of "vcs_integration/{checks}", kept as "failing", through B
+      And the notification "failing" has the title "A VCS integration is failing." and occurred 1 time
+      And "GET /api/v1/notification-count" through B with token "h" answers '2'
       When token "h" sends "GET /api/v1/stacks/infra" through A
       Then the answer's notificationCount is '1'
-      And token "h" eventually reads that 1 notification is suggested for the target "stack/infra" through B
+      And token "h" eventually reads that 2 notifications are suggested for the target "stack/infra" through B
       When token "h" sends "POST /api/v1/notifications/dismiss" with '{"ids":["{pool}"]}' through A
       Then it answers 200
       And the answer is no notification
@@ -158,7 +161,7 @@ Feature: Events reach the notification policies of their space
       When token "h" sends "POST /api/v1/notifications/dismiss" with '{"ids":["{entry}"]}' through A
       Then it answers 200
       And the answer is the dismissed notification "entry"
-      And "GET /api/v1/notification-count" through B with token "h" answers '0'
+      And "GET /api/v1/notification-count" through B with token "h" answers '1'
       And the accountAdmin account's audit trail holds "notification.dismiss"
       Given GitLab source requests recover
       And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
@@ -169,6 +172,7 @@ Feature: Events reach the notification policies of their space
       And GitLab source requests fail before event run creation
       When token "h" sends "POST /api/v1/stacks/infra/runs/{third}/cancel" with '{}' through A
       Then token "h" eventually finds 1 open notification of "stack/infra", kept as "again", through B
+      And token "h" eventually reads that the notification "failing" occurred 2 times through B
       And the notifications "entry" and "again" are of one group
       When token "h" sends "POST /api/v1/notification-groups/{again-group}/dismiss" through A
       Then it answers 200
@@ -182,7 +186,8 @@ Feature: Events reach the notification policies of their space
       And GitLab source requests fail before event run creation
       When token "h" sends "POST /api/v1/stacks/infra/runs/{fourth}/cancel" with '{}' through B
       Then token "h" eventually finds 1 open notification of "stack/infra", kept as "last", through A
-      And "POST /api/v1/notifications/dismiss-all" through B with token "h" answers '1'
+      And token "h" eventually reads that the notification "failing" occurred 3 times through B
+      And "POST /api/v1/notifications/dismiss-all" through B with token "h" answers '2'
       And "GET /api/v1/notification-count" through A with token "h" answers '0'
 
     @op:policyCreatev2 @op:searchNotifications @op:notificationCount
@@ -193,7 +198,8 @@ Feature: Events reach the notification policies of their space
       Then it answers 200
       And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through B
       And the notification "entry" has the title "<shown>" and occurred 1 time
-      And "GET /api/v1/notification-count" through A with token "h" answers '1'
+      And token "h" eventually finds 1 open notification of "vcs_integration/{checks}", kept as "failing", through B
+      And "GET /api/v1/notification-count" through A with token "h" answers '2'
 
       @case:success
       Examples:
