@@ -17,25 +17,32 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/imports"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
+
+// over is a server whose every service is f.
+func over(f *fake) Server {
+	return New(Deps{Workspaces: f, Locks: f, Imports: f, Versions: f})
+}
 
 // fake answers each call with its fields and records the principal,
 // address and argument it was given.
 type fake struct {
-	result   search.Result[core.Workspace]
+	result   search.Result[model.Workspace]
 	suggest  search.Suggestions
-	one      core.Workspace
-	many     []core.Workspace
-	version  core.Version
-	versions search.Result[core.Version]
+	one      model.Workspace
+	many     []model.Workspace
+	version  model.Version
+	versions search.Result[model.Version]
 	err      error
 	who      kernel.Principal
 	addr     string
 	arg      any
 }
 
-func (f *fake) SearchWorkspaces(_ context.Context, p kernel.Principal, in search.Input) (search.Result[core.Workspace], error) {
+func (f *fake) SearchWorkspaces(_ context.Context, p kernel.Principal, in search.Input) (search.Result[model.Workspace], error) {
 	f.who, f.arg = p, in
 	return f.result, f.err
 }
@@ -45,12 +52,12 @@ func (f *fake) SuggestWorkspaces(_ context.Context, p kernel.Principal, in searc
 	return f.suggest, f.err
 }
 
-func (f *fake) UnlockWorkspace(_ context.Context, p kernel.Principal, addr, raw string) (core.Workspace, error) {
+func (f *fake) UnlockWorkspace(_ context.Context, p kernel.Principal, addr, raw string) (model.Workspace, error) {
 	f.who, f.addr, f.arg = p, addr, raw
 	return f.one, f.err
 }
 
-func (f *fake) UnlockStack(_ context.Context, p kernel.Principal, addr, slug string) ([]core.Workspace, error) {
+func (f *fake) UnlockStack(_ context.Context, p kernel.Principal, addr, slug string) ([]model.Workspace, error) {
 	f.who, f.addr, f.arg = p, addr, slug
 	return f.many, f.err
 }
@@ -60,12 +67,12 @@ func (f *fake) Import(_ context.Context, p kernel.Principal, addr, slug, object 
 	return f.err
 }
 
-func (f *fake) Rollback(_ context.Context, p kernel.Principal, addr, slug, version string) (core.Version, error) {
+func (f *fake) Rollback(_ context.Context, p kernel.Principal, addr, slug, version string) (model.Version, error) {
 	f.who, f.addr, f.arg = p, addr, slug+" "+version
 	return f.version, f.err
 }
 
-func (f *fake) SearchVersions(_ context.Context, p kernel.Principal, slug string, in search.Input) (search.Result[core.Version], error) {
+func (f *fake) SearchVersions(_ context.Context, p kernel.Principal, slug string, in search.Input) (search.Result[model.Version], error) {
 	f.who, f.arg = p, slug
 	if in.First != nil {
 		f.arg = slug + " " + strconv.Itoa(int(*in.First))
@@ -75,10 +82,10 @@ func (f *fake) SearchVersions(_ context.Context, p kernel.Principal, slug string
 
 var (
 	created = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
-	held    = core.Workspace{
+	held    = model.Workspace{
 		ID: kernel.NewULID(), Name: "", CreatedAt: created, Locked: true, TriggeredBy: "alice",
 	}
-	free = core.Workspace{ID: kernel.NewULID(), Name: "blue", CreatedAt: created}
+	free = model.Workspace{ID: kernel.NewULID(), Name: "blue", CreatedAt: created}
 )
 
 // TestUnitVersionView checks a version as the API answers it: written
@@ -88,16 +95,16 @@ func TestUnitVersionView(t *testing.T) {
 	run, from := kernel.NewULID(), kernel.NewULID()
 	imported := created.Add(-time.Hour)
 	alice, bob := "alice", "bob"
-	written := core.Version{Version: stateapi.Version{
+	written := model.Version{Version: stateapi.Version{
 		ID: kernel.NewULID(), Size: 42, Run: &run, CreatedAt: created,
 	}}
-	back := core.Version{Version: stateapi.Version{
+	back := model.Version{Version: stateapi.Version{
 		ID: kernel.NewULID(), Size: math.MaxInt32 + 1, CreatedAt: created, Imported: true,
 		ImportedUsername: &alice, ImportedAt: &imported, Rollback: true, RollbackUsername: &bob,
 		RolledBackFrom: &from,
 	}}
 	for _, tc := range []struct {
-		v    core.Version
+		v    model.Version
 		want api.ManagedStateVersion
 	}{
 		{written, api.ManagedStateVersion{
@@ -122,7 +129,7 @@ func TestUnitVersionView(t *testing.T) {
 func TestUnitView(t *testing.T) {
 	alice := "alice"
 	for _, tc := range []struct {
-		w    core.Workspace
+		w    model.Workspace
 		want api.TofuWorkspace
 	}{
 		{held, api.TofuWorkspace{
@@ -149,15 +156,15 @@ func TestUnitHandlers(t *testing.T) {
 	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Login: "dave"}
 	ctx := kernel.WithPrincipal(accessapi.WithClientAddr(t.Context(), "192.0.2.1"), p)
 	f := &fake{
-		result: search.Result[core.Workspace]{
-			Edges: []search.Edge[core.Workspace]{{Cursor: "c1", Node: held}, {Cursor: "c2", Node: free}},
+		result: search.Result[model.Workspace]{
+			Edges: []search.Edge[model.Workspace]{{Cursor: "c1", Node: held}, {Cursor: "c2", Node: free}},
 			Start: "c1", End: "c2", HasNext: true,
 		},
 		suggest: search.Suggestions{Count: 2},
 		one:     free,
-		many:    []core.Workspace{free},
+		many:    []model.Workspace{free},
 	}
-	s := New(f)
+	s := over(f)
 
 	first := int32(2)
 	res, err := s.SearchTofuWorkspaces(ctx, api.SearchTofuWorkspacesRequestObject{
@@ -191,7 +198,7 @@ func TestUnitHandlers(t *testing.T) {
 		aout.Body.UnlockedWorkspaces[0].Name != "blue" || f.arg != "app" || f.addr != "192.0.2.1" {
 		t.Errorf("TofuWorkspaceUnlockAll = %+v, %v", ares, err)
 	}
-	f.many = []core.Workspace{}
+	f.many = []model.Workspace{}
 	ares, err = s.TofuWorkspaceUnlockAll(ctx, api.TofuWorkspaceUnlockAllRequestObject{StackId: "app"})
 	if aout, _ := ares.(api.TofuWorkspaceUnlockAll200JSONResponse); err != nil ||
 		aout.Body.UnlockedWorkspaces == nil {
@@ -206,7 +213,7 @@ func TestUnitHandlers(t *testing.T) {
 		t.Errorf("StackManagedStateImport = %+v, %v", ires, err)
 	}
 
-	f.version = core.Version{Version: stateapi.Version{ID: kernel.NewULID(), Rollback: true}}
+	f.version = model.Version{Version: stateapi.Version{ID: kernel.NewULID(), Rollback: true}}
 	rres, err := s.StackManagedStateRollback(ctx, api.StackManagedStateRollbackRequestObject{
 		StackId: "app", Body: &api.StackManagedStateRollbackJSONRequestBody{ManagedStateVersionId: "v1"},
 	})
@@ -216,8 +223,8 @@ func TestUnitHandlers(t *testing.T) {
 		t.Errorf("StackManagedStateRollback = %+v, %v", rres, err)
 	}
 
-	f.versions = search.Result[core.Version]{
-		Edges: []search.Edge[core.Version]{{Cursor: "v2", Node: f.version}}, Start: "v2", End: "v2",
+	f.versions = search.Result[model.Version]{
+		Edges: []search.Edge[model.Version]{{Cursor: "v2", Node: f.version}}, Start: "v2", End: "v2",
 		HasPrevious: true,
 	}
 	vres, err := s.StackSearchManagedStateVersions(ctx, api.StackSearchManagedStateVersionsRequestObject{
@@ -231,7 +238,7 @@ func TestUnitHandlers(t *testing.T) {
 		f.arg != "app 2" || f.who.Login != "dave" {
 		t.Errorf("StackSearchManagedStateVersions = %+v, %v", vres, err)
 	}
-	f.versions = search.Result[core.Version]{}
+	f.versions = search.Result[model.Version]{}
 	vres, err = s.StackSearchManagedStateVersions(ctx,
 		api.StackSearchManagedStateVersionsRequestObject{StackId: "app"})
 	if vout, _ := vres.(api.StackSearchManagedStateVersions200JSONResponse); err != nil ||
@@ -245,7 +252,7 @@ func TestUnitHandlers(t *testing.T) {
 // passes as it is.
 func TestUnitRefusals(t *testing.T) {
 	down := errors.New("down")
-	s := New(&fake{err: down})
+	s := over(&fake{err: down})
 	bare := t.Context()
 	ctx := kernel.WithPrincipal(bare, kernel.Principal{AccountID: kernel.NewAccountID()})
 	calls := map[string]func(context.Context) error{
@@ -301,13 +308,13 @@ func TestUnitRefusals(t *testing.T) {
 		})
 		return err
 	}
-	err := importing(New(&fake{err: &core.Blocked{Detail: "The stack is not locked."}}))
+	err := importing(over(&fake{err: &imports.Blocked{Detail: "The stack is not locked."}}))
 	if p, ok := errors.AsType[*problem.Error](err); !ok || p.Problem.Status != http.StatusConflict ||
 		p.Problem.Type != problem.TypePrefix+problem.InvalidState.Slug || p.Problem.Detail != "The stack is not locked." {
 		t.Errorf("a blocked import = %v", err)
 	}
 	inv := &kernel.Invalid{Errors: []kernel.FieldError{{Pointer: "/state"}}}
-	if err := importing(New(&fake{err: inv})); !errors.Is(err, inv) {
+	if err := importing(over(&fake{err: inv})); !errors.Is(err, inv) {
 		t.Errorf("a refused upload = %v", err)
 	}
 	rolling := func(s Server) error {
@@ -316,7 +323,7 @@ func TestUnitRefusals(t *testing.T) {
 		})
 		return err
 	}
-	err = rolling(New(&fake{err: &core.Blocked{Detail: "The state version v is current."}}))
+	err = rolling(over(&fake{err: &imports.Blocked{Detail: "The state version v is current."}}))
 	if p, ok := errors.AsType[*problem.Error](err); !ok || p.Problem.Status != http.StatusConflict ||
 		p.Problem.Type != problem.TypePrefix+problem.InvalidState.Slug ||
 		p.Problem.Detail != "The state version v is current." {
@@ -327,15 +334,15 @@ func TestUnitRefusals(t *testing.T) {
 			api.StackSearchManagedStateVersionsRequestObject{StackId: "s"})
 		return err
 	}
-	for _, err := range []error{core.ErrNotFound, stacksapi.ErrNotFound, core.ErrNoVersion} {
-		s := New(&fake{err: err})
+	for _, err := range []error{workspace.ErrNotFound, stacksapi.ErrNotFound, imports.ErrNoVersion} {
+		s := over(&fake{err: err})
 		_, uerr := s.TofuWorkspaceUnlock(ctx, api.TofuWorkspaceUnlockRequestObject{TofuWorkspaceId: "w"})
 		_, aerr := s.TofuWorkspaceUnlockAll(ctx, api.TofuWorkspaceUnlockAllRequestObject{StackId: "s"})
 		got := []error{uerr, aerr}
 		switch {
 		case errors.Is(err, stacksapi.ErrNotFound):
 			got = append(got, importing(s), rolling(s), searching(s))
-		case errors.Is(err, core.ErrNoVersion):
+		case errors.Is(err, imports.ErrNoVersion):
 			got = []error{rolling(s)}
 		}
 		for _, got := range got {

@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 )
 
 // holder joins each workspace w to the lock that holds it as h: the
@@ -30,14 +30,14 @@ const holder = `LEFT JOIN LATERAL (SELECT l.triggered_by FROM state_locks l
 const workspaceColumns = `w.id, w.stack_id, w.name, w.created_at, h.triggered_by`
 
 // scanWorkspace reads workspaceColumns, then into extra.
-func scanWorkspace(row pgx.Row, extra ...any) (core.Workspace, error) {
+func scanWorkspace(row pgx.Row, extra ...any) (model.Workspace, error) {
 	var (
-		w  core.Workspace
+		w  model.Workspace
 		by *string
 	)
 	if err := row.Scan(append([]any{&w.ID, &w.Stack, &w.Name, &w.CreatedAt, &by},
 		extra...)...); err != nil {
-		return core.Workspace{}, err //nolint:wrapcheck // the caller names the read
+		return model.Workspace{}, err //nolint:wrapcheck // the caller names the read
 	}
 	w.CreatedAt = w.CreatedAt.UTC()
 	if by != nil {
@@ -48,14 +48,14 @@ func scanWorkspace(row pgx.Row, extra ...any) (core.Workspace, error) {
 
 // WorkspaceByID reads acct's workspace id with the lock that holds it;
 // false when acct lacks it.
-func (s *Store) WorkspaceByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Workspace, bool, error) {
+func (s *Store) WorkspaceByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (model.Workspace, bool, error) {
 	w, err := scanWorkspace(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+workspaceColumns+`
 		FROM state_workspaces w `+holder+` WHERE w.account_id = $1 AND w.id = $2`, acct, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return core.Workspace{}, false, nil
+		return model.Workspace{}, false, nil
 	case err != nil:
-		return core.Workspace{}, false, fmt.Errorf("state: read workspace %s: %w", id,
+		return model.Workspace{}, false, fmt.Errorf("state: read workspace %s: %w", id,
 			sql.Unavailable(err))
 	}
 	return w, true, nil
@@ -65,7 +65,7 @@ func (s *Store) WorkspaceByID(ctx context.Context, acct kernel.AccountID, id ker
 // each row FOR UPDATE in that order until the context's transaction ends,
 // so two releases of one stack never wait on each other's rows. Each
 // answers unlocked: the caller reads its locks once its row is held.
-func (s *Store) LockStackWorkspaces(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]core.Workspace, error) {
+func (s *Store) LockStackWorkspaces(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]model.Workspace, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT w.id, w.stack_id, w.name, w.created_at,
 		NULL::text FROM state_workspaces w WHERE w.account_id = $1 AND w.stack_id = $2
 		ORDER BY w.name FOR UPDATE`, acct, stack)
@@ -73,7 +73,7 @@ func (s *Store) LockStackWorkspaces(ctx context.Context, acct kernel.AccountID, 
 		return nil, fmt.Errorf("state: lock the workspaces of stack %s: %w", stack,
 			sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Workspace, error) {
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.Workspace, error) {
 		return scanWorkspace(row)
 	})
 	if err != nil {
@@ -83,21 +83,21 @@ func (s *Store) LockStackWorkspaces(ctx context.Context, acct kernel.AccountID, 
 	return out, nil
 }
 
-// workspaceColumn is the SQL of each of core.Fields. A workspace's stack
+// workspaceColumn is the SQL of each of model.WorkspaceFields. A workspace's stack
 // and its space belong to the stacks domain, so both read the scope's
 // stacks, which $2 to $4 bind as their IDs, spaces and slugs. The default
-// workspace's empty name answers core.DefaultName, so a search filters
+// workspace's empty name answers model.DefaultName, so a search filters
 // and orders it by the name it answers.
 var workspaceColumn = map[string]sqlsearch.Column{
 	"name": {
-		Expr: `CASE w.name WHEN '' THEN '` + core.DefaultName + `' ELSE w.name END`,
+		Expr: `CASE w.name WHEN '' THEN '` + model.DefaultName + `' ELSE w.name END`,
 		Cast: "text", Text: true,
 	},
 	"stack":    {Expr: "st.slug", Cast: "text", Text: true},
 	"isLocked": {Expr: "(h.triggered_by IS NOT NULL)"},
 }
 
-// workspaceSearch is the state_workspaces table as core.Fields search it,
+// workspaceSearch is the state_workspaces table as model.WorkspaceFields search it,
 // by name.
 var workspaceSearch = func() sqlsearch.Entity {
 	e := sqlsearch.Entity{
@@ -107,7 +107,7 @@ var workspaceSearch = func() sqlsearch.Entity {
 		Select: workspaceColumns, Space: "st.space", ID: "w.id::text",
 		Order: []search.Order{{Field: "name"}},
 	}
-	for _, f := range core.Fields {
+	for _, f := range model.WorkspaceFields {
 		c := workspaceColumn[f.Name]
 		c.Field = f
 		e.Columns = append(e.Columns, c)
@@ -116,7 +116,7 @@ var workspaceSearch = func() sqlsearch.Entity {
 }()
 
 // workspaceScope is scope as the search of acct's workspaces reads it.
-func workspaceScope(acct kernel.AccountID, scope core.WorkspaceScope) sqlsearch.Scope {
+func workspaceScope(acct kernel.AccountID, scope model.WorkspaceScope) sqlsearch.Scope {
 	ids := make([]kernel.ULID, len(scope.Stacks))
 	homes := make([]kernel.ULID, len(scope.Stacks))
 	slugs := make([]string, len(scope.Stacks))
@@ -132,7 +132,7 @@ func workspaceScope(acct kernel.AccountID, scope core.WorkspaceScope) sqlsearch.
 
 // SearchWorkspaces reads a page of acct's workspaces in scope that in
 // keeps.
-func (s *Store) SearchWorkspaces(ctx context.Context, acct kernel.AccountID, in search.Input, scope core.WorkspaceScope) (search.Result[core.Workspace], error) {
+func (s *Store) SearchWorkspaces(ctx context.Context, acct kernel.AccountID, in search.Input, scope model.WorkspaceScope) (search.Result[model.Workspace], error) {
 	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), workspaceSearch,
 		workspaceScope(acct, scope), in, scanWorkspace)
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Store) SearchWorkspaces(ctx context.Context, acct kernel.AccountID, in 
 
 // SuggestWorkspaces lists the values acct's workspaces in scope that in
 // keeps hold.
-func (s *Store) SuggestWorkspaces(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope core.WorkspaceScope) (search.Suggestions, error) {
+func (s *Store) SuggestWorkspaces(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope model.WorkspaceScope) (search.Suggestions, error) {
 	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), workspaceSearch,
 		workspaceScope(acct, scope), in)
 	if err != nil {

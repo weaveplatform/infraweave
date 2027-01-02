@@ -26,8 +26,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/state/adapters/postgres"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/urls"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/imports"
+	"github.com/weaveplatform/infraweave/internal/state/core/lock"
+	"github.com/weaveplatform/infraweave/internal/state/core/port"
+	"github.com/weaveplatform/infraweave/internal/state/core/retention"
 	"github.com/weaveplatform/infraweave/internal/state/core/signed"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
 
 // Stream is the domain's migration stream, which internal/app registers
@@ -54,7 +59,7 @@ type Settings struct {
 // DefaultSettings bound a state version at 512 MiB and keep a version 90
 // days once it is no longer current.
 func DefaultSettings() Settings {
-	return Settings{MaxSize: core.DefaultMaxSize, NoncurrentRetention: core.DefaultRetention}
+	return Settings{MaxSize: version.DefaultMaxSize, NoncurrentRetention: retention.DefaultRetention}
 }
 
 // ErrConfig reports a state setting the server could not start with.
@@ -85,7 +90,7 @@ type DB interface {
 
 // Objects are the objects of the states store, as blob_objects records
 // them; blobs.Objects is one.
-type Objects = core.Objects
+type Objects = port.Objects
 
 // Deps are what the state domain takes from the platform and the domains
 // before it: DB; Stacks, which holds a stack while its workspace is
@@ -110,7 +115,7 @@ type Deps struct {
 	Authz     accessapi.Authorizer
 	Reader    accessapi.StateReader
 	Objects   Objects
-	Jobs      core.Jobs
+	Jobs      port.Jobs
 	Keys      signed.Keys
 	PublicURL string
 	URLTTL    time.Duration
@@ -119,25 +124,42 @@ type Deps struct {
 
 // Domain is the state domain.
 type Domain struct {
-	store   *postgres.Store
-	state   *core.Service
-	backend *backend.Handler
-	urls    urls.Server
+	store      *postgres.Store
+	workspaces *workspace.Service
+	locks      *lock.Service
+	versions   *version.Service
+	imports    *imports.Service
+	retention  *retention.Service
+	backend    *backend.Handler
+	urls       urls.Server
 }
 
 // New constructs the domain over d.
 func New(d Deps) *Domain {
 	store := postgres.New(d.DB)
-	svc := core.New(core.Deps{
-		DB: d.DB, Store: store, Stacks: d.Stacks, Authz: d.Authz, Objects: d.Objects,
-		Jobs: d.Jobs, Runs: d.Runs, Ends: d.Ends, Retention: d.Settings.NoncurrentRetention,
+	workspaces := workspace.New(workspace.Deps{Store: store, Stacks: d.Stacks, Authz: d.Authz})
+	locks := lock.New(lock.Deps{
+		DB: d.DB, Store: store, Stacks: d.Stacks, Workspaces: workspaces,
+	})
+	versions := version.New(version.Deps{
+		DB: d.DB, Store: store, Stacks: d.Stacks, Objects: d.Objects,
+	})
+	imported := imports.New(imports.Deps{
+		DB: d.DB, Store: store, Stacks: d.Stacks, Objects: d.Objects, Runs: d.Runs,
 	})
 	return &Domain{
-		store:   store,
-		state:   svc,
-		backend: backend.New(d.Access, d.Reader, d.Stacks, svc, d.Settings.MaxSize),
+		store:      store,
+		workspaces: workspaces,
+		locks:      locks,
+		versions:   versions,
+		imports:    imported,
+		retention: retention.New(retention.Deps{
+			DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs, Ends: d.Ends,
+			Retention: d.Settings.NoncurrentRetention,
+		}),
+		backend: backend.New(d.Access, d.Reader, d.Stacks, locks, versions, d.Settings.MaxSize),
 		urls: urls.New(urls.Deps{
-			State: svc, Stacks: d.Stacks, Authz: d.Authz,
+			Uploads: imported, Versions: versions, Stacks: d.Stacks, Authz: d.Authz,
 			Signer: signed.New(d.Keys, time.Now), Public: d.PublicURL, TTL: d.URLTTL,
 		}),
 	}
@@ -163,7 +185,9 @@ func (d *Domain) API() StateAPI {
 	if d == nil {
 		return StateAPI{}
 	}
-	return StateAPI{urls: d.urls, workspaces: statehttp.New(d.state)}
+	return StateAPI{urls: d.urls, workspaces: statehttp.New(statehttp.Deps{
+		Workspaces: d.workspaces, Locks: d.locks, Imports: d.imports, Versions: d.versions,
+	})}
 }
 
 // StateUploadUrl signs a URL to upload a state to.
@@ -223,7 +247,7 @@ func (a StateAPI) StackSearchManagedStateVersions(
 }
 
 // Versions are what other domains read of a stack's managed state.
-func (d *Domain) Versions() stateapi.Versions { return d.state }
+func (d *Domain) Versions() stateapi.Versions { return d.versions }
 
 // Entity is the name the access domain resolves a Tofu workspace's space
 // by, for an operation whose x-infraweave-subject names it.
@@ -233,7 +257,7 @@ const Entity = "tofu_workspace"
 
 // SpaceOf finds the space of a Tofu workspace's stack by the workspace's
 // ID, which internal/app registers with the access domain for Entity.
-func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.state.SpaceOf }
+func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.workspaces.SpaceOf }
 
 // Routes adds the state backend's routes and the signed URLs' to r, the
 // API listener's router, under stateapi.BaseURL; on a nil domain, each
@@ -251,32 +275,32 @@ func (d *Domain) Routes(r chi.Router) {
 // StackGuard is the domain's guard of a stack's delete, which enqueues
 // the purge of its state; internal/app registers it with the stacks
 // domain.
-func (d *Domain) StackGuard() stacksapi.StackGuard { return d.state }
+func (d *Domain) StackGuard() stacksapi.StackGuard { return d.retention }
 
 // ManagedState is the domain's part in a stack's creation, which
 // internal/app binds to the stacks domain, so a stack whose state
 // infraweave keeps lists its default workspace from its creation, with
 // the state file its creation imports as the first version.
-func (d *Domain) ManagedState() stacksapi.ManagedState { return d.state }
+func (d *Domain) ManagedState() stacksapi.ManagedState { return d.imports }
 
 // StateRollbacks is the domain's reader of which stacks are rolled back,
 // which internal/app binds to the stacks domain, so a stack answers
 // isStateRollback while its default workspace's current version is a
 // rollback.
-func (d *Domain) StateRollbacks() stacksapi.StateRollbacks { return d.state }
+func (d *Domain) StateRollbacks() stacksapi.StateRollbacks { return d.versions }
 
 // StackPurge is the job that purges a deleted stack's state.
-var StackPurge = core.PurgeKind
+var StackPurge = retention.PurgeKind
 
 // Jobs are the domain's job handlers, which the scheduler registers:
 // StackPurge's.
 func (d *Domain) Jobs() []queue.Registration {
-	return []queue.Registration{{Kind: StackPurge, Handler: d.state.Purged}}
+	return []queue.Registration{{Kind: StackPurge, Handler: d.retention.Purged}}
 }
 
 // Retention is the periodic task that deletes the versions whose
 // retention has passed.
-var Retention = core.RetentionKind
+var Retention = retention.RetentionKind
 
 // Cron is the domain's periodic task: Retention, daily, which deletes
 // each version that a newer one replaced more than
@@ -285,9 +309,9 @@ var Retention = core.RetentionKind
 func (d *Domain) Cron(log *slog.Logger) []cron.Task {
 	return []cron.Task{{
 		Kind:  Retention,
-		Every: core.RetentionEvery,
+		Every: retention.RetentionEvery,
 		Handler: func(ctx context.Context, _ queue.Job) error {
-			n, err := d.state.Retain(ctx)
+			n, err := d.retention.Retain(ctx)
 			if n > 0 {
 				log.InfoContext(ctx, "non-current state versions deleted", "versions", n)
 			}
@@ -297,9 +321,9 @@ func (d *Domain) Cron(log *slog.Logger) []cron.Task {
 }
 
 // Purge deletes the deleted account acct's state, its versions' objects
-// with them, core.PurgeBatch rows a statement.
+// with them, retention.PurgeBatch rows a statement.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
-	return d.state.Purge(ctx, acct, nil) //nolint:wrapcheck // the core names the purge
+	return d.retention.Purge(ctx, acct, nil) //nolint:wrapcheck // the core names the purge
 }
 
 // LockRelease is the consumer that releases a run's locks once its
@@ -310,7 +334,7 @@ const LockRelease = "state.lock_release"
 // Subscribe subscribes the domain's consumers on events.
 func (d *Domain) Subscribe(events *outbox.Outbox) error {
 	//nolint:wrapcheck // names the consumer
-	return events.Subscribe(runsapi.UpdatedKind, LockRelease, runUpdated(d.state.RunEnded))
+	return events.Subscribe(runsapi.UpdatedKind, LockRelease, runUpdated(d.locks.RunEnded))
 }
 
 // runUpdated is the outbox handler that decodes a runsapi.Updated and

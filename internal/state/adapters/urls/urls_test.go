@@ -21,8 +21,10 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/urls"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/imports"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 	"github.com/weaveplatform/infraweave/internal/state/core/signed"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
 )
 
 var errDown = errors.New("down")
@@ -102,14 +104,14 @@ func (w *world) Upload(_ context.Context, acct kernel.AccountID, object kernel.U
 	return nil
 }
 
-func (w *world) Download(_ context.Context, _ kernel.AccountID, stack, version kernel.ULID) (core.Version, io.ReadCloser, error) {
+func (w *world) Download(_ context.Context, _ kernel.AccountID, stack, id kernel.ULID) (model.Version, io.ReadCloser, error) {
 	switch {
 	case w.err == "Download":
-		return core.Version{}, nil, errDown
-	case w.gone || w.current == nil || stack != w.settings.ID || version != w.current.ID:
-		return core.Version{}, nil, core.ErrGone
+		return model.Version{}, nil, errDown
+	case w.gone || w.current == nil || stack != w.settings.ID || id != w.current.ID:
+		return model.Version{}, nil, version.ErrGone
 	}
-	return core.Version{Version: *w.current}, io.NopCloser(strings.NewReader(w.body)), nil
+	return model.Version{Version: *w.current}, io.NopCloser(strings.NewReader(w.body)), nil
 }
 
 func newWorld() *world {
@@ -124,7 +126,7 @@ const public = "https://infraweave.example/"
 
 func server(w *world, k keys) (urls.Server, http.Handler) {
 	s := urls.New(urls.Deps{
-		State: w, Stacks: w, Authz: w, Signer: signed.New(k, time.Now),
+		Uploads: w, Versions: w, Stacks: w, Authz: w, Signer: signed.New(k, time.Now),
 		Public: public, TTL: time.Minute,
 	})
 	r := chi.NewRouter()
@@ -191,7 +193,7 @@ func TestUnitUpload(t *testing.T) {
 		want int
 	}{
 		{"no Content-Length", u.Url, strings.NewReader("{}"), -1, http.StatusBadRequest},
-		{"over 100 MiB", u.Url, strings.NewReader("{}"), core.MaxUpload + 1, http.StatusRequestEntityTooLarge},
+		{"over 100 MiB", u.Url, strings.NewReader("{}"), imports.MaxUpload + 1, http.StatusRequestEntityTooLarge},
 		{"a bad token", u.Url + "x", strings.NewReader("{}"), 2, http.StatusForbidden},
 		{"a tampered token", tamper(u.Url), strings.NewReader("{}"), 2, http.StatusForbidden},
 		{"a body that fails", u.Url, iotest.ErrReader(errDown), 2, http.StatusBadRequest},
@@ -206,7 +208,7 @@ func TestUnitUpload(t *testing.T) {
 		t.Errorf("uploaded %q, want %q", w.uploaded, want)
 	}
 	for err, code := range map[error]int{
-		core.ErrUploaded: http.StatusConflict, errDown: http.StatusInternalServerError,
+		imports.ErrUploaded: http.StatusConflict, errDown: http.StatusInternalServerError,
 	} {
 		w.upload = err
 		if rec := call(t, h, http.MethodPut, u.Url, strings.NewReader("{}"), 2); rec.Code != code {

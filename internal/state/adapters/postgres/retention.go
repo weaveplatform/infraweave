@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 )
 
 // expired selects the versions retention may delete, after the version
@@ -42,12 +42,12 @@ LIMIT $4`
 // Expired reads up to batch of the versions retention may delete, with
 // the run that wrote each, in the order of their accounts and IDs and
 // after the version after names when its ID is set.
-func (s *Store) Expired(ctx context.Context, after core.Expired, retention time.Duration, batch int) ([]core.Expired, error) {
+func (s *Store) Expired(ctx context.Context, after model.Expired, retention time.Duration, batch int) ([]model.Expired, error) {
 	// A failed Query returns rows that carry its error to CollectRows.
 	rows, _ := tx.Q(ctx, s.db).Query(ctx, expired, after.Account, after.ID,
 		retention.Microseconds(), batch)
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Expired, error) {
-		var e core.Expired
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.Expired, error) {
+		var e model.Expired
 		err := row.Scan(&e.Account, &e.ID, &e.Run)
 		return e, err //nolint:wrapcheck // CollectRows' caller names the read
 	})

@@ -14,24 +14,27 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/lock"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/port"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
 
 // FuzzWorkspaceSearch holds every search of the workspace entity to
 // parameterized SQL that keeps its rows to the reachable spaces.
 func FuzzWorkspaceSearch(f *testing.F) {
 	acct, space := kernel.NewAccountID(), kernel.NewULID()
-	searchtest.FuzzCompile(f, postgres.WorkspaceSearch, postgres.WorkspaceSearchScope(acct, core.WorkspaceScope{
+	searchtest.FuzzCompile(f, postgres.WorkspaceSearch, postgres.WorkspaceSearchScope(acct, model.WorkspaceScope{
 		Reachable: []kernel.ULID{space},
 		Stacks:    []stacksapi.Stack{{ID: kernel.NewULID(), Account: acct, Slug: "app", Space: space}},
 	}))
 }
 
-// TestUnitWorkspaceFields maps each of core.Fields to SQL that answers
+// TestUnitWorkspaceFields maps each of model.WorkspaceFields to SQL that answers
 // it, with a cast for every order.
 func TestUnitWorkspaceFields(t *testing.T) {
-	if len(postgres.WorkspaceSearch.Columns) != len(core.Fields) {
-		t.Fatalf("%d columns for %d fields", len(postgres.WorkspaceSearch.Columns), len(core.Fields))
+	if len(postgres.WorkspaceSearch.Columns) != len(model.WorkspaceFields) {
+		t.Fatalf("%d columns for %d fields", len(postgres.WorkspaceSearch.Columns), len(model.WorkspaceFields))
 	}
 	for _, c := range postgres.WorkspaceSearch.Columns {
 		switch {
@@ -46,7 +49,7 @@ func TestUnitWorkspaceFields(t *testing.T) {
 // stacks is the stacks domain as a workspace search sees it: list holds
 // every stack, each in its space.
 type stacks struct {
-	core.Stacks
+	port.Stacks
 	list []stacksapi.Stack
 }
 
@@ -88,7 +91,7 @@ func (r reader) Reachable(context.Context, kernel.Principal, accessapi.Action) (
 }
 
 // names are the names the edges' workspaces answer, in order.
-func names(res search.Result[core.Workspace]) []string {
+func names(res search.Result[model.Workspace]) []string {
 	out := make([]string, len(res.Edges))
 	for i, e := range res.Edges {
 		out[i] = e.Node.DisplayName()
@@ -114,22 +117,21 @@ func TestAccStoreWorkspaces(t *testing.T) {
 	app := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "app", Space: readable}
 	web := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "web", Space: readable}
 	secret := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "secret", Space: hidden}
-	s := core.New(core.Deps{
-		DB: db, Store: store, Stacks: stacks{list: []stacksapi.Stack{app, web, secret}},
-		Authz: reader{readable},
-	})
-	lock := func(st stacksapi.Stack, name, id string, mode core.Mode, by string) {
+	known := stacks{list: []stacksapi.Stack{app, web, secret}}
+	s := workspace.New(workspace.Deps{Store: store, Stacks: known, Authz: reader{readable}})
+	locks := lock.New(lock.Deps{DB: db, Store: store, Stacks: known, Workspaces: s})
+	take := func(st stacksapi.Stack, name, id string, mode model.Mode, by string) {
 		t.Helper()
-		if err := s.Lock(ctx, core.Target{Account: acct, Stack: st.ID, Workspace: name}, core.Lock{
+		if err := locks.Lock(ctx, model.Target{Account: acct, Stack: st.ID, Workspace: name}, model.Lock{
 			ID: id, Mode: mode, Run: kernel.NewULID(), TriggeredBy: by, Info: info(id),
 		}); err != nil {
 			t.Fatalf("lock %s/%s: %v", st.Slug, name, err)
 		}
 	}
-	lock(app, "", "a", core.Shared, "alice")
-	lock(app, "", "b", core.Shared, "bob")
-	lock(app, "green", "x", core.Exclusive, "carol")
-	lock(secret, "", "e", core.Exclusive, "eve")
+	take(app, "", "a", model.Shared, "alice")
+	take(app, "", "b", model.Shared, "bob")
+	take(app, "green", "x", model.Exclusive, "carol")
+	take(secret, "", "e", model.Exclusive, "eve")
 	for _, w := range []struct {
 		st   stacksapi.Stack
 		name string
@@ -180,7 +182,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 	}
 
 	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "dave", Source: "oidc", Identity: "dave"}
-	find := func(in search.Input) search.Result[core.Workspace] {
+	find := func(in search.Input) search.Result[model.Workspace] {
 		t.Helper()
 		res, err := s.SearchWorkspaces(ctx, p, in)
 		if err != nil {
@@ -257,7 +259,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 	for _, sg := range got.Fields {
 		by[sg.Field.Name] = sg
 	}
-	if got.Count != 4 || len(got.Fields) != len(core.Fields) || by["isLocked"].Listed ||
+	if got.Count != 4 || len(got.Fields) != len(model.WorkspaceFields) || by["isLocked"].Listed ||
 		!slices.Equal(by["name"].Values, []string{"default", "blue", "green"}) ||
 		!slices.Equal(by["name"].Counts, []int{2, 1, 1}) ||
 		!slices.Equal(by["stack"].Values, []string{"app", "web"}) ||
@@ -290,7 +292,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 		t.Errorf("LockStackWorkspaces = %v, %v", order, err)
 	}
 
-	unlocked, err := s.UnlockStack(ctx, p, "192.0.2.9", "app")
+	unlocked, err := locks.UnlockStack(ctx, p, "192.0.2.9", "app")
 	if err != nil || len(unlocked) != 2 || unlocked[0].ID != def || unlocked[1].Name != "green" {
 		t.Errorf("UnlockStack = %+v, %v", unlocked, err)
 	}
@@ -301,7 +303,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 		(SELECT count(*) FROM audit_trail_entries WHERE account_id = $1
 			AND action = $3 AND actor_username = 'oidc::dave' AND affected_id = $4
 			AND remote_ip = '192.0.2.9')`,
-		acct, app.ID, core.ActionBreakLock, app.ID.String()).Scan(&left, &broken,
+		acct, app.ID, lock.ActionBreakLock, app.ID.String()).Scan(&left, &broken,
 		&entries); err != nil || left != 0 || broken != 3 || entries != 2 {
 		t.Errorf("%d locks left, %d broken and %d entries, want none, three and two (%v)",
 			left, broken, entries, err)

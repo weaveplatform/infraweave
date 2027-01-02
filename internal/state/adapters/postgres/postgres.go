@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 )
 
 // StreamName is the state stream's name in schema_migrations.
@@ -74,7 +74,7 @@ func (s *Store) OpenWorkspace(ctx context.Context, acct kernel.AccountID, stack 
 
 // LockWorkspace locks t's workspace's row FOR UPDATE until the context's
 // transaction ends; false when the workspace does not exist.
-func (s *Store) LockWorkspace(ctx context.Context, t core.Target) (bool, error) {
+func (s *Store) LockWorkspace(ctx context.Context, t model.Target) (bool, error) {
 	var found bool
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT true FROM state_workspaces
 		WHERE account_id = $1 AND stack_id = $2 AND name = $3 FOR UPDATE`,
@@ -91,7 +91,7 @@ func (s *Store) LockWorkspace(ctx context.Context, t core.Target) (bool, error) 
 
 // Locks are the locks held on t's workspace, oldest first, in the order
 // of their IDs within one instant.
-func (s *Store) Locks(ctx context.Context, t core.Target) ([]core.Lock, error) {
+func (s *Store) Locks(ctx context.Context, t model.Target) ([]model.Lock, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT lock_id, mode, run_id, triggered_by, info,
 		created_at FROM state_locks WHERE account_id = $1 AND stack_id = $2 AND workspace = $3
 		ORDER BY created_at, lock_id`, t.Account, t.Stack, t.Workspace)
@@ -99,8 +99,8 @@ func (s *Store) Locks(ctx context.Context, t core.Target) ([]core.Lock, error) {
 		return nil, fmt.Errorf("state: read the locks of workspace %q of stack %s: %w",
 			t.Workspace, t.Stack, sql.Unavailable(err))
 	}
-	locks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Lock, error) {
-		var l core.Lock
+	locks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.Lock, error) {
+		var l model.Lock
 		err := row.Scan(&l.ID, &l.Mode, &l.Run, &l.TriggeredBy, &l.Info, &l.CreatedAt)
 		return l, err //nolint:wrapcheck // CollectRows' caller names the read
 	})
@@ -112,7 +112,7 @@ func (s *Store) Locks(ctx context.Context, t core.Target) ([]core.Lock, error) {
 }
 
 // AddLock records l on t's workspace.
-func (s *Store) AddLock(ctx context.Context, t core.Target, l core.Lock) error {
+func (s *Store) AddLock(ctx context.Context, t model.Target, l model.Lock) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO state_locks
 		(account_id, stack_id, workspace, lock_id, mode, run_id, triggered_by, info)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -125,7 +125,7 @@ func (s *Store) AddLock(ctx context.Context, t core.Target, l core.Lock) error {
 }
 
 // RemoveLocks deletes the locks on t's workspace whose IDs ids holds.
-func (s *Store) RemoveLocks(ctx context.Context, t core.Target, ids []string) error {
+func (s *Store) RemoveLocks(ctx context.Context, t model.Target, ids []string) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM state_locks
 		WHERE account_id = $1 AND stack_id = $2 AND workspace = $3 AND lock_id = ANY($4)`,
 		t.Account, t.Stack, t.Workspace, ids); err != nil {
@@ -137,7 +137,7 @@ func (s *Store) RemoveLocks(ctx context.Context, t core.Target, ids []string) er
 
 // BreakLocks records each of locks, released on t's workspace from under
 // its run, by its ID and run, keeping one already recorded.
-func (s *Store) BreakLocks(ctx context.Context, t core.Target, locks []core.Lock) error {
+func (s *Store) BreakLocks(ctx context.Context, t model.Target, locks []model.Lock) error {
 	ids := make([]string, len(locks))
 	runs := make([]kernel.ULID, len(locks))
 	for i, l := range locks {
@@ -156,7 +156,7 @@ func (s *Store) BreakLocks(ctx context.Context, t core.Target, locks []core.Lock
 
 // Broken reports whether run's lock id on t's workspace was released from
 // under it.
-func (s *Store) Broken(ctx context.Context, t core.Target, id string, run kernel.ULID) (bool, error) {
+func (s *Store) Broken(ctx context.Context, t model.Target, id string, run kernel.ULID) (bool, error) {
 	var broken bool
 	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM state_broken_locks
 		WHERE account_id = $1 AND stack_id = $2 AND workspace = $3 AND lock_id = $4
@@ -185,32 +185,32 @@ const versionColumns = `v.id, v.stack_id, v.workspace, v.object_key, v.size, v.s
 	v.imported_at, v.rollback, v.rollback_username, v.rolled_back_from, v.created_at`
 
 // scanVersion reads versionColumns, then into extra.
-func scanVersion(row pgx.Row, extra ...any) (core.Version, error) {
-	var v core.Version
+func scanVersion(row pgx.Row, extra ...any) (model.Version, error) {
+	var v model.Version
 	if err := row.Scan(append([]any{
 		&v.ID, &v.Stack, &v.Workspace, &v.Key, &v.Size, &v.SHA256,
 		&v.Serial, &v.Lineage, &v.ClientEncrypted, &v.Run, &v.Imported, &v.ImportedUsername,
 		&v.ImportedAt, &v.Rollback, &v.RollbackUsername, &v.RolledBackFrom, &v.CreatedAt,
 	},
 		extra...)...); err != nil {
-		return core.Version{}, err //nolint:wrapcheck // the caller names the read
+		return model.Version{}, err //nolint:wrapcheck // the caller names the read
 	}
 	return v, nil
 }
 
 // Current reads the version t's workspace points at, false when the
 // workspace has none or does not exist.
-func (s *Store) Current(ctx context.Context, t core.Target) (core.Version, bool, error) {
+func (s *Store) Current(ctx context.Context, t model.Target) (model.Version, bool, error) {
 	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
 		FROM state_workspaces w JOIN managed_state_versions v
 			ON v.account_id = w.account_id AND v.id = w.current_version_id
 		WHERE w.account_id = $1 AND w.stack_id = $2 AND w.name = $3`,
 		t.Account, t.Stack, t.Workspace))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return core.Version{}, false, nil
+		return model.Version{}, false, nil
 	}
 	if err != nil {
-		return core.Version{}, false, fmt.Errorf(
+		return model.Version{}, false, fmt.Errorf(
 			"state: read the version of workspace %q of stack %s: %w", t.Workspace, t.Stack,
 			sql.Unavailable(err))
 	}
@@ -218,14 +218,14 @@ func (s *Store) Current(ctx context.Context, t core.Target) (core.Version, bool,
 }
 
 // Version reads acct's version id; false when acct has none.
-func (s *Store) Version(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Version, bool, error) {
+func (s *Store) Version(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (model.Version, bool, error) {
 	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
 		FROM managed_state_versions v WHERE v.account_id = $1 AND v.id = $2`, acct, id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return core.Version{}, false, nil
+		return model.Version{}, false, nil
 	}
 	if err != nil {
-		return core.Version{}, false, fmt.Errorf("state: read version %s: %w", id,
+		return model.Version{}, false, fmt.Errorf("state: read version %s: %w", id,
 			sql.Unavailable(err))
 	}
 	return v, true, nil
@@ -234,7 +234,7 @@ func (s *Store) Version(ctx context.Context, acct kernel.AccountID, id kernel.UL
 // AddVersion records v in acct's stack's workspace, with who imported it
 // and when, and who rolled it back from which version, and points the
 // workspace at it, in one statement.
-func (s *Store) AddVersion(ctx context.Context, acct kernel.AccountID, v core.Version) error {
+func (s *Store) AddVersion(ctx context.Context, acct kernel.AccountID, v model.Version) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `WITH v AS (
 		INSERT INTO managed_state_versions (account_id, id, stack_id, workspace, object_key,
 			size, sha256, serial, lineage, client_encrypted, run_id, imported,

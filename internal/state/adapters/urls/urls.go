@@ -19,14 +19,20 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/imports"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 	"github.com/weaveplatform/infraweave/internal/state/core/signed"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
 )
 
-// State is what the URLs ask of the state domain's core.
-type State interface {
+// Uploads stores the state file an upload URL takes.
+type Uploads interface {
 	Upload(ctx context.Context, acct kernel.AccountID, object kernel.ULID, subject string, body io.Reader, size int64) error
-	Download(ctx context.Context, acct kernel.AccountID, stack, version kernel.ULID) (core.Version, io.ReadCloser, error)
+}
+
+// Versions reads the state versions download URLs name.
+type Versions interface {
+	Download(ctx context.Context, acct kernel.AccountID, stack, version kernel.ULID) (model.Version, io.ReadCloser, error)
 	Latest(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, workspace string) (stateapi.Version, bool, error)
 }
 
@@ -43,16 +49,17 @@ type Authorizer interface {
 	Authorize(ctx context.Context, p kernel.Principal, action accessapi.Action, space kernel.ULID) (bool, error)
 }
 
-// Deps are what Server takes: State, Stacks and Authz; Signer, which
+// Deps are what Server takes: Uploads, Versions, Stacks and Authz; Signer, which
 // signs and verifies the tokens; Public, server.public_url, which every
 // URL is absolute under; and TTL, how long a URL lasts.
 type Deps struct {
-	State  State
-	Stacks Stacks
-	Authz  Authorizer
-	Signer signed.Signer
-	Public string
-	TTL    time.Duration
+	Uploads  Uploads
+	Versions Versions
+	Stacks   Stacks
+	Authz    Authorizer
+	Signer   signed.Signer
+	Public   string
+	TTL      time.Duration
 }
 
 // Server is the state domain's partial of the API's strict server, which
@@ -144,7 +151,7 @@ func (s Server) StateDownloadUrl(ctx context.Context, req api.StateDownloadUrlRe
 	if !st.ExternalStateAccess {
 		return nil, problem.Forbidden.Error(externalOff) //nolint:wrapcheck // a problem
 	}
-	v, ok, err := s.d.State.Latest(ctx, p.AccountID, st.ID, stateapi.DefaultWorkspace)
+	v, ok, err := s.d.Versions.Latest(ctx, p.AccountID, st.ID, stateapi.DefaultWorkspace)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
@@ -204,7 +211,7 @@ func Unserved(r chi.Router) {
 }
 
 // upload stores r's body as the state file its token names, sealed. The
-// body declares its length, at most core.MaxUpload, since the store takes
+// body declares its length, at most imports.MaxUpload, since the store takes
 // an object's size before it streams; a second upload to one URL answers
 // 409.
 //
@@ -219,14 +226,14 @@ func (s Server) upload(w http.ResponseWriter, r *http.Request) {
 	case r.ContentLength < 0:
 		problem.Write(w, problem.InvalidRequest.New("An upload declares its Content-Length."))
 		return
-	case r.ContentLength > core.MaxUpload:
-		problem.Write(w, problem.TooLarge(core.MaxUpload))
+	case r.ContentLength > imports.MaxUpload:
+		problem.Write(w, problem.TooLarge(imports.MaxUpload))
 		return
 	}
 	body := &failed{ReadCloser: moving.Start(w, moving.Stall, true).Reader(r.Body)}
-	err = s.d.State.Upload(r.Context(), t.Account, t.Object, t.Subject, body, r.ContentLength)
+	err = s.d.Uploads.Upload(r.Context(), t.Account, t.Object, t.Subject, body, r.ContentLength)
 	switch {
-	case errors.Is(err, core.ErrUploaded):
+	case errors.Is(err, imports.ErrUploaded):
 		problem.Write(w, problem.InvalidState.New(
 			"This URL has taken its upload; ask for another to upload again."))
 	case err != nil && body.err != nil:
@@ -263,9 +270,9 @@ func (s Server) download(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, problem.Forbidden.New(externalOff))
 		return
 	}
-	v, body, err := s.d.State.Download(ctx, t.Account, t.Stack, t.Version)
+	v, body, err := s.d.Versions.Download(ctx, t.Account, t.Stack, t.Version)
 	switch {
-	case errors.Is(err, core.ErrGone):
+	case errors.Is(err, version.ErrGone):
 		problem.Write(w, problem.NotFound.New("The state version this URL names is gone."))
 		return
 	case err != nil:

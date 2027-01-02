@@ -23,7 +23,11 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/postgres"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/lock"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/port"
+	"github.com/weaveplatform/infraweave/internal/state/core/retention"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
 
 // TestMain migrates the platform stream and the state stream alone: no
@@ -188,7 +192,7 @@ func TestAccSchema(t *testing.T) {
 }
 
 // anyStack holds every stack; the purge and the locks read no other.
-type anyStack struct{ core.Stacks }
+type anyStack struct{ port.Stacks }
 
 func (anyStack) Hold(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
 
@@ -213,8 +217,11 @@ func info(id string) json.RawMessage {
 func TestAccStoreLocks(t *testing.T) {
 	ctx := t.Context()
 	db := pool(t)
-	s := core.New(core.Deps{DB: db, Store: postgres.New(db), Stacks: anyStack{}})
-	at := core.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID(), Workspace: "blue"}
+	s := lock.New(lock.Deps{
+		DB: db, Store: postgres.New(db), Stacks: anyStack{},
+		Workspaces: workspace.New(workspace.Deps{Store: postgres.New(db), Stacks: anyStack{}}),
+	})
+	at := model.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID(), Workspace: "blue"}
 
 	const racers = 8
 	errs, runs := make([]error, racers), make([]kernel.ULID, racers)
@@ -223,21 +230,21 @@ func TestAccStoreLocks(t *testing.T) {
 		runs[i] = kernel.NewULID()
 		wg.Go(func() {
 			id := fmt.Sprintf("x%d", i)
-			errs[i] = s.Lock(ctx, at, core.Lock{
-				ID: id, Mode: core.Exclusive, Run: runs[i], Info: info(id),
+			errs[i] = s.Lock(ctx, at, model.Lock{
+				ID: id, Mode: model.Exclusive, Run: runs[i], Info: info(id),
 			})
 		})
 	}
 	wg.Wait()
 	granted, winner, won := 0, "", kernel.ULID{}
 	for i, err := range errs {
-		switch c, ok := errors.AsType[*core.Conflict](err); {
+		switch c, ok := errors.AsType[*lock.Conflict](err); {
 		case err == nil:
 			granted++
 			winner, won = fmt.Sprintf("x%d", i), runs[i]
 		case !ok:
 			t.Fatalf("racer %d = %v", i, err)
-		case c.Holder.Mode != core.Exclusive:
+		case c.Holder.Mode != model.Exclusive:
 			t.Errorf("racer %d was refused for %+v", i, c.Holder)
 		}
 	}
@@ -245,7 +252,7 @@ func TestAccStoreLocks(t *testing.T) {
 		t.Fatalf("%d of %d exclusive locks were granted", granted, racers)
 	}
 	breaker := kernel.NewULID()
-	if err := s.Unlock(ctx, core.Unlock{
+	if err := s.Unlock(ctx, lock.Unlock{
 		Target: at, Run: breaker, Break: true,
 		RemoteIP: "192.0.2.7",
 	}); err != nil {
@@ -257,7 +264,7 @@ func TestAccStoreLocks(t *testing.T) {
 	)
 	if err := db.QueryRow(ctx, `SELECT affected_metadata::text, remote_ip, actor_run
 		FROM audit_trail_entries WHERE account_id = $1 AND action = $2`,
-		at.Account, core.ActionBreakLock).Scan(&meta, &ip, &by); err != nil {
+		at.Account, lock.ActionBreakLock).Scan(&meta, &ip, &by); err != nil {
 		t.Fatalf("the break was not recorded: %v", err)
 	}
 	if !strings.Contains(meta, `"ID": "`+winner+`"`) || !strings.Contains(meta, `"blue"`) ||
@@ -265,12 +272,12 @@ func TestAccStoreLocks(t *testing.T) {
 		t.Errorf("the break recorded %s from %q by %s", meta, ip, by)
 	}
 	for range 2 {
-		err := s.Unlock(ctx, core.Unlock{Target: at, Run: won, ID: winner})
-		if c, ok := errors.AsType[*core.Conflict](err); !ok || string(c.Holder.Info) != "{}" {
+		err := s.Unlock(ctx, lock.Unlock{Target: at, Run: won, ID: winner})
+		if c, ok := errors.AsType[*lock.Conflict](err); !ok || string(c.Holder.Info) != "{}" {
 			t.Errorf("the broken run's release = %v, want a conflict with no holder", err)
 		}
 	}
-	if err := s.Unlock(ctx, core.Unlock{Target: at, Run: breaker, ID: winner}); err != nil {
+	if err := s.Unlock(ctx, lock.Unlock{Target: at, Run: breaker, ID: winner}); err != nil {
 		t.Errorf("another run's release of the broken lock = %v", err)
 	}
 	if err := s.RunEnded(ctx, at.Account, won, kernel.RunStateFailed); err != nil {
@@ -281,29 +288,29 @@ func TestAccStoreLocks(t *testing.T) {
 	}
 
 	planA, planB := kernel.NewULID(), kernel.NewULID()
-	for _, l := range []core.Lock{
-		{ID: "a", Mode: core.Shared, Run: planA, Info: info("a")},
-		{ID: "b", Mode: core.Shared, Run: planB, Info: info("b")},
-		{ID: "a", Mode: core.Shared, Run: planA, Info: info("a")},
+	for _, l := range []model.Lock{
+		{ID: "a", Mode: model.Shared, Run: planA, Info: info("a")},
+		{ID: "b", Mode: model.Shared, Run: planB, Info: info("b")},
+		{ID: "a", Mode: model.Shared, Run: planA, Info: info("a")},
 	} {
 		if err := s.Lock(ctx, at, l); err != nil {
 			t.Fatalf("shared lock %s = %v", l.ID, err)
 		}
 	}
-	err := s.Lock(ctx, at, core.Lock{
-		ID: "c", Mode: core.Exclusive, Run: kernel.NewULID(),
+	err := s.Lock(ctx, at, model.Lock{
+		ID: "c", Mode: model.Exclusive, Run: kernel.NewULID(),
 		Info: info("c"),
 	})
-	if c, ok := errors.AsType[*core.Conflict](err); !ok || c.Holder.ID != "a" ||
+	if c, ok := errors.AsType[*lock.Conflict](err); !ok || c.Holder.ID != "a" ||
 		string(c.Holder.Info) != string(info("a")) || c.Holder.Run != planA ||
 		c.Holder.CreatedAt.IsZero() {
 		t.Errorf("an exclusive lock beside shared ones = %v", err)
 	}
-	if err := s.Unlock(ctx, core.Unlock{Target: at, Run: planA, ID: "b"}); !errors.Is(err,
-		core.ErrBreak) {
+	if err := s.Unlock(ctx, lock.Unlock{Target: at, Run: planA, ID: "b"}); !errors.Is(err,
+		lock.ErrBreak) {
 		t.Errorf("a release of another run's lock = %v", err)
 	}
-	if err := s.Unlock(ctx, core.Unlock{Target: at, Run: planA, ID: "a"}); err != nil {
+	if err := s.Unlock(ctx, lock.Unlock{Target: at, Run: planA, ID: "a"}); err != nil {
 		t.Errorf("a release of the run's own lock = %v", err)
 	}
 	if err := s.RunEnded(ctx, at.Account, planB, kernel.RunStateFinished); err != nil {
@@ -318,8 +325,8 @@ func TestAccStoreLocks(t *testing.T) {
 
 	other := at
 	other.Workspace = "never"
-	if err := s.Unlock(ctx, core.Unlock{Target: other, Run: planA, ID: "a"}); !errors.Is(err,
-		core.ErrNoWorkspace) {
+	if err := s.Unlock(ctx, lock.Unlock{Target: other, Run: planA, ID: "a"}); !errors.Is(err,
+		lock.ErrNoWorkspace) {
 		t.Errorf("an unlock of a workspace never locked = %v", err)
 	}
 }
@@ -327,7 +334,7 @@ func TestAccStoreLocks(t *testing.T) {
 // recorder records the objects a purge hands on; it serves no other
 // call.
 type recorder struct {
-	core.Objects
+	port.Objects
 	keys []string
 }
 
@@ -345,7 +352,7 @@ func TestAccStorePurge(t *testing.T) {
 	db := pool(t)
 	store := postgres.New(db)
 	objects := &recorder{}
-	s := core.New(core.Deps{DB: db, Store: store, Stacks: anyStack{}, Objects: objects})
+	s := retention.New(retention.Deps{DB: db, Store: store, Objects: objects})
 	acct, other := kernel.NewAccountID(), kernel.NewAccountID()
 	gone, kept := kernel.NewULID(), kernel.NewULID()
 	seed := func(acct kernel.AccountID, stack kernel.ULID) {
@@ -423,7 +430,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 	s := postgres.New(db)
 	db.Close()
 	ctx := context.Background()
-	at := core.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID()}
+	at := model.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID()}
 	if err := s.OpenWorkspace(ctx, at.Account, at.Stack, ""); err == nil {
 		t.Error("OpenWorkspace on a closed pool succeeded")
 	}
@@ -436,14 +443,14 @@ func TestAccStoreUnavailable(t *testing.T) {
 	if err := s.AddLock(
 		ctx,
 		at,
-		core.Lock{ID: "a", Mode: core.Shared, Info: info("a")},
+		model.Lock{ID: "a", Mode: model.Shared, Info: info("a")},
 	); err == nil {
 		t.Error("AddLock on a closed pool succeeded")
 	}
 	if err := s.RemoveLocks(ctx, at, []string{"a"}); err == nil {
 		t.Error("RemoveLocks on a closed pool succeeded")
 	}
-	if err := s.BreakLocks(ctx, at, []core.Lock{{ID: "a"}}); err == nil {
+	if err := s.BreakLocks(ctx, at, []model.Lock{{ID: "a"}}); err == nil {
 		t.Error("BreakLocks on a closed pool succeeded")
 	}
 	if _, err := s.Broken(ctx, at, "a", kernel.NewULID()); err == nil {
@@ -458,7 +465,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 	if _, _, err := s.Purge(ctx, at.Account, nil, 1); err == nil {
 		t.Error("Purge on a closed pool succeeded")
 	}
-	if _, err := s.Expired(ctx, core.Expired{}, time.Hour, 1); err == nil {
+	if _, err := s.Expired(ctx, model.Expired{}, time.Hour, 1); err == nil {
 		t.Error("Expired on a closed pool succeeded")
 	}
 	if _, err := s.DeleteVersions(ctx, at.Account, []kernel.ULID{kernel.NewULID()}); err == nil {
@@ -467,7 +474,7 @@ func TestAccStoreUnavailable(t *testing.T) {
 	if _, _, err := s.Current(ctx, at); err == nil {
 		t.Error("Current on a closed pool succeeded")
 	}
-	if err := s.AddVersion(ctx, at.Account, core.Version{}); err == nil {
+	if err := s.AddVersion(ctx, at.Account, model.Version{}); err == nil {
 		t.Error("AddVersion on a closed pool succeeded")
 	}
 	if _, _, err := s.Version(ctx, at.Account, kernel.NewULID()); err == nil {
@@ -480,14 +487,14 @@ func TestAccStoreUnavailable(t *testing.T) {
 		t.Error("LockStackWorkspaces on a closed pool succeeded")
 	}
 	if _, err := s.SearchWorkspaces(ctx, at.Account, search.Input{},
-		core.WorkspaceScope{}); err == nil {
+		model.WorkspaceScope{}); err == nil {
 		t.Error("SearchWorkspaces on a closed pool succeeded")
 	}
 	if _, err := s.SuggestWorkspaces(ctx, at.Account, search.SuggestionsInput{},
-		core.WorkspaceScope{}); err == nil {
+		model.WorkspaceScope{}); err == nil {
 		t.Error("SuggestWorkspaces on a closed pool succeeded")
 	}
-	if _, err := s.SearchVersions(ctx, search.Input{}, core.VersionScope{Target: at}); err == nil {
+	if _, err := s.SearchVersions(ctx, search.Input{}, model.VersionScope{Target: at}); err == nil {
 		t.Error("SearchVersions on a closed pool succeeded")
 	}
 	if _, err := s.RolledBack(ctx, at.Account, []kernel.ULID{at.Stack}); err == nil {
@@ -507,7 +514,7 @@ func TestAccStoreVersions(t *testing.T) {
 	ctx := t.Context()
 	db := pool(t)
 	s := postgres.New(db)
-	at := core.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID(), Workspace: "blue"}
+	at := model.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID(), Workspace: "blue"}
 	if _, ok, err := s.Current(ctx, at); ok || err != nil {
 		t.Errorf("no workspace: %v, %v", ok, err)
 	}
@@ -520,16 +527,16 @@ func TestAccStoreVersions(t *testing.T) {
 	serial, lineage, run := int64(3), "l", kernel.NewULID()
 	sum := make([]byte, 32)
 	sum[0] = 1
-	plain := core.Version{Version: stateapi.Version{
+	plain := model.Version{Version: stateapi.Version{
 		ID: kernel.NewULID(), Stack: at.Stack, Workspace: at.Workspace, Size: 10, SHA256: sum,
 		Serial: &serial, Lineage: &lineage, Run: &run,
 	}, Key: "a/b/c/1"}
-	encrypted := core.Version{Version: stateapi.Version{
+	encrypted := model.Version{Version: stateapi.Version{
 		ID: kernel.NewULID(), Stack: at.Stack, Workspace: at.Workspace, Size: 0,
 		SHA256: make([]byte, 32), ClientEncrypted: true, Serial: &serial, Lineage: &lineage,
 	}, Key: "a/b/c/2"}
 	importedAt := time.Unix(1_800_000_000, 0).UTC()
-	imported := core.Version{Version: stateapi.Version{
+	imported := model.Version{Version: stateapi.Version{
 		ID: kernel.NewULID(), Stack: at.Stack, Workspace: at.Workspace, Size: 10, SHA256: sum,
 		Serial: &serial, Lineage: &lineage, Imported: true, ImportedUsername: new("alice"),
 		ImportedAt: &importedAt,
@@ -539,14 +546,14 @@ func TestAccStoreVersions(t *testing.T) {
 	back.Rollback, back.RollbackUsername, back.RolledBackFrom = true, new("bob"), &imported.ID
 	// read drops what the database sets and reads an import's time in UTC,
 	// so a version compares with the one written.
-	read := func(v core.Version) core.Version {
+	read := func(v model.Version) model.Version {
 		v.CreatedAt = time.Time{}
 		if v.ImportedAt != nil {
 			v.ImportedAt = new(v.ImportedAt.UTC())
 		}
 		return v
 	}
-	for _, want := range []core.Version{plain, encrypted, imported, back} {
+	for _, want := range []model.Version{plain, encrypted, imported, back} {
 		if err := s.AddVersion(ctx, at.Account, want); err != nil {
 			t.Fatal(err)
 		}

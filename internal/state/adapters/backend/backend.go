@@ -21,15 +21,22 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/lock"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
 
-// State is what the backend asks of the state domain's core.
-type State interface {
-	Lock(ctx context.Context, t core.Target, want core.Lock) error
-	Unlock(ctx context.Context, u core.Unlock) error
-	Write(ctx context.Context, w core.Write) (bool, error)
-	Read(ctx context.Context, t core.Target) (core.Version, io.ReadCloser, bool, error)
+// Locks takes and releases a workspace's locks.
+type Locks interface {
+	Lock(ctx context.Context, t model.Target, want model.Lock) error
+	Unlock(ctx context.Context, u lock.Unlock) error
+}
+
+// Versions writes and reads a workspace's state.
+type Versions interface {
+	Write(ctx context.Context, w version.Write) (bool, error)
+	Read(ctx context.Context, t model.Target) (model.Version, io.ReadCloser, bool, error)
 }
 
 // Stacks is what the backend reads of the stacks domain; stacksapi.Stacks
@@ -44,25 +51,29 @@ type Stacks interface {
 // authenticator has put on each request's context: a run's, from its run
 // token or in-run token, or an API key's or token's.
 type Handler struct {
-	access  runsapi.StateAccess
-	reader  accessapi.StateReader
-	stacks  Stacks
-	state   State
-	maxSize int64
+	access   runsapi.StateAccess
+	reader   accessapi.StateReader
+	stacks   Stacks
+	locks    Locks
+	versions Versions
+	maxSize  int64
 }
 
 // New returns the backend over the runs domain's grants to runs, the
 // access domain's decisions on every other read, the stacks it reads and
-// the core, writing versions of at most maxSize bytes.
-func New(access runsapi.StateAccess, reader accessapi.StateReader, stacks Stacks, state State, maxSize int64) *Handler {
-	return &Handler{access: access, reader: reader, stacks: stacks, state: state, maxSize: maxSize}
+// the core's locks and versions, writing versions of at most maxSize bytes.
+func New(access runsapi.StateAccess, reader accessapi.StateReader, stacks Stacks, locks Locks, versions Versions, maxSize int64) *Handler {
+	return &Handler{
+		access: access, reader: reader, stacks: stacks, locks: locks, versions: versions,
+		maxSize: maxSize,
+	}
 }
 
 // Routes adds GET, POST, LOCK and UNLOCK on stateapi.StackPattern and
 // stateapi.WorkspacePattern to r, registering LOCK and UNLOCK with chi
 // first, and a POST on each one's stateapi.LockPath and
 // stateapi.UnlockPath, which does the same as they do. LOCK and UNLOCK
-// bound their bodies to core.MaxLockInfo with the
+// bound their bodies to model.MaxLockInfo with the
 // API's own body bound, so an oversized LockInfo answers the same 413;
 // POST bounds its body to the handler's maxSize. Any other method on them
 // answers 405 through r's own handler.
@@ -81,7 +92,7 @@ func mount(r chi.Router, get, post, lock, unlock http.HandlerFunc) {
 	chi.RegisterMethod(stateapi.MethodLock)
 	chi.RegisterMethod(stateapi.MethodUnlock)
 	bound := r.With(middleware.LimitBodies(func(*http.Request) int64 {
-		return core.MaxLockInfo
+		return model.MaxLockInfo
 	}))
 	for _, p := range []string{stateapi.StackPattern, stateapi.WorkspacePattern} {
 		r.Get(p, get)
@@ -114,7 +125,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request) {
 	if !ok || !may(w, r, g.Read) {
 		return
 	}
-	v, body, ok, err := h.state.Read(r.Context(), t)
+	v, body, ok, err := h.versions.Read(r.Context(), t)
 	switch {
 	case err != nil:
 		answer(w, err)
@@ -153,7 +164,7 @@ func (h *Handler) write(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := &failed{ReadCloser: moving.Start(w, moving.Stall, true).Reader(r.Body)}
-	_, err := h.state.Write(r.Context(), core.Write{
+	_, err := h.versions.Write(r.Context(), version.Write{
 		Target: t, Run: run, LockID: r.URL.Query().Get("ID"), Body: body,
 		Size: r.ContentLength, ContentMD5: r.Header.Get("Content-MD5"),
 	})
@@ -199,11 +210,11 @@ func (h *Handler) lock(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, problem.InvalidRequest.New("The LockInfo body has no ID."))
 		return
 	}
-	mode := core.Shared
+	mode := model.Shared
 	if g.Lock == runsapi.StateLockExclusive {
-		mode = core.Exclusive
+		mode = model.Exclusive
 	}
-	answer(w, h.state.Lock(r.Context(), t, core.Lock{
+	answer(w, h.locks.Lock(r.Context(), t, model.Lock{
 		ID: id, Mode: mode, Run: run, TriggeredBy: g.TriggeredBy, Info: info,
 	}))
 }
@@ -223,7 +234,7 @@ func (h *Handler) unlock(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, problem.InvalidRequest.New("The LockInfo body has no ID."))
 		return
 	}
-	answer(w, h.state.Unlock(r.Context(), core.Unlock{
+	answer(w, h.locks.Unlock(r.Context(), lock.Unlock{
 		Target: t, Run: run, ID: id, Break: g.Lock == runsapi.StateLockExclusive,
 		RemoteIP: ratelimit.ClientAddr(r),
 	}))
@@ -248,18 +259,18 @@ func may(w http.ResponseWriter, r *http.Request, allowed bool) bool {
 // of another account's stacks.
 //
 // ref: decision 0010 § "Who may call what"
-func (h *Handler) target(w http.ResponseWriter, r *http.Request) (core.Target, runsapi.StateGrant, kernel.ULID, bool) {
+func (h *Handler) target(w http.ResponseWriter, r *http.Request) (model.Target, runsapi.StateGrant, kernel.ULID, bool) {
 	ctx := r.Context()
 	p, ok := kernel.PrincipalFrom(ctx)
 	if !ok {
 		problem.Write(w, problem.Unauthenticated.New("A credential is required."))
-		return core.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
+		return model.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
 	}
 	seg, okStack := param(r, "stack")
 	ws, okWorkspace := param(r, "workspace")
 	if !okStack || !okWorkspace {
 		problem.Write(w, problem.NotFound.New("No such stack or workspace."))
-		return core.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
+		return model.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
 	}
 	g, id, err := h.grant(ctx, p, seg)
 	var st stacksapi.Settings
@@ -269,14 +280,14 @@ func (h *Handler) target(w http.ResponseWriter, r *http.Request) (core.Target, r
 		}
 	}
 	if !found(w, err, seg) {
-		return core.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
+		return model.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
 	}
-	t := core.Target{Account: g.Account, Stack: id, Workspace: ws}
+	t := model.Target{Account: g.Account, Stack: id, Workspace: ws}
 	if p.Kind == kernel.PrincipalRunner && id == g.Stack {
 		return t, g, p.ActorID, true
 	}
 	if !h.external(w, r, p, g, st) {
-		return core.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
+		return model.Target{}, runsapi.StateGrant{}, kernel.ULID{}, false
 	}
 	return t, runsapi.StateGrant{Account: g.Account, Read: true}, kernel.ULID{}, true
 }
@@ -434,7 +445,7 @@ func lockInfo(w http.ResponseWriter, r *http.Request) (string, json.RawMessage, 
 //
 // ref: decision 0010 § "Errors on the backend paths"
 func answer(w http.ResponseWriter, err error) {
-	conflict, isConflict := errors.AsType[*core.Conflict](err)
+	conflict, isConflict := errors.AsType[*lock.Conflict](err)
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusOK)
@@ -442,20 +453,20 @@ func answer(w http.ResponseWriter, err error) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusLocked)
 		_, _ = w.Write(conflict.Holder.Info)
-	case errors.Is(err, core.ErrBreak):
+	case errors.Is(err, lock.ErrBreak):
 		problem.Write(w, problem.Forbidden.New(
 			"Only a run that may write the state releases another run's lock."))
-	case errors.Is(err, core.ErrNoWorkspace), errors.Is(err, stacksapi.ErrNotFound):
+	case errors.Is(err, lock.ErrNoWorkspace), errors.Is(err, stacksapi.ErrNotFound):
 		problem.Write(w, problem.NotFound.New("No such stack or workspace."))
-	case errors.Is(err, core.ErrMD5):
+	case errors.Is(err, version.ErrMD5):
 		problem.Write(w, problem.InvalidRequest.New("The body does not match its Content-MD5."))
-	case errors.Is(err, core.ErrState):
+	case errors.Is(err, version.ErrState):
 		problem.Write(w, problem.InvalidRequest.New("The body is not a state: a JSON object "+
 			"with version, serial and lineage, or OpenTofu's client-encrypted state, "+
 			"with encrypted_data and encryption_version."))
-	case errors.Is(err, core.ErrWorkspaceName):
+	case errors.Is(err, workspace.ErrWorkspaceName):
 		problem.Write(w, problem.InvalidRequest.New(fmt.Sprintf(
-			"A workspace name is UTF-8 without NUL, at most %d bytes.", core.MaxWorkspaceName)))
+			"A workspace name is UTF-8 without NUL, at most %d bytes.", workspace.MaxWorkspaceName)))
 	default:
 		problem.Failure(w, err)
 	}

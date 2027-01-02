@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	sqlsearch "github.com/weaveplatform/infraweave/internal/platform/sql/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
 )
 
 // runText is the text of v's run's ID as the API answers it, the
@@ -24,7 +24,7 @@ const runText = `(SELECT string_agg(substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ',
 	FROM (SELECT B'00' || ('x' || translate(v.run_id::text, '-', ''))::bit(128) AS bits) u
 	CROSS JOIN generate_series(0, 25) AS n)`
 
-// versionColumn is the SQL of each of core.VersionFields.
+// versionColumn is the SQL of each of model.VersionFields.
 var versionColumn = map[string]sqlsearch.Column{
 	"createdAt": {Expr: "v.created_at", Cast: "timestamptz"},
 	"run":       {Expr: runText, Text: true},
@@ -32,7 +32,7 @@ var versionColumn = map[string]sqlsearch.Column{
 	"imported":  {Expr: "v.imported"},
 }
 
-// versionSearch is the managed_state_versions table as core.VersionFields
+// versionSearch is the managed_state_versions table as model.VersionFields
 // search it, newest first. A version's space is its stack's, which belongs
 // to the stacks domain, so the scope binds it as $4.
 var versionSearch = func() sqlsearch.Entity {
@@ -41,7 +41,7 @@ var versionSearch = func() sqlsearch.Entity {
 		Select: versionColumns, Space: "$4::uuid", ID: "v.id::text",
 		Order: []search.Order{{Field: "createdAt", Desc: true}},
 	}
-	for _, f := range core.VersionFields {
+	for _, f := range model.VersionFields {
 		c := versionColumn[f.Name]
 		c.Field = f
 		e.Columns = append(e.Columns, c)
@@ -51,7 +51,7 @@ var versionSearch = func() sqlsearch.Entity {
 
 // versionScope is the versions of scope's workspace, which the caller
 // may read in its stack's space.
-func versionScope(scope core.VersionScope) sqlsearch.Scope {
+func versionScope(scope model.VersionScope) sqlsearch.Scope {
 	t := scope.Target
 	return sqlsearch.Scope{
 		Where:     "v.account_id = $1 AND v.stack_id = $2 AND v.workspace = $3",
@@ -62,7 +62,7 @@ func versionScope(scope core.VersionScope) sqlsearch.Scope {
 
 // SearchVersions reads a page of the versions of scope's workspace that
 // in keeps.
-func (s *Store) SearchVersions(ctx context.Context, in search.Input, scope core.VersionScope) (search.Result[core.Version], error) {
+func (s *Store) SearchVersions(ctx context.Context, in search.Input, scope model.VersionScope) (search.Result[model.Version], error) {
 	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), versionSearch, versionScope(scope), in,
 		scanVersion)
 	if err != nil {

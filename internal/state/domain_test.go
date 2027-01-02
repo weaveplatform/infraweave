@@ -34,7 +34,7 @@ import (
 // answer 501 on none.
 func TestUnitDomain(t *testing.T) {
 	d := New(Deps{})
-	if d == nil || d.state == nil || d.backend == nil || d.Versions() == nil ||
+	if d == nil || d.workspaces == nil || d.backend == nil || d.Versions() == nil ||
 		d.SpaceOf() == nil || d.StateRollbacks() == nil {
 		t.Fatal("the domain has no core, backend, versions, rollbacks or resolver")
 	}

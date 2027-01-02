@@ -24,7 +24,10 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/lock"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
+	"github.com/weaveplatform/infraweave/internal/state/core/workspace"
 )
 
 // world is one run granted grant on stack, a sibling stack of the same
@@ -51,14 +54,14 @@ type world struct {
 	accessErr, settingsErr, getErr, readerErr, lockErr, writeErr, readErr error
 
 	locked   []locked
-	unlocked []core.Unlock
-	written  []core.Write
+	unlocked []lock.Unlock
+	written  []version.Write
 	bodies   []string
 }
 
 type locked struct {
-	t    core.Target
-	want core.Lock
+	t    model.Target
+	want model.Lock
 }
 
 func newWorld() *world {
@@ -128,17 +131,17 @@ func (w *world) Settings(_ context.Context, acct kernel.AccountID, id kernel.ULI
 	return stacksapi.Settings{Stack: st, ManagesState: !w.unkept, ExternalStateAccess: w.external}, nil
 }
 
-func (w *world) Lock(_ context.Context, t core.Target, want core.Lock) error {
+func (w *world) Lock(_ context.Context, t model.Target, want model.Lock) error {
 	w.locked = append(w.locked, locked{t, want})
 	return w.lockErr
 }
 
-func (w *world) Unlock(_ context.Context, u core.Unlock) error {
+func (w *world) Unlock(_ context.Context, u lock.Unlock) error {
 	w.unlocked = append(w.unlocked, u)
 	return w.lockErr
 }
 
-func (w *world) Write(_ context.Context, v core.Write) (bool, error) {
+func (w *world) Write(_ context.Context, v version.Write) (bool, error) {
 	body, err := io.ReadAll(v.Body)
 	v.Body = nil
 	w.written, w.bodies = append(w.written, v), append(w.bodies, string(body))
@@ -148,11 +151,11 @@ func (w *world) Write(_ context.Context, v core.Write) (bool, error) {
 	return w.writeErr == nil, w.writeErr
 }
 
-func (w *world) Read(context.Context, core.Target) (core.Version, io.ReadCloser, bool, error) {
+func (w *world) Read(context.Context, model.Target) (model.Version, io.ReadCloser, bool, error) {
 	if w.readErr != nil || w.state == "" {
-		return core.Version{}, nil, false, w.readErr
+		return model.Version{}, nil, false, w.readErr
 	}
-	v := core.Version{Version: stateapi.Version{Size: int64(len(w.state))}}
+	v := model.Version{Version: stateapi.Version{Size: int64(len(w.state))}}
 	return v, io.NopCloser(strings.NewReader(w.state)), true, nil
 }
 
@@ -164,7 +167,7 @@ const maxSize = 1 << 10
 func (w *world) serve(t *testing.T, method, path, body string, set func(*world, *http.Request) *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	r := chi.NewRouter()
-	New(w, w, w, w, maxSize).Routes(r)
+	New(w, w, w, w, w, maxSize).Routes(r)
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	req = req.WithContext(kernel.WithPrincipal(req.Context(),
 		kernel.Principal{Kind: kernel.PrincipalRunner, ActorID: w.run}))
@@ -357,17 +360,17 @@ func TestUnitBackend(t *testing.T) {
 		{
 			name: "a write without the lock", method: http.MethodPost,
 			path: "/state/v1/stacks/one", body: "{}",
-			set:    writeFails(&core.Conflict{Holder: core.Lock{Info: json.RawMessage(`{}`)}}),
+			set:    writeFails(&lock.Conflict{Holder: model.Lock{Info: json.RawMessage(`{}`)}}),
 			status: http.StatusLocked,
 		},
 		{
 			name: "a write that fails its Content-MD5", method: http.MethodPost,
-			path: "/state/v1/stacks/one", body: "{}", set: writeFails(core.ErrMD5),
+			path: "/state/v1/stacks/one", body: "{}", set: writeFails(version.ErrMD5),
 			status: http.StatusBadRequest,
 		},
 		{
 			name: "a write that is no state", method: http.MethodPost,
-			path: "/state/v1/stacks/one", body: "[]", set: writeFails(core.ErrState),
+			path: "/state/v1/stacks/one", body: "[]", set: writeFails(version.ErrState),
 			status: http.StatusBadRequest,
 		},
 		{
@@ -402,13 +405,13 @@ func TestUnitBackend(t *testing.T) {
 		},
 		{
 			name: "a LockInfo over the bound", method: "LOCK", path: "/state/v1/stacks/one",
-			body:   `{"ID":"` + strings.Repeat("a", core.MaxLockInfo) + `"}`,
+			body:   `{"ID":"` + strings.Repeat("a", model.MaxLockInfo) + `"}`,
 			status: http.StatusRequestEntityTooLarge,
 		},
 		{
 			name: "a chunked LockInfo over the bound", method: "LOCK",
 			path: "/state/v1/stacks/one",
-			body: `{"ID":"` + strings.Repeat("a", core.MaxLockInfo) + `"}`,
+			body: `{"ID":"` + strings.Repeat("a", model.MaxLockInfo) + `"}`,
 			set: func(_ *world, r *http.Request) *http.Request {
 				r.ContentLength = -1
 				return r
@@ -426,15 +429,15 @@ func TestUnitBackend(t *testing.T) {
 		},
 		{
 			name: "a lock held by another", method: "LOCK", path: "/state/v1/stacks/one",
-			body: lockBody, set: lockFails(&core.Conflict{}), status: http.StatusLocked,
+			body: lockBody, set: lockFails(&lock.Conflict{}), status: http.StatusLocked,
 		},
 		{
 			name: "a release of another's lock", method: "UNLOCK", path: "/state/v1/stacks/one",
-			body: lockBody, set: lockFails(core.ErrBreak), status: http.StatusForbidden,
+			body: lockBody, set: lockFails(lock.ErrBreak), status: http.StatusForbidden,
 		},
 		{
 			name: "an unlock of no workspace", method: "UNLOCK", path: "/state/v1/stacks/one",
-			body: lockBody, set: lockFails(core.ErrNoWorkspace), status: http.StatusNotFound,
+			body: lockBody, set: lockFails(lock.ErrNoWorkspace), status: http.StatusNotFound,
 		},
 		{
 			name: "a stack gone under the lock", method: "LOCK", path: "/state/v1/stacks/one",
@@ -443,7 +446,7 @@ func TestUnitBackend(t *testing.T) {
 		{
 			name: "a workspace name the table refuses", method: "LOCK",
 			path: "/state/v1/stacks/one", body: lockBody,
-			set: lockFails(core.ErrWorkspaceName), status: http.StatusBadRequest,
+			set: lockFails(workspace.ErrWorkspaceName), status: http.StatusBadRequest,
 		},
 		{
 			name: "the lock write fails", method: "LOCK", path: "/state/v1/stacks/one",
@@ -508,16 +511,16 @@ func TestUnitLockModes(t *testing.T) {
 	}
 	want := []locked{
 		{
-			core.Target{Account: w.acct, Stack: w.stack.ID, Workspace: "a/b"},
-			core.Lock{
-				ID: "l1", Mode: core.Shared, Run: w.run, TriggeredBy: "alice",
+			model.Target{Account: w.acct, Stack: w.stack.ID, Workspace: "a/b"},
+			model.Lock{
+				ID: "l1", Mode: model.Shared, Run: w.run, TriggeredBy: "alice",
 				Info: json.RawMessage(lockBody),
 			},
 		},
 		{
-			core.Target{Account: w.acct, Stack: w.stack.ID},
-			core.Lock{
-				ID: "l1", Mode: core.Exclusive, Run: w.run, TriggeredBy: "alice",
+			model.Target{Account: w.acct, Stack: w.stack.ID},
+			model.Lock{
+				ID: "l1", Mode: model.Exclusive, Run: w.run, TriggeredBy: "alice",
 				Info: json.RawMessage(lockBody),
 			},
 		},
@@ -527,7 +530,7 @@ func TestUnitLockModes(t *testing.T) {
 	}
 
 	holder := `{"ID":"held","Who":"someone"}`
-	w.lockErr = &core.Conflict{Holder: core.Lock{ID: "held", Info: json.RawMessage(holder)}}
+	w.lockErr = &lock.Conflict{Holder: model.Lock{ID: "held", Info: json.RawMessage(holder)}}
 	rec := w.serve(t, "LOCK", "/state/v1/stacks/one", lockBody, nil)
 	if rec.Code != http.StatusLocked || rec.Body.String() != holder ||
 		rec.Header().Get("Content-Type") != "application/json" {
@@ -565,7 +568,7 @@ func TestUnitUnitAddresses(t *testing.T) {
 				t.Fatalf("%s: %s = %d %s", golden, u.RequestURI(), rec.Code, rec.Body)
 			}
 		}
-		target := core.Target{Account: w.acct, Stack: w.stack.ID, Workspace: want}
+		target := model.Target{Account: w.acct, Stack: w.stack.ID, Workspace: want}
 		if len(w.locked) != 1 || w.locked[0].t != target {
 			t.Errorf("%s locked %+v, want the workspace %q", golden, w.locked, want)
 		}
@@ -587,7 +590,7 @@ func TestUnitPostedLocks(t *testing.T) {
 		}
 		w = newWorld()
 		rec = w.serve(t, http.MethodPost, "/state/v1/stacks/one/"+verb,
-			`{"ID":"`+strings.Repeat("a", core.MaxLockInfo)+`"}`, nil)
+			`{"ID":"`+strings.Repeat("a", model.MaxLockInfo)+`"}`, nil)
 		if rec.Code != http.StatusRequestEntityTooLarge || len(w.locked)+len(w.unlocked) > 0 {
 			t.Errorf("a posted %s over the bound = %d %s", verb, rec.Code, rec.Body)
 		}
@@ -608,10 +611,10 @@ func TestUnitUnlockCalls(t *testing.T) {
 		nil); rec.Code != http.StatusOK {
 		t.Fatalf("a force-unlock = %d %s", rec.Code, rec.Body)
 	}
-	at := core.Target{Account: w.acct, Stack: w.stack.ID}
+	at := model.Target{Account: w.acct, Stack: w.stack.ID}
 	blue := at
 	blue.Workspace = "blue"
-	want := []core.Unlock{
+	want := []lock.Unlock{
 		{Target: at, Run: w.run, ID: "l1", RemoteIP: "192.0.2.1"},
 		{Target: blue, Run: w.run, Break: true, RemoteIP: "192.0.2.1"},
 	}
@@ -637,15 +640,15 @@ func TestUnitWriteCalls(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("a write = %d %s", rec.Code, rec.Body)
 	}
-	want := []core.Write{{
-		Target: core.Target{Account: w.acct, Stack: w.stack.ID, Workspace: "a/b"},
+	want := []version.Write{{
+		Target: model.Target{Account: w.acct, Stack: w.stack.ID, Workspace: "a/b"},
 		Run:    w.run, LockID: "l1", Size: int64(len(body)), ContentMD5: "md5",
 	}}
 	if !reflect.DeepEqual(w.written, want) || w.bodies[0] != body {
 		t.Errorf("written %+v %q, want %+v", w.written, w.bodies, want)
 	}
 
-	w.writeErr = &core.Conflict{Holder: core.Lock{Info: json.RawMessage(`{}`)}}
+	w.writeErr = &lock.Conflict{Holder: model.Lock{Info: json.RawMessage(`{}`)}}
 	rec = w.serve(t, http.MethodPost, "/state/v1/stacks/one", body, nil)
 	if rec.Code != http.StatusLocked || rec.Body.String() != `{}` {
 		t.Errorf("a write without the lock = %d %s", rec.Code, rec.Body)

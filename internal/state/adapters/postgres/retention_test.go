@@ -14,7 +14,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/postgres"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/port"
+	"github.com/weaveplatform/infraweave/internal/state/core/retention"
 )
 
 // ends answers the runs it holds as not ended.
@@ -169,20 +171,20 @@ func TestAccStoreRetention(t *testing.T) {
 	t1 := v.add(tie[0], acct, "tie", 6*time.Hour, nil, false)
 	t2 := v.add(tie[1], acct, "tie", 6*time.Hour, nil, true)
 
-	want := []core.Expired{
+	want := []model.Expired{
 		{Account: acct, ID: d1},
 		{Account: acct, ID: d2, Run: &ended},
 		{Account: acct, ID: d3, Run: &going},
 		{Account: acct, ID: t1},
 		{Account: other, ID: o1},
 	}
-	slices.SortFunc(want, func(a, b core.Expired) int {
+	slices.SortFunc(want, func(a, b model.Expired) int {
 		if c := compare(a.Account.ULID, b.Account.ULID); c != 0 {
 			return c
 		}
 		return compare(a.ID, b.ID)
 	})
-	got, err := store.Expired(ctx, core.Expired{}, time.Hour, 100)
+	got, err := store.Expired(ctx, model.Expired{}, time.Hour, 100)
 	if err != nil || !equal(got, want) {
 		t.Fatalf("Expired = %+v, %v; want %+v", got, err, want)
 	}
@@ -192,7 +194,7 @@ func TestAccStoreRetention(t *testing.T) {
 			t.Errorf("the page after %d = %+v, %v; want %+v", i, page, err, want[i+1])
 		}
 	}
-	if got, err := store.Expired(ctx, core.Expired{}, 7*time.Hour, 100); err != nil ||
+	if got, err := store.Expired(ctx, model.Expired{}, 7*time.Hour, 100); err != nil ||
 		!equal(got, nil) {
 		t.Errorf("Expired over seven hours = %+v, %v; want none", got, err)
 	}
@@ -203,12 +205,12 @@ func TestAccStoreRetention(t *testing.T) {
 
 	all := []kernel.ULID{d1, d2, d3, d4, d5, late, later, o1, o2, t1, t2}
 	objects := blobs.New(db, queue.New(db), nil, nil, objectstore.Config{})
-	off := core.New(core.Deps{DB: db, Store: store, Objects: objects, Ends: ends{going}})
+	off := retention.New(retention.Deps{DB: db, Store: store, Objects: objects, Ends: ends{going}})
 	if n, err := off.Retain(ctx); n != 0 || err != nil ||
 		!slices.Equal(v.left(all...), sorted(all...)) {
 		t.Errorf("a retention of 0 = %d, %v", n, err)
 	}
-	s := core.New(core.Deps{
+	s := retention.New(retention.Deps{
 		DB: db, Store: store, Objects: objects, Ends: ends{going}, Retention: time.Hour,
 	})
 	if n, err := s.Retain(ctx); n != 4 || err != nil {
@@ -228,8 +230,8 @@ func TestAccStoreRetention(t *testing.T) {
 
 // equal reports whether the versions a and b name the same versions and
 // runs in the same order.
-func equal(a, b []core.Expired) bool {
-	return slices.EqualFunc(a, b, func(x, y core.Expired) bool {
+func equal(a, b []model.Expired) bool {
+	return slices.EqualFunc(a, b, func(x, y model.Expired) bool {
 		return x.Account == y.Account && x.ID == y.ID &&
 			(x.Run == nil) == (y.Run == nil) && (x.Run == nil || *x.Run == *y.Run)
 	})
@@ -237,7 +239,7 @@ func equal(a, b []core.Expired) bool {
 
 // brittle are objects whose deletion of one key fails.
 type brittle struct {
-	core.Objects
+	port.Objects
 	key string
 }
 
@@ -284,23 +286,23 @@ func TestAccStoreRetentionInterrupted(t *testing.T) {
 	var second string
 	if err := db.QueryRow(ctx, `SELECT object_key FROM managed_state_versions
 		WHERE serial < 601 ORDER BY account_id, id OFFSET $1 LIMIT 1`,
-		core.PurgeBatch+50).Scan(&second); err != nil {
+		retention.PurgeBatch+50).Scan(&second); err != nil {
 		t.Fatal(err)
 	}
 	objects := blobs.New(db, queue.New(db), nil, nil, objectstore.Config{})
-	s := core.New(core.Deps{
+	s := retention.New(retention.Deps{
 		DB: db, Store: store, Objects: brittle{objects, second}, Ends: ends{}, Retention: time.Hour,
 	})
-	if n, err := s.Retain(ctx); n != core.PurgeBatch || !errors.Is(err, errBrittle) {
+	if n, err := s.Retain(ctx); n != retention.PurgeBatch || !errors.Is(err, errBrittle) {
 		t.Fatalf("the interrupted pass = %d, %v; want the first batch's %d", n, err,
-			core.PurgeBatch)
+			retention.PurgeBatch)
 	}
 	if n := count(t, db, "managed_state_versions", acct); n != 101 {
 		t.Errorf("%d versions after the interrupted pass, want the second batch's 100 and the "+
 			"current one", n)
 	}
 	v.left()
-	s = core.New(core.Deps{DB: db, Store: store, Objects: objects, Ends: ends{}, Retention: time.Hour})
+	s = retention.New(retention.Deps{DB: db, Store: store, Objects: objects, Ends: ends{}, Retention: time.Hour})
 	if n, err := s.Retain(ctx); n != 100 || err != nil {
 		t.Errorf("the next pass = %d, %v; want the 100 left", n, err)
 	}

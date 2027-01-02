@@ -48,7 +48,7 @@
 // # Dependencies
 //
 // It imports accessapi, runsapi, stacksapi, stateapi, the domain's
-// backend, core, http, postgres, signed and urls packages, chi, platform/cron,
-// platform/outbox, platform/queue, platform/sql/integrity,
+// core areas and its backend, http, postgres and urls adapters, chi,
+// platform/cron, platform/outbox, platform/queue, platform/sql/integrity,
 // platform/sql/migrate and platform/tx. Only internal/app imports it.
 package state

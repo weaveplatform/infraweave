@@ -13,24 +13,25 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/state/adapters/postgres"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
-	"github.com/weaveplatform/infraweave/internal/state/core"
+	"github.com/weaveplatform/infraweave/internal/state/core/model"
+	"github.com/weaveplatform/infraweave/internal/state/core/version"
 )
 
 // FuzzVersionSearch holds every search of the version entity to
 // parameterized SQL that keeps its rows to the stack's space.
 func FuzzVersionSearch(f *testing.F) {
-	searchtest.FuzzCompile(f, postgres.VersionSearch, postgres.VersionSearchScope(core.VersionScope{
-		Target: core.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID()},
+	searchtest.FuzzCompile(f, postgres.VersionSearch, postgres.VersionSearchScope(model.VersionScope{
+		Target: model.Target{Account: kernel.NewAccountID(), Stack: kernel.NewULID()},
 		Space:  kernel.NewULID(),
 	}))
 }
 
-// TestUnitVersionFields maps each of core.VersionFields to SQL that
+// TestUnitVersionFields maps each of model.VersionFields to SQL that
 // answers it, with a cast for every order.
 func TestUnitVersionFields(t *testing.T) {
-	if len(postgres.VersionSearch.Columns) != len(core.VersionFields) {
+	if len(postgres.VersionSearch.Columns) != len(model.VersionFields) {
 		t.Fatalf("%d columns for %d fields", len(postgres.VersionSearch.Columns),
-			len(core.VersionFields))
+			len(model.VersionFields))
 	}
 	for _, c := range postgres.VersionSearch.Columns {
 		switch {
@@ -61,19 +62,19 @@ func TestAccStoreVersionSearch(t *testing.T) {
 	acct, space := kernel.NewAccountID(), kernel.NewULID()
 	app := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "app", Space: space}
 	web := stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "web", Space: space}
-	svc := core.New(core.Deps{DB: db, Store: s, Stacks: stacks{list: []stacksapi.Stack{app, web}}})
+	svc := version.New(version.Deps{DB: db, Store: s, Stacks: stacks{list: []stacksapi.Stack{app, web}}})
 	p := kernel.Principal{Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct}
 	sum := make([]byte, 32)
 	one, two := kernel.NewULID(), kernel.NewULID()
 	importedAt := time.Unix(1_800_000_000, 0).UTC()
-	add := func(st stacksapi.Stack, workspace string, v stateapi.Version) core.Version {
+	add := func(st stacksapi.Stack, workspace string, v stateapi.Version) model.Version {
 		t.Helper()
 		if err := s.OpenWorkspace(ctx, acct, st.ID, workspace); err != nil {
 			t.Fatal(err)
 		}
 		v.ID, v.Stack, v.Workspace, v.SHA256, v.Serial, v.Lineage = kernel.NewULID(), st.ID,
 			workspace, sum, new(int64(1)), new("l")
-		cv := core.Version{Version: v, Key: v.ID.String()}
+		cv := model.Version{Version: v, Key: v.ID.String()}
 		if err := s.AddVersion(ctx, acct, cv); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +92,7 @@ func TestAccStoreVersionSearch(t *testing.T) {
 	add(app, "modules/vpc", stateapi.Version{Size: 4, Run: &one})
 	add(web, "", stateapi.Version{Size: 5, Run: &one})
 
-	find := func(in search.Input) search.Result[core.Version] {
+	find := func(in search.Input) search.Result[model.Version] {
 		t.Helper()
 		res, err := svc.SearchVersions(ctx, p, "app", in)
 		if err != nil {
@@ -99,7 +100,7 @@ func TestAccStoreVersionSearch(t *testing.T) {
 		}
 		return res
 	}
-	ids := func(res search.Result[core.Version]) []kernel.ULID {
+	ids := func(res search.Result[model.Version]) []kernel.ULID {
 		out := make([]kernel.ULID, len(res.Edges))
 		for i, e := range res.Edges {
 			out[i] = e.Node.ID
