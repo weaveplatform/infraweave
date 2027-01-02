@@ -226,12 +226,16 @@ worker_controller:
       {{- end }}
     {{- end }}
     {{- end }}
-  {{- with .Values.metrics.otlpEndpoint }}
+  {{- with .Values.telemetry }}
+  {{- if .otlpEndpoint }}
   telemetry:
     metrics:
-      exporter: otlp
+      exporter: {{ ternary "otlp" "prometheus" .metrics }}
+    logs:
+      exporter: {{ ternary "otlp" "none" .logs }}
     otlp:
-      endpoint: {{ . | quote }}
+      endpoint: {{ .otlpEndpoint | quote }}
+  {{- end }}
   {{- end }}
   log:
     level: {{ .Values.controller.log.level | quote }}

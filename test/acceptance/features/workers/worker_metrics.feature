@@ -21,7 +21,7 @@ Feature: Worker metrics
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    And the launchers started from now on push their metrics to "{collector}"
+    And the launchers started from now on send their metrics and logs to "{collector}"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     Then a scrape of the launcher "l" eventually shows 'infraweave_launcher_polls_total{outcome="ok"}' above 0
     And a scrape of the launcher "l" eventually shows "infraweave_launcher_busy" at 0

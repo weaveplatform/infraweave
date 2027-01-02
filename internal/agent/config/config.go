@@ -110,6 +110,7 @@ type Launcher struct {
 // Telemetry is launcher.telemetry, and worker_controller.telemetry.
 type Telemetry struct {
 	Metrics observe.MetricsConfig `mapstructure:"metrics"`
+	Logs    observe.LogsConfig    `mapstructure:"logs"`
 	OTLP    OTLP                  `mapstructure:"otlp"`
 }
 
@@ -120,6 +121,9 @@ func (t Telemetry) Validate(prefix string) error {
 	if e := t.Metrics.Exporter; e != observe.ExporterPrometheus && e != observe.ExporterOTLP {
 		errs = append(errs, fmt.Errorf("%w: %s.metrics.exporter must be %s or %s, got %q",
 			ErrConfig, prefix, observe.ExporterPrometheus, observe.ExporterOTLP, e))
+	}
+	if err := t.Logs.Validate(prefix + ".logs"); err != nil {
+		errs = append(errs, fmt.Errorf("%w: %w", ErrConfig, err))
 	}
 	if e := t.OTLP.Endpoint; e != "" && !isHTTP(e) {
 		errs = append(errs, fmt.Errorf("%w: %s.otlp.endpoint %q: want an http or https URL", ErrConfig, prefix, e))
@@ -132,6 +136,7 @@ func (t Telemetry) Validate(prefix string) error {
 func (t Telemetry) Process() observe.TelemetryConfig {
 	return observe.TelemetryConfig{
 		Metrics: t.Metrics,
+		Logs:    t.Logs,
 		OTLP:    observe.OTLPConfig{Endpoint: t.OTLP.Endpoint, Protocol: observe.ProtocolHTTP},
 	}
 }
@@ -139,10 +144,10 @@ func (t Telemetry) Process() observe.TelemetryConfig {
 // OTLP is where telemetry goes.
 type OTLP struct {
 	// Endpoint is the base URL of the operator's OpenTelemetry collector,
-	// such as https://collector:4318, which takes the metrics the otlp
-	// exporter pushes. A launcher's runners also send it the spans of a sampled
+	// such as https://collector:4318, which takes the metrics and logs
+	// the otlp exporters send. A launcher's runners also send it the spans of a sampled
 	// run. Empty sends the spans to none, the run's own trace being kept either
-	// way, and leaves the metrics' collector to the standard
+	// way, and leaves the exporters' collector to the standard
 	// OTEL_EXPORTER_OTLP_* variables.
 	Endpoint string `mapstructure:"endpoint"`
 }
@@ -394,7 +399,10 @@ func Defaults() Config {
 
 // TelemetryDefaults serve the metrics to a scrape and push nothing.
 func TelemetryDefaults() Telemetry {
-	return Telemetry{Metrics: observe.MetricsConfig{Exporter: observe.ExporterPrometheus}}
+	return Telemetry{
+		Metrics: observe.MetricsConfig{Exporter: observe.ExporterPrometheus},
+		Logs:    observe.LogsConfig{Exporter: observe.ExporterNone},
+	}
 }
 
 // VendorRunnerImage is the immutable environment used when neither the

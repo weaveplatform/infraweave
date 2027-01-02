@@ -37,6 +37,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/runnerimages"
 	"github.com/weaveplatform/infraweave/internal/platform/seal"
@@ -1439,7 +1440,7 @@ func (w *lines) Write(p []byte) (int, error) {
 		if i < 0 {
 			i = len(w.buf)
 		}
-		w.log.Info("runner output", "run", w.run, "line", string(w.buf[:i]))
+		w.log.InfoContext(observe.Unexported(context.Background()), "runner output", "run", w.run, "line", string(w.buf[:i]))
 		w.at = w.now()
 		w.buf = w.buf[min(i+1, len(w.buf)):]
 	}

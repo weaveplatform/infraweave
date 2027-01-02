@@ -89,8 +89,9 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 		return err //nolint:wrapcheck // names the metrics
 	}
 	traces := observe.NewTraces(ctx, c.Telemetry, metrics, log)
+	logs := observe.NewLogs(ctx, c.Telemetry, m.String(), metrics, log)
 	// Last of all, so the final push holds what the shutdown itself did, and
-	// at once, so both signals share one deadline.
+	// at once, so the signals share one deadline.
 	defer func() {
 		var flushes sync.WaitGroup
 		defer flushes.Wait()
@@ -104,8 +105,13 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 				log.Warn("the last traces were not exported", "error", err)
 			}
 		})
+		flushes.Go(func() {
+			if err := logs.Shutdown(ctx); err != nil {
+				log.Warn("the last logs were not exported", "error", err)
+			}
+		})
 	}()
-	return runObserved(ctx, c, log, m, metrics, metrics.Provider(), traces.Provider())
+	return runObserved(ctx, c, logs.Logger, m, metrics, metrics.Provider(), traces.Provider())
 }
 
 // runObserved is Run with c checked and its telemetry built: scrape answers

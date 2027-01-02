@@ -353,7 +353,7 @@ func TestUnitWorkerChartHardensTheController(t *testing.T) {
 
 func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	v := values()
-	v["metrics"] = map[string]any{"enabled": false, "otlpEndpoint": "http://collector.example:4318"}
+	v["telemetry"] = map[string]any{"otlpEndpoint": "http://collector.example:4318", "logs": true}
 	rel, err := render(t, "alpha", releaseNamespace, v)
 	if err != nil {
 		t.Fatal(err)
@@ -373,7 +373,7 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the controller refuses the chart's configuration: %v\n%s", err, config)
 	}
-	if s.Telemetry.Metrics.Exporter != "otlp" || s.Telemetry.OTLP.Endpoint != "http://collector.example:4318" {
+	if s.Telemetry.Metrics.Exporter != "otlp" || s.Telemetry.Logs.Exporter != "otlp" || s.Telemetry.OTLP.Endpoint != "http://collector.example:4318" {
 		t.Errorf("telemetry: %+v", s.Telemetry)
 	}
 	if s.ClusterID != "cluster-one" || !slices.Equal(s.WatchNamespaces, []string{"pools-a", "pools-b"}) ||
@@ -592,7 +592,7 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 		"an unknown metrics key":   {func(v map[string]any) { v["metrics"] = map[string]any{"enabled": true, "port": 1} }, "port"},
 		"a metrics switch string":  {func(v map[string]any) { v["metrics"] = map[string]any{"enabled": "yes"} }, "enabled"},
 		"a collector with no scheme": {func(v map[string]any) {
-			v["metrics"] = map[string]any{"enabled": false, "otlpEndpoint": "collector:4318"}
+			v["telemetry"] = map[string]any{"otlpEndpoint": "collector:4318"}
 		}, "otlpEndpoint"},
 		"an unknown policy kind": {func(v map[string]any) {
 			v["initializationPolicyRef"] = map[string]any{"kind": "File", "name": "policy", "key": "p"}

@@ -13,7 +13,6 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 )
 
@@ -87,11 +86,7 @@ func NewLogger(w io.Writer, c LogConfig, mode string) (*slog.Logger, *slog.Level
 	if c.Format == "text" {
 		h = slog.NewTextHandler(w, opts)
 	}
-	h = Redact(requestHandler{h}).WithAttrs([]slog.Attr{
-		slog.String("service", Service),
-		slog.String("mode", mode),
-		slog.String("version", buildinfo.Version()),
-	})
+	h = Redact(requestHandler{Handler: h}).WithAttrs(standard(mode))
 	return slog.New(h), lv, nil
 }
 
@@ -104,8 +99,12 @@ func utc(groups []string, a slog.Attr) slog.Attr {
 }
 
 // requestHandler adds the request ID of the record's context, unless the
-// record names one itself, and the IDs of its span.
-type requestHandler struct{ slog.Handler }
+// record names one itself, and the IDs of its span unless it is spanless.
+type requestHandler struct {
+	slog.Handler
+
+	spanless bool
+}
 
 func (h requestHandler) Handle(ctx context.Context, r slog.Record) error {
 	if id := middleware.RequestIDFrom(ctx); id != "" {
@@ -118,7 +117,7 @@ func (h requestHandler) Handle(ctx context.Context, r slog.Record) error {
 			r.AddAttrs(slog.String("request_id", id))
 		}
 	}
-	if s := trace.SpanContextFromContext(ctx); s.IsValid() {
+	if s := trace.SpanContextFromContext(ctx); s.IsValid() && !h.spanless {
 		r.AddAttrs(slog.String("trace_id", s.TraceID().String()), slog.String("span_id", s.SpanID().String()))
 	}
 	//nolint:wrapcheck // a handler's error is the caller's to ignore
@@ -126,11 +125,11 @@ func (h requestHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (h requestHandler) WithAttrs(as []slog.Attr) slog.Handler {
-	return requestHandler{h.Handler.WithAttrs(as)}
+	return requestHandler{h.Handler.WithAttrs(as), h.spanless}
 }
 
 func (h requestHandler) WithGroup(name string) slog.Handler {
-	return requestHandler{h.Handler.WithGroup(name)}
+	return requestHandler{h.Handler.WithGroup(name), h.spanless}
 }
 
 // FollowLevel sets lv from read each time sig delivers, until ctx ends: the

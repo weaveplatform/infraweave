@@ -398,7 +398,7 @@ worker's creation from its resource's to its first registration. The
 controller's worker counts are its pools' `registered` and `ready` status
 counts, and only the replica that leads shows them. The chart's
 `metrics.enabled` adds a headless Service, so a scraper finds every replica,
-and its `metrics.otlpEndpoint` turns the push on.
+and its `telemetry.otlpEndpoint` turns the push on.
 
 #### Resources
 
@@ -447,8 +447,12 @@ that process's own answer, which doesn't need the database to be read.
 
 Above the floor. `telemetry.logs.exporter` is `none` (default) or `otlp`,
 which sends each log line to the OTLP endpoint as well, with its trace and
-span IDs. Stdout is always written. Run logs are product data and are never
-exported. The launcher has `launcher.telemetry.logs.exporter`.
+span IDs as the record's own. Stdout is always written and `log.level` holds
+for both. Run logs are product data and are never exported, so the launcher's
+`runner output` lines stay on stdout. Lines about a failed export, and those
+before the exporter starts, are on stdout alone. The launcher has
+`launcher.telemetry.logs.exporter` and the worker controller
+`worker_controller.telemetry.logs.exporter`.
 
 #### Exemplars
 

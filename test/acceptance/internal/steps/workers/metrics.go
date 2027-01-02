@@ -1,6 +1,7 @@
 package workers
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 
@@ -13,8 +14,9 @@ import (
 //
 // ref: decision 0017 § "Workers"
 func (l *launcherSteps) registerMetrics(sc *godog.ScenarioContext) {
-	sc.Step(`^the launchers started from now on push their metrics to "([^"]*)"$`,
-		func(collector string) { l.metrics = l.w.Resolve(collector) })
+	sc.Step(`^the launchers started from now on send their metrics and logs to "([^"]*)"$`,
+		func(collector string) { l.telemetry = l.w.Resolve(collector) })
+	harness.ProcessOnly(sc, `^the launcher "(\w+)" logged "([^"]+)"$`, l.logged)
 	harness.ProcessOnly(sc, `^a scrape of the launcher "(\w+)" eventually shows ["']([^']+?)["'](?: at (\d+))?$`,
 		func(ctx context.Context, name, series, want string) error {
 			return harness.Shown(ctx, l.scrape(name), l.w.Resolve(series), "at "+want, harness.At(want))
@@ -42,6 +44,14 @@ func (l *launcherSteps) scrape(name string) func(context.Context) (harness.Serie
 		}
 		return harness.Scrape(ctx, ln.srv.Admin, "/metrics")
 	}
+}
+
+func (l *launcherSteps) logged(name, message string) error {
+	ln, ok := l.launchers[name]
+	if !ok || !bytes.Contains(ln.srv.Stdout(), []byte(`"msg":"`+message+`"`)) {
+		return fmt.Errorf("%w: the launcher %q logged no %q", harness.ErrStep, name, message)
+	}
+	return nil
 }
 
 func (l *launcherSteps) limit(ctx context.Context, run string, mib int64) error {

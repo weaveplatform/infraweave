@@ -70,7 +70,9 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // observe names the step
 			}
-			defer flush(ctx, metrics, log)
+			logs := observe.NewLogs(ctx, settings.Telemetry.Process(), "worker-controller", metrics, log)
+			defer flush(ctx, log, metrics, logs)
+			log = logs.Logger
 			host, _ := os.Hostname()
 			suffix := make([]byte, 4)
 			_, _ = rand.Read(suffix) // crypto/rand.Read never fails

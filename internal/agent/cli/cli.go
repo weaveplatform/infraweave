@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 
@@ -111,7 +112,9 @@ func launch(cmd *cobra.Command, d deps) error {
 	if err != nil {
 		return err //nolint:wrapcheck // observe names the step
 	}
-	defer flush(cmd.Context(), metrics, log)
+	logs := observe.NewLogs(ctx, lc.Telemetry.Process(), "launcher", metrics, log)
+	defer flush(cmd.Context(), log, metrics, logs)
+	log = logs.Logger
 	l, err := launcher.NewContext(ctx, launcher.Deps{
 		Config: lc, Doer: d.doer, Executor: e, Log: log,
 		Version: buildinfo.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH,
@@ -143,11 +146,18 @@ func launch(cmd *cobra.Command, d deps) error {
 	return errors.Join(err, <-served)
 }
 
-// flush pushes the metrics not pushed yet as the process ends.
-func flush(ctx context.Context, metrics *observe.Metrics, log *slog.Logger) {
-	if err := metrics.Shutdown(ctx); err != nil {
-		log.WarnContext(ctx, "the last metrics were not pushed", "error", err)
+// flush sends what is not sent yet of each signal as the process ends, at
+// once, so the signals share one deadline.
+func flush(ctx context.Context, log *slog.Logger, signals ...interface{ Shutdown(context.Context) error }) {
+	var wg sync.WaitGroup
+	for _, s := range signals {
+		wg.Go(func() {
+			if err := s.Shutdown(ctx); err != nil {
+				log.WarnContext(ctx, "the last telemetry was not sent", "error", err)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 // Runner is infraweave runner, the root process of a run's container,
