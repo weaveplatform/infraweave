@@ -160,13 +160,13 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 // stack's integration account iw- and its ULID in lower case.
 func TestUnitTheIntegrationAccountIDIsTheProducts(t *testing.T) {
 	t.Parallel()
-	raw, err := repofiles.Read(t, "internal/cloud/core/gcp.go")
+	raw, err := repofiles.Read(t, "internal/cloud/core/integration/gcp.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`GCPAccountPrefix  = "iw-"`, `return GCPAccountPrefix + strings.ToLower(stack.String())`} {
 		if !strings.Contains(string(raw), want) {
-			t.Errorf("core no longer holds %s", want)
+			t.Errorf("integration no longer holds %s", want)
 		}
 	}
 }

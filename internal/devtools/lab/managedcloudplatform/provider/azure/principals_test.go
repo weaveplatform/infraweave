@@ -513,11 +513,11 @@ func TestUnitTheSweepCallsGraphByDefault(t *testing.T) {
 // The prefix is the product's own: integration.DisplayName names every
 // integration's application with it.
 func TestUnitTheIntegrationPrefixIsTheProducts(t *testing.T) {
-	raw, err := repofiles.Read(t, "internal/cloud/core/azure.go")
+	raw, err := repofiles.Read(t, "internal/cloud/core/integration/azure.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := `return "` + azure.IntegrationPrefix + `" + account + "-" + id.String()`; !strings.Contains(string(raw), want) {
-		t.Errorf("core.DisplayName no longer returns %s", want)
+		t.Errorf("integration.DisplayName no longer returns %s", want)
 	}
 }

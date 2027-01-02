@@ -112,7 +112,7 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 // that changes both is decided here, on the tree with both applied. An
 // automatic attachment follows the change instead.
 //
-// ref: internal/policies/core/guards.go:22 SpaceChanging, its refusal at :67
+// ref: internal/policies/core/policy/guards.go:22 SpaceChanging, its refusal at :67
 func (g SpaceGuard) SpaceChanging(ctx context.Context, ch accessapi.SpaceChange) error {
 	nodes, err := g.s.spaces.Tree(ctx, ch.Account)
 	if err != nil {

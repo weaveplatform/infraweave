@@ -305,7 +305,7 @@ func tagSession(principal string) request {
 }
 
 // externalID is the server's external ID of a stack's side.
-// ref: internal/cloud/core/formats.go ExternalID
+// ref: internal/cloud/core/integration/formats.go ExternalID
 func externalID(slug, stack, side string) string {
 	return slug + "@" + integration + "@" + stack + "@" + side
 }
