@@ -28,7 +28,7 @@ type referenceSteps struct {
 func (s *referenceSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the committed Spacelift reference$`, s.committedReference)
 	sc.Step(`^the committed spec and coverage report are up to date$`, s.upToDate)
-	sc.Step(`^the spec validates as OpenAPI 3\.0\.3$`, s.validates)
+	sc.Step(`^the spec validates as OpenAPI 3\.1\.0$`, s.validates)
 	sc.Step(
 		`^every Spacelift query and mutation is routed or excluded with a reason$`,
 		s.everyFieldAccounted,

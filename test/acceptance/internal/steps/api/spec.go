@@ -27,7 +27,7 @@ type deploySteps struct {
 func (s *deploySteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the bundled API$`, s.bundled)
 	sc.Step(`^the bundle is up to date with api/src/api$`, s.upToDate)
-	sc.Step(`^the API validates as OpenAPI 3\.0\.3$`, s.validates)
+	sc.Step(`^the API validates as OpenAPI 3\.1\.0$`, s.validates)
 	sc.Step(
 		`^every reference operation tagged "([^"]+)" is in the API with the same method, path and operationId$`,
 		s.familyServed,
