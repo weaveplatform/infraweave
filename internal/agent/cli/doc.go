@@ -11,7 +11,8 @@
 // ends or a cycle ends it. The admin listener answers /livez, /startupz once the worker
 // registered and Docker answered, and /readyz while the worker has a
 // session the server answered within three poll timeouts and Docker
-// answers. SIGHUP re-reads launcher.log.level. Runner reads the
+// answers, and GET /metrics, which launcher.telemetry.metrics.exporter otlp
+// also pushes, the last time as the launcher stops. SIGHUP re-reads launcher.log.level. Runner reads the
 // launcher's handoff from standard input and runs the runner. Its
 // bootstrap subcommand, a run Pod's init container, receives the Pod's
 // preparation stream on standard input into the Pod's volumes, for the
@@ -28,7 +29,8 @@
 // KUBECONFIG names or else the Pod's service account, logs its commit and
 // FIPS 140-3 mode as it starts, serves /livez and /readyz, ready while
 // the API server answers its Lease and, on the leader, once a pass read
-// its pools and reached their installations, and runs the controller
+// its pools and reached their installations, serves and pushes its metrics
+// as the launcher does, and runs the controller
 // until its context ends. Its uninstall subcommand, the chart's
 // pre-delete hook, deletes the WorkerPools its --selector matches and
 // waits, within --timeout, while the running controller finalizes them.

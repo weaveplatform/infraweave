@@ -143,7 +143,10 @@
 // run's start and what its container executes, signals, drain changes, timeout kills and end, each line of the runner's output
 // as "runner output", each workspace it cannot remove, each failed call
 // with its retry, each specification the server fails to answer with its
-// retry, and each signed URL the store refuses with its retry.
+// retry, and each signed URL the store refuses with its retry. It counts
+// on its Meter its polls by how the server answered, its runs by how they
+// ended, how long each took to start, whether it is busy and the resources
+// its last poll carried.
 //
 // # Dependencies
 //
@@ -151,7 +154,7 @@
 // initcommand, initpolicy, phaseinputs, signedrun, source, tools, wire
 // and workeridentity, kernel's hosting owner, platform/rego
 // for the policy's commands, platform/seal to open
-// specifications, and go-jose to sign registrations; no server package.
+// specifications, go-jose to sign registrations, and the OpenTelemetry metrics API; no server package.
 // internal/agent/cli runs it as infraweave launcher, and
 // internal/agent/controller per slot.
 package launcher

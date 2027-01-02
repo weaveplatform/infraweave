@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -73,6 +74,8 @@ type Deps struct {
 	Streams     kubernetes.Streams
 	Tools       launcher.Tools
 	PollTimeout time.Duration
+	// Meter takes the controller's metrics; nil takes none.
+	Meter metric.Meter
 }
 
 // Controller reconciles the WorkerPool and Worker resources of its watch
@@ -89,6 +92,7 @@ type Controller struct {
 	resync    time.Duration
 	heartbeat time.Duration
 	batch     int
+	metrics   *metrics
 
 	streams     kubernetes.Streams
 	tools       launcher.Tools
@@ -160,6 +164,10 @@ func New(d Deps) (*Controller, error) {
 	}
 	if c.batch <= 0 {
 		c.batch = DefaultBatch
+	}
+	var err error
+	if c.metrics, err = newMetrics(d.Meter, c.now); err != nil {
+		return nil, err
 	}
 	c.remotes = &remotes{doer: doer, now: c.now, all: map[string]*remote{}}
 	return c, nil
@@ -268,6 +276,8 @@ func (c *Controller) lead(ctx context.Context) {
 	c.leadership.Lock()
 	defer c.leadership.Unlock()
 	defer c.stopSlots(nil)
+	// The next leader counts the workers.
+	defer c.metrics.counts(nil)
 	c.leading.Store(true)
 	c.log.InfoContext(ctx, "leading worker controller", "identity", c.identity)
 	ticker := time.NewTicker(c.resync)
@@ -291,6 +301,7 @@ func (c *Controller) Pass(ctx context.Context) {
 	listed := true
 	unreached := int64(0)
 	pools := map[types.UID]bool{}
+	var counted []PoolStatus
 	for _, namespace := range c.settings.WatchNamespaces {
 		list, err := c.pools(ctx, namespace)
 		if err != nil {
@@ -300,7 +311,9 @@ func (c *Controller) Pass(ctx context.Context) {
 		}
 		for _, wp := range list {
 			pools[wp.UID] = true
-			if err := c.reconcile(ctx, wp); err != nil && ctx.Err() == nil {
+			status, err := c.reconcile(ctx, wp)
+			counted = append(counted, status)
+			if err != nil && ctx.Err() == nil {
 				if f := (*fault)(nil); errors.As(err, &f) && f.unreached {
 					unreached++
 				}
@@ -309,6 +322,7 @@ func (c *Controller) Pass(ctx context.Context) {
 		}
 	}
 	c.unreached.Store(unreached)
+	c.metrics.counts(counted)
 	if listed {
 		c.synced.Store(true)
 		c.stopSlots(func(s *slot) bool { return pools[s.pool] })

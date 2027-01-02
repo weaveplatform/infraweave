@@ -93,6 +93,7 @@ func (c *controllerSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^(\d+) worker controllers? watch the controller namespaces$`, c.start)
 	harness.ProcessOnly(sc, `^the leading worker controller is replaced$`, c.replace)
 	c.registerRecovery(sc)
+	c.registerMetrics(sc)
 	c.registerChart(sc)
 	sc.Step(`^the Managed WorkerPool "(\w+)" of capacity (\d+) in the space "(\w+)" is applied in "(\w+)"( for another account)?$`, c.managed)
 	sc.Step(`^the Managed WorkerPool "(\w+)" of capacity (\d+) in the space "(\w+)", whose Pods select "(\w+)" nodes, is applied in "(\w+)"$`, c.selecting)

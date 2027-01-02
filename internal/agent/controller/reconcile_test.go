@@ -941,7 +941,7 @@ func TestUnitKubernetesFailuresAreReported(t *testing.T) {
 			e.dyn.PrependReactor(tc.verb, tc.resource, fail)
 			e.core.PrependReactor(tc.verb, tc.resource, fail)
 			c := e.controller()
-			if err := c.reconcile(context.Background(), e.pool("build")); err == nil {
+			if _, err := c.reconcile(context.Background(), e.pool("build")); err == nil {
 				t.Fatal("a refused Kubernetes call was not reported")
 			}
 		})
@@ -959,7 +959,7 @@ func TestUnitRetiringFailuresAreReported(t *testing.T) {
 			e.dyn.PrependReactor(tc.verb, "workers", func(a k8stesting.Action) (bool, runtime.Object, error) {
 				return true, nil, errors.New("refused by the test")
 			})
-			if err := c.reconcile(context.Background(), e.pool("existing")); err == nil {
+			if _, err := c.reconcile(context.Background(), e.pool("existing")); err == nil {
 				t.Fatal("a refused retirement was not reported")
 			}
 		})

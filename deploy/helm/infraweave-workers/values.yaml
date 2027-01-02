@@ -185,6 +185,15 @@ networkPolicy:
         - port: 443
           protocol: TCP
 
+# metrics.enabled adds a headless Service, named for the release's controller
+# with -metrics, through which a scraper finds GET /metrics on port 9091 of
+# every replica. metrics.otlpEndpoint, the http or https base URL of an
+# OpenTelemetry collector, pushes the same metrics there; networkPolicy's
+# controllerEgress must reach it.
+metrics:
+  enabled: false
+  otlpEndpoint: ""
+
 # pools are the WorkerPools this release owns. Each spec is a WorkerPool
 # spec exactly as the CRD defines it; the namespace is a watch namespace.
 pools: []

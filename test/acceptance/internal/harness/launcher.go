@@ -173,6 +173,33 @@ func (l *Launchers) RunImage(ctx context.Context, run string) (string, error) {
 	return c.Image, err
 }
 
+// LimitMemory holds run's one container to limit bytes of memory and no swap.
+func (l *Launchers) LimitMemory(ctx context.Context, run string, limit int64) error {
+	id, err := l.runContainer(ctx, run)
+	if err != nil {
+		return err
+	}
+	if _, err := l.cli.ContainerUpdate(ctx, id, client.ContainerUpdateOptions{
+		Resources: &container.Resources{Memory: limit, MemorySwap: limit},
+	}); err != nil {
+		return fmt.Errorf("docker: limit the memory of run %s: %w", run, err)
+	}
+	return nil
+}
+
+func (l *Launchers) runContainer(ctx context.Context, run string) (string, error) {
+	list, err := l.cli.ContainerList(ctx, client.ContainerListOptions{
+		All: true, Filters: client.Filters{}.Add("label", docker.LabelRun+"="+run),
+	})
+	if err != nil {
+		return "", fmt.Errorf("docker: find run %s: %w", run, err)
+	}
+	if len(list.Items) != 1 {
+		return "", fmt.Errorf("%w: run %s has %d containers, want one", ErrStep, run, len(list.Items))
+	}
+	return list.Items[0].ID, nil
+}
+
 // RunContainer is what Docker records of a run's one container: its
 // image, labels, environment and command line, and its binds and tmpfs
 // mounts.
@@ -187,16 +214,11 @@ type RunContainer struct {
 
 // RunContainer inspects run's one container, which must exist.
 func (l *Launchers) RunContainer(ctx context.Context, run string) (RunContainer, error) {
-	list, err := l.cli.ContainerList(ctx, client.ContainerListOptions{
-		All: true, Filters: client.Filters{}.Add("label", docker.LabelRun+"="+run),
-	})
+	id, err := l.runContainer(ctx, run)
 	if err != nil {
-		return RunContainer{}, fmt.Errorf("docker: find run %s: %w", run, err)
+		return RunContainer{}, err
 	}
-	if len(list.Items) != 1 {
-		return RunContainer{}, fmt.Errorf("%w: run %s has %d containers, want one", ErrStep, run, len(list.Items))
-	}
-	c, err := l.cli.ContainerInspect(ctx, list.Items[0].ID, client.ContainerInspectOptions{})
+	c, err := l.cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return RunContainer{}, fmt.Errorf("docker: inspect run %s: %w", run, err)
 	}

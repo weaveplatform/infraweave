@@ -392,6 +392,14 @@ above it.
 | `infraweave.workerpool.controller.worker.creation.duration` | histogram, seconds | `worker_pool_id` |
 | `infraweave.workerpool.controller.run.startup.duration` | histogram, seconds | `worker_pool_id` |
 
+A poll's `outcome` is that of an outgoing call (§ Outgoing dependencies). A
+run's start-up runs from its assignment to its container's start, and a
+worker's creation from its resource's to its first registration. The
+controller's worker counts are its pools' `registered` and `ready` status
+counts, and only the replica that leads shows them. The chart's
+`metrics.enabled` adds a headless Service, so a scraper finds every replica,
+and its `metrics.otlpEndpoint` turns the push on.
+
 #### Resources
 
 The process, request, connection and queue figures are the floor; storage,

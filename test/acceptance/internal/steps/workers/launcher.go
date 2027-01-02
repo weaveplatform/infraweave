@@ -72,6 +72,8 @@ type launcherSteps struct {
 	// traces is the collector the launchers started from now on send their
 	// runs' traces to; empty for none.
 	traces string
+	// metrics is the collector they push their metrics to; empty for none.
+	metrics string
 	// hostFiles are the host files, by name, that the launchers started
 	// from now on mount into every run.
 	hostFiles map[string]hostFile
@@ -111,6 +113,7 @@ func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the launcher "(\w+)" masked its initialization token in print and reports$`, l.initializationMasked)
 	harness.ProcessOnly(sc, `^the run "(\w+)" never started a container$`, l.noRunContainer)
 	l.registerPhaseInputs(sc)
+	l.registerMetrics(sc)
 	l.registerHostFiles(sc)
 	l.signed(sc)
 	sc.After(l.end)
@@ -302,6 +305,11 @@ func (l *launcherSteps) startConfigured(ctx context.Context, token, name, pool, 
 	}
 	if l.traces != "" {
 		settings["telemetry"] = map[string]any{"otlp": map[string]any{"endpoint": l.traces}}
+	}
+	if l.metrics != "" {
+		settings["telemetry"] = map[string]any{
+			"metrics": map[string]any{"exporter": "otlp"}, "otlp": map[string]any{"endpoint": l.metrics},
+		}
 	}
 	if keeps != "" {
 		settings["sensitive_output_upload"] = true

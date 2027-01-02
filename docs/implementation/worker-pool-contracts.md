@@ -162,6 +162,7 @@ Strict `worker_controller` YAML/configuration keys:
 | `cache_dir` | Slot-private ephemeral staging/cache root, default `/var/cache/infraweave`; no hostPath. |
 | `ca_file` | Optional mounted PEM trust bundle for private application endpoints; no insecure TLS switch. |
 | `log` | Existing strict format/level settings; JSON/info by default. |
+| `telemetry` | `metrics.exporter` is `prometheus` (default) or `otlp`, which also pushes to `otlp.endpoint`, an HTTP or HTTPS base URL. |
 | `admin_listen` | `:9091`, cluster-internal probes/metrics. |
 | `initialization_policy`, `initialization_timeout` | Optional mounted policy path; timeout 60 seconds, positive and no longer than effective preparation; compile failure stops startup. |
 | `cleanup_timeout` | 120 seconds per reconciliation attempt; pending failure remains visible/retryable. |

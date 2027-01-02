@@ -226,6 +226,13 @@ worker_controller:
       {{- end }}
     {{- end }}
     {{- end }}
+  {{- with .Values.metrics.otlpEndpoint }}
+  telemetry:
+    metrics:
+      exporter: otlp
+    otlp:
+      endpoint: {{ . | quote }}
+  {{- end }}
   log:
     level: {{ .Values.controller.log.level | quote }}
     format: {{ .Values.controller.log.format | quote }}

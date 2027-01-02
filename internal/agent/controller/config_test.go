@@ -142,6 +142,8 @@ func TestUnitControllerConfigurationRequiresBoundedScopeAndLeadership(t *testing
 		{"invalid admin address", func(c *controller.Settings) { c.AdminListen = "invalid" }},
 		{"invalid admin port", func(c *controller.Settings) { c.AdminListen = ":70000" }},
 		{"invalid log level", func(c *controller.Settings) { c.Log.Level = "all" }},
+		{"unknown metrics exporter", func(c *controller.Settings) { c.Telemetry.Metrics.Exporter = "statsd" }},
+		{"invalid collector", func(c *controller.Settings) { c.Telemetry.OTLP.Endpoint = "collector:4318" }},
 		{"Google Cloud identity without a role", func(c *controller.Settings) { c.Cloud.AWS.Identity = "gcp" }},
 		{"plain http Security Token Service", func(c *controller.Settings) { c.Cloud.GCP.STSEndpoint = "http://sts.example" }},
 	} {

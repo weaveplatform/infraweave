@@ -1,0 +1,21 @@
+{{- if .Values.metrics.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "workers.name" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "workers.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker-controller
+spec:
+  # Each replica has its own figures, so a scraper reads every Pod behind
+  # the name rather than one of them.
+  clusterIP: None
+  selector:
+    {{- include "workers.selector" . | nindent 4 }}
+  ports:
+    - name: admin
+      port: 9091
+      targetPort: admin
+      protocol: TCP
+{{- end }}

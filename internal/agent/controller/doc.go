@@ -98,7 +98,9 @@
 // worker API and the account API of each pool's endpoint over HTTPS
 // trusting the system roots and ca_file. It never writes a private key,
 // management credential, session token or opened secret to a resource or
-// a log.
+// a log. On its Meter it shows each pool's registered and idle workers while
+// it leads, and counts failed creations and the time workers and runs take
+// to start.
 //
 // # Dependencies
 //

@@ -24,6 +24,8 @@
 // them to the output their launcher follows, refuse kills when told to,
 // and which a restarted launcher finds again; it records each
 // initialization command helper and runs the behaviour the test gives it.
+// Metrics takes metrics in memory, and Faults holds their names and
+// attributes to a list.
 //
 // # Input and output
 //
@@ -32,6 +34,6 @@
 //
 // # Dependencies
 //
-// It imports chi, go-jose and platform/seal, and internal/agent/executor
+// It imports chi, go-jose, the OpenTelemetry metrics SDK and platform/seal, and internal/agent/executor
 // and wire; no server package. Only tests import it.
 package agenttest

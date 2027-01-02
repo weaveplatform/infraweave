@@ -8,7 +8,8 @@
 // max_requests_burst API rate settings exposed to run clients (10 and
 // 100 by default, both positive), the worker's metadata, the admin
 // listener's address, the launcher.log.* settings of
-// platform/observe, the launcher variables runs receive,
+// platform/observe, the launcher.telemetry.* exporters and collector, which
+// Telemetry.Validate checks for the worker controller too, the launcher variables runs receive,
 // launcher.whitelist_envs, whose ro_ and wo_ prefixes scope a variable to
 // the read or the write phases under the name without it, and the run
 // containers' launcher.docker.* network, runtime, runner binary and
@@ -48,7 +49,7 @@
 //
 // # Dependencies
 //
-// It imports viper, pflag, platform/observe's log settings and
+// It imports viper, pflag, platform/observe's log and metric settings and
 // internal/agent/phaseinputs' checks, and no
 // server package (repo layout, agent-isolation). internal/agent/cli calls
 // it.
