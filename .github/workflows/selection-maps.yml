@@ -1,4 +1,4 @@
-name: go | Publish
+name: go | Save coverage, test map and caches
 
 # A pull request's run is the gating run. infraweave-lab maps landed
 # finds the landed pull request's last successful quality-gate run whose
